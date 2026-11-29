@@ -20,6 +20,7 @@ public interface NotebookInkBackend {
         void onGeometryReady(int width, int height);
         void onStrokeComplete(NotebookPage.Stroke stroke);
         void onPenStateChanged(boolean down);
+        default void onPenProximityChanged(boolean nearby) { }
         void onReady();
         void onError(String message);
         default void onEraseGesture(List<NotebookPage.Point> path, float radius) { }

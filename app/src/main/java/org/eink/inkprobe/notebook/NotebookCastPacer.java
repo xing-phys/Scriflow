@@ -16,6 +16,11 @@ final class NotebookCastPacer {
         if(contact==PROTECTED&&value!=PROTECTED)protectedUntil=now+QUIET_MS;
         contact=value;
     }
+    synchronized void prepareTool(long now) {
+        generation++;
+        next = 0;
+        protectedUntil = now + QUIET_MS;
+    }
     synchronized boolean protectedInput(long now) { return contact==PROTECTED || now<protectedUntil; }
     synchronized long generation() { return generation; }
     synchronized long delay(long now) { return Math.max(0, next-now); }

@@ -31,7 +31,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private FrameLayout content;
     private TextView title, status, hint;
     private View saveShield;
-    private NotebookProgressLine pageProgress;
+    private NotebookBrowserLoading pageProgress;
     private EditText address;
     private NotebookButton go, previous, next, reload, save;
     private NotebookBrowserIconButton insecureConnection;
@@ -187,9 +187,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         }
         saveShield = new View(this); saveShield.setClickable(true); saveShield.setVisibility(View.GONE);
         saveShield.setContentDescription("Saving page"); content.addView(saveShield, new FrameLayout.LayoutParams(-1, -1));
-        pageProgress = new NotebookProgressLine(this);
+        pageProgress = new NotebookBrowserLoading(this);
         pageProgress.setVisibility(View.GONE);
-        content.addView(pageProgress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
+        content.addView(pageProgress, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         attachWorkspaceBackground(root); attachBrowserTools(controls, header, writing);
         if (state != null) { restoreX = state.getInt("scrollX"); restoreY = state.getInt("scrollY"); restoreScroll = true; }
@@ -610,7 +610,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         save.setAvailable(!offline && !home && !saving && pageReady && web != null && NotebookBrowserAddress.isWebUrl(web.getUrl()));
         address.setEnabled(!offline && !saving);
         saveShield.setVisibility(saving ? View.VISIBLE : View.GONE);
-        boolean showProgress = !home && !saving && loading && web != null;
+        boolean showProgress = !home && !saving && loading && !pageReady && web != null;
         if (showProgress) pageProgress.setProgress(Math.max(3, pageState(web).progress));
         pageProgress.setVisibility(showProgress ? View.VISIBLE : View.GONE);
     }

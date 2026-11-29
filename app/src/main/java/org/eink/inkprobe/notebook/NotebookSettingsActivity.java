@@ -1,8 +1,14 @@
 package org.eink.inkprobe.notebook;
 
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -10,12 +16,16 @@ import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.EnumMap;
 import java.util.Map;
 
 /** Compact, immediately saved preferences shared by every notebook screen. */
 public final class NotebookSettingsActivity extends NotebookDisplayActivity {
+    private static final int CHOOSE_FONTS_FOLDER = 4305;
     private NotebookButton pinchChoice, screenChoice;
+    private NotebookButton englishFont, chineseFont;
+    private boolean choosingFont;
     private NotebookAiSettingsSection aiSettings;
     private NotebookAboutSection about;
     private final Map<NotebookSettings.Orientation, NotebookButton> choices = new EnumMap<>(NotebookSettings.Orientation.class);
@@ -48,6 +58,10 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
             value -> NotebookSettings.setAiAttachmentHeight(this, value));
 
         section(body, "Ebook typography");
+        NotebookButton folder = button("Choose Fonts folder…", this::chooseFontsFolder);
+        NotebookUi.action(folder, NotebookIconDrawable.Icon.FOLDER);
+        body.addView(folder, new LinearLayout.LayoutParams(-1, dp(42)));
+        hint(body, "Choose a folder with .ttf or .otf files. Scriflow also lists Internal storage/Fonts when Files has storage access.");
         ebookTypography(body, false);
         ebookTypography(body, true);
         hint(body, "Defaults for reflowable books. A book can use its own typography in the reader.");
@@ -105,8 +119,9 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         });
         body.addView(pinchChoice, new LinearLayout.LayoutParams(-2, dp(40)));
         hint(body, "Lift the pen away before using two fingers. Zoom presets also work when pinch zoom is off.");
-        preferenceStepper(body, "Note and PDF scroll speed", "%", NotebookSettings.scrollSpeed(this), 50, 300, 25,
+        preferenceStepper(body, "Note and PDF fling speed", "%", NotebookSettings.scrollSpeed(this), 50, 300, 25,
             value -> NotebookSettings.setScrollSpeed(this, value));
+        hint(body, "Flick and lift your finger to coast. Touch the page to stop.");
 
         section(body, "Pen width when zooming");
         for (NotebookPenConfig.WidthMode mode : NotebookPenConfig.WidthMode.values()) {
@@ -209,26 +224,96 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         String language = chinese ? "Chinese" : "English";
         LinearLayout line = row();
         line.addView(label(language + " font", 13), new LinearLayout.LayoutParams(0, dp(42), 1));
-        android.widget.Spinner font = new android.widget.Spinner(this, android.widget.Spinner.MODE_DROPDOWN);
-        font.setContentDescription(language + " ebook font");
-        NotebookSettings.EbookFont[] choices = NotebookSettings.EbookFont.values();
-        String[] labels = new String[choices.length];
-        for (int i = 0; i < choices.length; i++) labels[i] = choices[i].label;
-        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        font.setAdapter(adapter);
-        font.setSelection(NotebookSettings.ebookFont(this, chinese).ordinal());
-        font.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                NotebookSettings.setEbookFont(NotebookSettingsActivity.this, chinese, choices[position]);
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
-        });
-        line.addView(font, new LinearLayout.LayoutParams(dp(142), dp(40)));
+        NotebookButton font = button("", () -> showEbookFonts(chinese));
+        font.setSingleLine(true);
+        font.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        if (chinese) chineseFont = font; else englishFont = font;
+        line.addView(font, new LinearLayout.LayoutParams(0, dp(38), 1));
         body.addView(line);
+        updateEbookFont(chinese);
         preferenceStepper(body, language + " ebook size", " px", NotebookSettings.ebookSize(this, chinese),
             NotebookSettings.MIN_EBOOK_SIZE, NotebookSettings.MAX_EBOOK_SIZE, 2,
             value -> NotebookSettings.setEbookSize(this, chinese, value));
+    }
+
+    private void updateEbookFont(boolean chinese) {
+        NotebookButton button = chinese ? chineseFont : englishFont;
+        NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, chinese);
+        String title = installed == null ? NotebookSettings.ebookFont(this, chinese).label : installed.name;
+        button.setText(title);
+        button.setContentDescription((chinese ? "Chinese" : "English") + " ebook font, " + title);
+    }
+
+    private void showEbookFonts(boolean chinese) {
+        if (choosingFont) return;
+        choosingFont = true;
+        NotebookEbookTasks.run(() -> NotebookEbookFonts.choices(getApplicationContext()), (found, error) -> {
+            choosingFont = false;
+            if (isFinishing() || isDestroyed() || !hasWindowFocus()) return;
+            NotebookSettings.EbookFont[] builtIns = NotebookSettings.EbookFont.values();
+            if (error != null) fontNotice(error.getMessage());
+            java.util.List<NotebookEbookFonts.Choice> choices = found == null ? java.util.Collections.emptyList() : found;
+            String[] labels = new String[builtIns.length + choices.size()];
+            NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, chinese);
+            int checked = installed == null ? NotebookSettings.ebookFont(this, chinese).ordinal() : -1;
+            for (int i = 0; i < builtIns.length; i++) labels[i] = builtIns[i].label;
+            for (int i = 0; i < choices.size(); i++) {
+                String name = choices.get(i).name;
+                labels[builtIns.length + i] = name;
+                if (installed != null && installed.name.equals(name)) checked = builtIns.length + i;
+            }
+            AlertDialog fonts = new AlertDialog.Builder(this).setTitle(chinese ? "Chinese ebook font" : "English ebook font")
+                .setSingleChoiceItems(labels, checked, (dialog, index) -> {
+                    dialog.dismiss();
+                    choosingFont = true;
+                    NotebookEbookTasks.run(() -> {
+                        if (index < builtIns.length) NotebookEbookFonts.useBuiltIn(getApplicationContext(), chinese, builtIns[index]);
+                        else NotebookEbookFonts.use(getApplicationContext(), chinese, choices.get(index - builtIns.length));
+                        return null;
+                    }, (unused, failure) -> {
+                        choosingFont = false;
+                        if (isDestroyed() || isFinishing()) return;
+                        if (failure != null) fontNotice(failure.getMessage());
+                        updateEbookFont(chinese);
+                    });
+                }).setNegativeButton("Cancel", null).create();
+            NotebookUi.show(fonts);
+        });
+    }
+
+    private void chooseFontsFolder() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        Uri current = NotebookEbookFonts.folder(this);
+        if (current != null) intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, current);
+        try {
+            startActivityForResult(intent, CHOOSE_FONTS_FOLDER);
+        } catch (ActivityNotFoundException unavailable) {
+            fontNotice("Android’s folder picker is unavailable.");
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != CHOOSE_FONTS_FOLDER || result != RESULT_OK || data == null) return;
+        Uri uri = data.getData();
+        if (uri == null || !DocumentsContract.isTreeUri(uri)) return;
+        Uri previous = NotebookEbookFonts.folder(this);
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            NotebookEbookFonts.folder(this, uri);
+            if (previous != null && !previous.equals(uri)) {
+                try { getContentResolver().releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                catch (SecurityException expired) { /* Android already released the old folder. */ }
+            }
+            fontNotice("Fonts folder is ready. Choose an English or Chinese font.");
+        } catch (SecurityException denied) {
+            fontNotice("Could not read this folder. Choose a Fonts folder on the tablet.");
+        }
+    }
+
+    private void fontNotice(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     private void preferenceStepper(LinearLayout body, String name, String unit, int initial, int min, int max, int step,

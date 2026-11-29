@@ -21,13 +21,14 @@ import java.lang.ref.WeakReference;
 
 /** UI-process control only. No screen pixels, JPEG buffers, sockets or capture services live here. */
 final class NotebookCastController {
-    static final int REGISTER = 1, VISIBILITY = 2, CONTACT = 3, STOP = 4, STATUS = 5;
+    static final int REGISTER = 1, VISIBILITY = 2, CONTACT = 3, STOP = 4, STATUS = 5, PREPARE_TOOL = 6;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static WeakReference<NotebookDisplayActivity> foreground = new WeakReference<>(null);
     private static Context app;
     private static Messenger remote;
     private static boolean bound, running, starting;
-    private static int contact;
+    private static int contact, writingContact;
+    private static boolean protectedProximity;
     private static String address = "", status = "Casting is off.";
     private static long lastLease;
     private static int lastVisibility = -1;
@@ -84,12 +85,18 @@ final class NotebookCastController {
     }
     static void resumed(NotebookDisplayActivity activity) {
         foreground = new WeakReference<>(activity);
+        lastVisibility = -1;
         // Reconnect to a surviving foreground cast after Android recreates the UI process.
         if (!bound) bind(activity, 0);
         refresh();
     }
     static void paused(NotebookDisplayActivity activity) {
-        if (foreground.get() == activity) { foreground.clear(); contact = NotebookCastPacer.IDLE; refresh(); }
+        if (foreground.get() != activity) return;
+        foreground.clear();
+        writingContact = contact = NotebookCastPacer.IDLE;
+        protectedProximity = false;
+        lastVisibility = -1;
+        refresh();
     }
     static void focusChanged(NotebookDisplayActivity activity) {
         if (foreground.get() != activity || remote == null) return;
@@ -97,8 +104,21 @@ final class NotebookCastController {
     }
     private static final Runnable settledFocus = NotebookCastController::refresh;
     static void contact(NotebookDisplayActivity activity, boolean down, boolean protect) {
-        int mode = !down ? NotebookCastPacer.IDLE : protect ? NotebookCastPacer.PROTECTED : NotebookCastPacer.PEN;
-        if (foreground.get() != activity || contact == mode) return;
+        if (foreground.get() != activity) return;
+        writingContact = !down ? NotebookCastPacer.IDLE : protect ? NotebookCastPacer.PROTECTED : NotebookCastPacer.PEN;
+        updateContact();
+    }
+    static void proximity(NotebookDisplayActivity activity, boolean guarded) {
+        if (foreground.get() != activity) return;
+        protectedProximity = guarded;
+        updateContact();
+    }
+    static void prepareTool(NotebookDisplayActivity activity) {
+        if (foreground.get() == activity && remote != null) send(Message.obtain(null, PREPARE_TOOL));
+    }
+    private static void updateContact() {
+        int mode = protectedProximity ? NotebookCastPacer.PROTECTED : writingContact;
+        if (contact == mode) return;
         contact = mode;
         if (remote != null) send(Message.obtain(null, CONTACT, mode, 0));
     }

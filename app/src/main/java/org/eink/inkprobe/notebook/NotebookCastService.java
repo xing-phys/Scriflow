@@ -88,6 +88,7 @@ public final class NotebookCastService extends Service {
                 if (visibility != message.arg1) focusLostAt = lastLease;
                 visibility = message.arg1; pacer.contact(message.arg2, lastLease); updateCapture(); return true;
             case NotebookCastController.CONTACT: pacer.contact(message.arg1, SystemClock.uptimeMillis()); updateCapture(); return true;
+            case NotebookCastController.PREPARE_TOOL: pacer.prepareTool(SystemClock.uptimeMillis()); updateCapture(); return true;
             case NotebookCastController.STOP: finish("Casting stopped."); return true;
             default: return false;
         }
@@ -223,7 +224,8 @@ public final class NotebookCastService extends Service {
             if (closing || server == null || !sharing || pacer.protectedInput(start) || !server.hasRecentViewer()) return;
             ImageReader current = reader; if (current == null) return;
             image = current.acquireLatestImage(); if (image == null) return;
-            long ticket = server.frames.ticket(image.getTimestamp()); if (ticket < 0) return;
+            long ticket = server.frames.ticket(image.getTimestamp());
+            if (ticket < 0 || pacer.protectedInput(SystemClock.uptimeMillis())) return;
             int w = image.getWidth(), h = image.getHeight();
             if (bitmap == null || bitmap.getWidth() != w || bitmap.getHeight() != h) {
                 if (bitmap != null) bitmap.recycle();
@@ -240,6 +242,10 @@ public final class NotebookCastService extends Service {
                 }
                 packed.flip(); bitmap.copyPixelsFromBuffer(packed);
             }
+            // Release the compositor buffer before the CPU-only JPEG encode.
+            image.close();
+            image = null;
+            if (pacer.generation() != inputGeneration || pacer.protectedInput(SystemClock.uptimeMillis())) return;
             jpeg.reset();
             if (bitmap.compress(Bitmap.CompressFormat.JPEG, NotebookCastPacer.JPEG_QUALITY, jpeg)
                     && server.frames.publish(ticket, jpeg.toByteArray())) encodedFrames++;

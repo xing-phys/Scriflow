@@ -6,6 +6,20 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.50.0-rc.2 — Fonts, offline batches and reading gestures (2026-11-29)
+
+- Use TrueType and OpenType files from a Fonts folder as independent English and
+  Chinese ebook defaults.
+- Select received Wi-Fi Sharing links and save them in a batch to Saved websites.
+- Follow the finger during note and PDF drags and coast after a quick release.
+  The speed preference adjusts the fling.
+- Redo appears to the left of Undo. Note and PDF page arrows are unframed, the
+  writing toolbox is a pill, and Files has more space above its results.
+- Use a centered loading card for unreadable browser pages. Pause cast capture
+  when a lasso or eraser tool is armed or the stylus is nearby.
+- Discover updates from GitHub’s public release feed and stable-release link.
+- Android versionCode 137.
+
 ## 0.50.0-rc.1 — Bookshelf, browser and reading refinements (2026-11-29)
 
 - Keep Bookshelf previews cached and keep the grid in place when entering

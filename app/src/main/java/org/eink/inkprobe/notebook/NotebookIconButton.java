@@ -99,7 +99,7 @@ public final class NotebookIconButton extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         // Pressed, focused, hovered, and unavailable all draw exactly the same pixels.
-        if (circleVisible) {
+        if (circleVisible || toolSelected) {
             float stroke = dpFloat(toolSelected ? 3f : 1f);
             float radius = Math.max(0, (Math.min(dp(36), Math.min(getWidth(), getHeight())) - stroke) / 2f);
             paint.setColor(Color.WHITE);

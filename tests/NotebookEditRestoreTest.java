@@ -23,7 +23,7 @@ public final class NotebookEditRestoreTest {
             "final Map<Integer,NotebookPage> pages=new HashMap<>();",
             "final Drag selectionDrag=new Drag(); final Viewport viewport=new Viewport();",
             "final Session session=new Session(); int generation=1, reads, installs; long viewportRevision=10;",
-            "boolean active=true, editing=true, scrolling, dragging, fetching, figureNavigationPreview, settleRead=true, selectionBackgroundDirty;",
+            "boolean active=true, editing=true, scrolling, dragging, flinging, fetching, figureNavigationPreview, settleRead=true, selectionBackgroundDirty;",
             "boolean inkReady, pdfReady=true; IOException shownError;",
             "class Session { void window(List<Integer> wanted, Callback callback) { reads++; queue.add(()->callback.done(new NotebookPage(),null)); } }",
             "List<Integer> wantedPages(){return Arrays.asList(1,2);}",
@@ -46,6 +46,9 @@ public final class NotebookEditRestoreTest {
             "EditRestoreFixture pdf=new EditRestoreFixture(); pdf.pdfReady=false; pdf.finishEdit(1,new NotebookPage(),null); pdf.drain();",
             "check(!pdf.inkReady&&pdf.scrolling,\"PDF preparation keeps restoration pending\"); pdf.pdfReady=true; pdf.installViewport();",
             "check(pdf.inkReady&&pdf.installs==1,\"PDF-ready callback can resume the edited viewport\");",
+            "EditRestoreFixture fling=new EditRestoreFixture(); fling.editing=false; fling.scrolling=true; fling.flinging=true; fling.requestWindow(); fling.drain();",
+            "check(!fling.inkReady&&fling.settleRead&&fling.reads==1,\"an in-flight viewport stays in preview when an asynchronous page arrives\");",
+            "fling.flinging=false; fling.requestWindow(); fling.drain(); check(fling.inkReady&&fling.installs==1,\"the settled viewport resumes writing once the fling is over\");",
             "EditRestoreFixture stale=new EditRestoreFixture(); stale.finishEdit(0,new NotebookPage(),null);",
             "check(stale.editing&&stale.reads==0&&stale.installs==0,\"stale completion cannot resume input\");",
             "EditRestoreFixture paused=new EditRestoreFixture(); paused.active=false; paused.finishEdit(1,new NotebookPage(),null);",
@@ -64,7 +67,7 @@ public final class NotebookEditRestoreTest {
                 try { loader.loadClass("EditRestoreFixture").getMethod("run").invoke(null); }
                 catch(InvocationTargetException error){throw new AssertionError("Production edit-restoration regression",error.getCause());}
             }
-            System.out.println("NotebookEditRestore: 9 assertions passed (production Activity callbacks, queued read/native boundary).");
+            System.out.println("NotebookEditRestore: 11 assertions passed (production Activity callbacks, queued read/native boundary).");
         } finally { NotebookBackup.deleteTree(directory); }
     }
     private static String method(String source,String signature) {

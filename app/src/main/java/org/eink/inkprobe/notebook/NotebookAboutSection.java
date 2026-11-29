@@ -81,7 +81,8 @@ final class NotebookAboutSection {
         boolean downloading = state.phase == NotebookUpdates.Phase.DOWNLOADING;
         progress.setVisibility(downloading ? View.VISIBLE : View.GONE);
         if(downloading){
-            message="Downloading "+state.available+" · "+Formatter.formatShortFileSize(activity,state.bytes)+" / "+Formatter.formatShortFileSize(activity,state.total);
+            message="Downloading "+state.available+" · "+Formatter.formatShortFileSize(activity,state.bytes)
+                +(state.total > 0 ? " / "+Formatter.formatShortFileSize(activity,state.total) : "");
             progress.setProgress(state.total > 0 ? (int) Math.min(100, state.bytes * 100.0 / state.total) : -1);
         } else if(message.isEmpty()&&!state.ready.isEmpty())message=state.readyCode>updates.currentCode()?"Update "+state.ready+" is ready to install.":"Installer for "+state.ready+" is saved.";
         status.setText(message);

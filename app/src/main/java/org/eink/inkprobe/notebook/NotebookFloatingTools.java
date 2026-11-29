@@ -48,6 +48,7 @@ public final class NotebookFloatingTools {
     private final NotebookIconButton grip;
     private final NotebookGripGesture gripMotion;
     private final View[] order;
+    private final boolean reading;
     private final Rect screenBounds = new Rect();
     private final Rect allowedBounds = new Rect();
     private View anchor;
@@ -78,6 +79,7 @@ public final class NotebookFloatingTools {
     private NotebookFloatingTools(Activity activity, Listener listener,boolean reading) {
         this.activity = activity;
         this.listener = listener;
+        this.reading = reading;
         content = new ContactLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -169,6 +171,7 @@ public final class NotebookFloatingTools {
 
     private void add(Action action, NotebookIconDrawable.Icon icon, String name) {
         NotebookIconButton button = new NotebookIconButton(activity, icon, name);
+        if (!reading) button.setCircleVisible(false);
         button.setOnClickListener(view -> {
             if (!gripGesture) listener.onAction(action);
         });
@@ -379,6 +382,11 @@ public final class NotebookFloatingTools {
                     Math.max(1, allowedBounds.width()), Math.max(1, allowedBounds.height()),
                     dp(32), dp(28), dp(6), dp(4));
             width = layout.width; height = layout.height;
+            grip.setCircleVisible(reading || collapsed);
+            if (!reading) {
+                float density = activity.getResources().getDisplayMetrics().density;
+                content.setBackground(collapsed ? null : NotebookUi.rounded(density, Math.min(width, height) / (2 * density)));
+            }
             buildStrip(layout);
             content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));

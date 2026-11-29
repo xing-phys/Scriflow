@@ -94,7 +94,8 @@ def http(method, path, cookie=None, body=None):
     code = int(lines[0].split()[1])
     values = dict(line.lower().split(': ', 1) for line in lines[1:])
     # Cookie token uses only lowercase hex; other headers can be normalized here.
-    assert len(data) == int(values['content-length']), f"Truncated HTTP response: {code}, {len(data)} / {values['content-length']} bytes"
+    expected_body = 0 if code in (204, 304) else int(values['content-length'])
+    assert len(data) == expected_body, f"Truncated HTTP response: {code}, {len(data)} / {expected_body} bytes"
     return code, values, data
 
 
@@ -177,8 +178,12 @@ try:
     browser = PACKAGE + '/.notebook.NotebookBrowserSelfTestActivity'
     adb('shell', 'am', 'start', '-W', '-n', browser, '--ez', 'softwareInk', 'true')
     frame(cookie); attached(True)
-    adb('shell', 'am', 'start', '-W', '-f', '0x20000000', '-n', browser,
-        '--ez', 'castContact', 'true', '--ez', 'castProtect', 'true')
+    cast_signal = ('shell', 'am', 'broadcast', '-a', 'org.eink.inkprobe.debug.CAST_INPUT', '-p', PACKAGE)
+    adb(*cast_signal, '--ez', 'castProximity', 'true')
+    attached(False); frame(cookie)
+    check(True, 'Protected stylus proximity parks the capture surface before contact')
+    adb(*cast_signal,
+        '--ez', 'castContact', 'true', '--ez', 'castProtect', 'true', '--ez', 'castProximity', 'true')
     time.sleep(.7)
     held_diagnostic = attached(False)
     held = frame(cookie)[2]
@@ -191,11 +196,14 @@ try:
               'published frames=', held_count.decode(), 'then', held_count_again.decode(), flush=True)
     check(held_again == held and held_count_again == held_count,
           'Protected pen contact detaches capture and retains the last safe picture for viewers')
-    adb('shell', 'am', 'start', '-W', '-f', '0x20000000', '-n', browser,
-        '--ez', 'castContact', 'false', '--ez', 'castProtect', 'true')
+    adb(*cast_signal,
+        '--ez', 'castContact', 'false', '--ez', 'castProtect', 'true', '--ez', 'castProximity', 'true')
     time.sleep(.7)
+    attached(False)
+    check(True, 'Lifting while the pen is still nearby cannot reattach capture between strokes')
+    adb(*cast_signal, '--ez', 'castProximity', 'false')
     attached(True); frame(cookie)
-    check(True, 'Capture and live frames resume after protected contact ends')
+    check(True, 'Capture and live frames resume after the protected pen leaves the screen')
     adb('shell', 'am', 'start', '-W', '-f', '0x20000000', '-n', browser, '--es', 'click', 'Bookshelf')
     find(match('Scriflow')); live = frame(cookie)[2]
     time.sleep(3.5)

@@ -4,6 +4,8 @@ import { RemoteFile, protectBook, textBook, checkMobiEncryption } from './io.js'
 
 const $ = id => document.getElementById(id), port = browser.runtime.connectNative('scriflowEbooks');
 const pending = new Map(); let sequence = 0, view, config, book, state, selected, searchGeneration = 0, customFont, disconnected=false;
+const folderFontLoads = new Map();
+let folderFaces = [], styleRevision = 0;
 const defaults = { font:'default', size:0, languageDefaults:true, weight:400, line:1.5, margin:20, align:'start', columns:1, flow:'paginated', zoom:'fit-page' };
 const send = (type, fields = {}) => { if(!disconnected)port.postMessage({ type, ...fields }); };
 port.onDisconnect?.addListener(()=>{disconnected=true;for(const request of pending.values()){clearTimeout(request.timer);request.reject(Error('The reader was closed.'));}pending.clear();});
@@ -71,6 +73,7 @@ async function draw(item, remove=false) {
 }
 async function restyle() {
   if (!view?.renderer) return;
+  const revision = ++styleRevision;
   const s=state.settings;
   if (view.isFixedLayout) { view.renderer.setAttribute('zoom',s.zoom || 'fit-page'); return; }
   view.renderer.setAttribute('flow',s.flow==='scrolled'?'scrolled':'paginated');
@@ -84,9 +87,19 @@ async function restyle() {
   const family = { serif: 'serif', sans: 'sans-serif', mono: 'monospace' };
   if (s.font === 'custom' && config.fontSize > 0) { await loadFont(); family.custom = '"ScriflowBookFont"'; }
   const app = config.typography || {};
+  const [englishFace, chineseFace] = s.font === 'default'
+    ? await Promise.all([folderFont(app.englishFile), folderFont(app.chineseFile)]) : [];
+  if (revision !== styleRevision) return;
+  const newFaces = [...new Set([englishFace, chineseFace].filter(Boolean))];
+  for (const {doc} of view.renderer.getContents()) {
+    for (const face of folderFaces) if (!newFaces.includes(face)) doc.fonts.delete(face);
+    for (const face of newFaces) doc.fonts.add(face);
+  }
+  folderFaces = newFaces;
   const size = (fallback) => Math.min(48, Math.max(12, Number(s.size) || Number(fallback) || 20));
-  const english = family[s.font === 'default' ? app.englishFont : s.font];
-  const chinese = family[s.font === 'default' ? app.chineseFont : s.font];
+  const preferred = (face, builtin, fallback) => face ? '"' + face.family + '",' + (builtin || fallback) : builtin;
+  const english = preferred(englishFace, family[s.font === 'default' ? app.englishFont : s.font], 'serif');
+  const chinese = preferred(chineseFace, family[s.font === 'default' ? app.chineseFont : s.font], 'sans-serif');
   const font = (value) => value ? 'font-family:' + value + '!important;' : '';
   const prose = ':is(body,p,li,blockquote,dd,dt,div[data-scriflow-lang])';
   const headings = ':is(h1,h2,h3,h4,h5,h6)';
@@ -103,6 +116,17 @@ async function restyle() {
     'p span,li span,blockquote span{font-size:inherit!important}img,svg,video{max-width:100%!important}' +
     'pre{white-space:pre-wrap!important}a{color:#000}::selection{color:#000;background:#bbb}');
   for (const item of annotations()) await draw(item);
+}
+function folderFont(spec) {
+  if (!spec || !/^global-font-[a-f0-9-]{36}$/.test(spec.channel) || !Number.isInteger(spec.size)
+      || spec.size <= 0 || spec.size > 48 * 1024 * 1024) return null;
+  if (!folderFontLoads.has(spec.channel)) {
+    const file = new RemoteFile(spec.size, 'folder-font', (offset, length) => read(offset, length, spec.channel));
+    const name = 'ScriflowFolder' + spec.channel.slice(12).replaceAll('-', '');
+    folderFontLoads.set(spec.channel,
+      file.arrayBuffer().then(bytes => new FontFace(name, bytes).load()).catch(() => null));
+  }
+  return folderFontLoads.get(spec.channel);
 }
 async function loadFont(force=false) {
   if (customFont && !force) return;
@@ -171,6 +195,7 @@ function markLanguages(doc) {
 }
 function loaded({detail:{doc,index}}) {
   if(customFont)doc.fonts.add(customFont);
+  for (const face of folderFaces) doc.fonts.add(face);
   if (!view.isFixedLayout) markLanguages(doc);
   installPageTaps(doc,doc);
   doc.addEventListener('selectionchange',()=>selectionChanged(doc,index));
@@ -401,6 +426,10 @@ port.onMessage.addListener(message=>attempt(async()=>{
   else if(message.type==='djvu-convert')await convertDjvu(Number(message.maxPages));
   else if (message.type === 'typography-defaults' && config && JSON.stringify(config.typography) !== JSON.stringify(message.typography)) {
     config.typography = message.typography;
+    for (const key of folderFontLoads.keys()) {
+      if (key !== config.typography.englishFile?.channel && key !== config.typography.chineseFile?.channel)
+        folderFontLoads.delete(key);
+    }
     await restyle();
   }
   else if(message.type==='command'){const action=actions[message.action];if(action)await action();}

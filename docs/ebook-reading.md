@@ -47,6 +47,10 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
   one column. Fixed books offer fit and zoom. Settings are remembered per book.
 - **Settings → Ebook typography** sets the default font and size for English
   and Chinese text blocks. The reader’s per-book controls can override those defaults.
+- Add `.ttf` or `.otf` files to **Internal storage → Fonts**, or use **Choose
+  Fonts folder…** to give Scriflow access to another folder. Open **English
+  font** or **Chinese font** to pick a face. Scriflow keeps a local copy of
+  each selected font for offline reading. Each font can be up to 48 MiB.
 - Use the **contents**, **search**, **bookmark** and **notes** icons for navigation,
   highlights, text notes and handwritten-note links. Scans need an existing text
   layer for search; Scriflow does not perform OCR. Contents opens around the

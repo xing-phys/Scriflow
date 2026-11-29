@@ -131,22 +131,42 @@ final class NotebookEbookPage extends FrameLayout {
         return new JSONObject().put("englishFont", NotebookSettings.ebookFont(getContext(), false).renderer)
             .put("englishSize", NotebookSettings.ebookSize(getContext(), false))
             .put("chineseFont", NotebookSettings.ebookFont(getContext(), true).renderer)
-            .put("chineseSize", NotebookSettings.ebookSize(getContext(), true));
+            .put("chineseSize", NotebookSettings.ebookSize(getContext(), true))
+            .put("englishFile", folderFont(false)).put("chineseFile", folderFont(true));
     }
     void refreshTypography() {
-        try {
-            JSONObject value = typography();
-            if (pendingConfig != null) pendingConfig.put("typography", value);
-            send(new JSONObject().put("type", "typography-defaults").put("typography", value));
-        } catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
+        NotebookEbookTasks.run(this::typography, (value, error) -> {
+            if (closed || error != null || pendingConfig == null) return;
+            try {
+                pendingConfig.put("typography", value);
+                send(new JSONObject().put("type", "typography-defaults").put("typography", value));
+            } catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
+        });
+    }
+    private JSONObject folderFont(boolean chinese) throws org.json.JSONException {
+        NotebookEbookFonts.Installed font = NotebookEbookFonts.installed(getContext(), chinese);
+        return font == null ? null : new JSONObject().put("channel", font.channel).put("size", font.file.length());
+    }
+    private static boolean fontChannel(JSONObject typography, String key, String channel) {
+        JSONObject font = typography == null ? null : typography.optJSONObject(key);
+        return font != null && channel.equals(font.optString("channel"));
     }
     private void read(WebExtension.Port owner, JSONObject request) {
         long offset = request.optLong("offset", -1); int length = request.optInt("length", -1), id = request.optInt("id", -1);
         if (id < 0 || offset < 0 || length < 0 || length > 262144) { fail("Invalid book read request."); return; }
+        String channel = request.optString("channel", "book");
+        JSONObject typography = pendingConfig == null ? null : pendingConfig.optJSONObject("typography");
+        boolean englishFont = fontChannel(typography, "englishFile", channel);
+        boolean chineseFont = fontChannel(typography, "chineseFile", channel);
         NotebookEbookTasks.run(() -> {
-            String channel = request.optString("channel", "book");
-            if (!channel.equals("book") && !channel.equals("font")) throw new IOException("Invalid reading resource.");
-            File source = channel.equals("font") ? store.font(book) : store.source(book);
+            File source;
+            if (channel.equals("book")) source = store.source(book);
+            else if (channel.equals("font")) source = store.font(book);
+            else if (englishFont || chineseFont) {
+                NotebookEbookFonts.Installed font = NotebookEbookFonts.installed(getContext(), chineseFont);
+                if (font == null || !channel.equals(font.channel)) throw new IOException("The ebook font changed.");
+                source = font.file;
+            } else throw new IOException("Invalid reading resource.");
             if (offset > source.length() || length > source.length() - offset) throw new IOException("The book file is truncated.");
             byte[] bytes = new byte[length];
             try (RandomAccessFile file = new RandomAccessFile(source, "r")) { file.seek(offset); file.readFully(bytes); }

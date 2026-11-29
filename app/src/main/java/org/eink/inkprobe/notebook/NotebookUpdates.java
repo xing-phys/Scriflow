@@ -24,16 +24,15 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /** Public GitHub release checks and individually verified, private installer downloads. */
 final class NotebookUpdates {
@@ -47,7 +46,6 @@ final class NotebookUpdates {
         Release(NotebookReleaseVersion version,String apk,String checksum,String digest,long size){this.version=version;this.apk=apk;this.checksum=checksum;this.digest=digest;this.size=size;}
     }
     private static final long MAX_APK=1024L*1024*1024;
-    private static final String API="https://api.github.com/repos/xing-phys/Scriflow/releases";
     private static NotebookUpdates instance;
     static synchronized NotebookUpdates get(Context context){if(instance==null)instance=new NotebookUpdates(context.getApplicationContext());return instance;}
     private final Context context; private final SharedPreferences preferences; private final File directory;
@@ -85,39 +83,67 @@ final class NotebookUpdates {
             try {
                 NotebookReleaseVersion current=NotebookReleaseVersion.parse(currentVersion());
                 if(current==null)throw new IOException("The installed version cannot be compared.");
-                Release best=null;
-                try {best=release(new JSONObject(readText(API+"/latest",1024*1024)),false);} catch(HttpStatus error){if(error.code!=404)throw error;}
-                if(previews){
-                    JSONArray list=new JSONArray(readText(API+"?per_page=100",8*1024*1024));
-                    for(int i=0;i<list.length();i++){
-                        Release candidate=release(list.optJSONObject(i),true);
-                        if(candidate!=null&&(best==null||candidate.version.compareTo(best.version)>0))best=candidate;
-                    }
-                }
+                Release best=findUpdate(current, previews);
                 synchronized(lock){
-                    if(best!=null&&best.version.compareTo(current)>0){available=best;phase=Phase.AVAILABLE;message="Update "+best.version.value+" is available.";}
+                    if(previews != includePreviews()){phase=Phase.IDLE;message="Update preference changed. Check again.";}
+                    else if(best!=null){available=best;phase=Phase.AVAILABLE;message="Update "+best.version.value+" is available.";}
                     else{phase=Phase.IDLE;message="Scriflow is up to date"+(previews?" (including previews).":".");}
                 }
-            } catch(IOException|JSONException|RuntimeException failure){synchronized(lock){phase=Phase.ERROR;message=networkError(failure);}}
+            } catch(IOException|RuntimeException failure){synchronized(lock){phase=Phase.ERROR;message=networkError(failure);}}
             changed();
         });
     }
-    private Release release(JSONObject value,boolean previews){
-        if(value==null||value.optBoolean("draft",false))return null;
-        String tag=value.optString("tag_name","");if(!tag.startsWith("v"))return null;
-        NotebookReleaseVersion version=NotebookReleaseVersion.parse(tag.substring(1));if(version==null)return null;
-        if(!previews&&(value.optBoolean("prerelease",false)||version.preview))return null;
-        JSONArray assets=value.optJSONArray("assets");if(assets==null)return null;
-        String apk="",checksum="",digest="";long size=0;
-        for(int i=0;i<assets.length();i++){
-            JSONObject asset=assets.optJSONObject(i);if(asset==null||!"uploaded".equals(asset.optString("state")))continue;
-            String name=asset.optString("name"),url=asset.optString("browser_download_url");
-            if(name.equals(NotebookUpdateSource.apkName(version.value))&&NotebookUpdateSource.releaseAsset(url,version.value,false)){
-                apk=url;size=asset.optLong("size",0);String valueDigest=asset.optString("digest","");
-                if(valueDigest.matches("(?i)sha256:[0-9a-f]{64}"))digest=valueDigest.substring(7).toLowerCase(java.util.Locale.ROOT);
-            } else if(name.equals(NotebookUpdateSource.apkName(version.value)+".sha256")&&NotebookUpdateSource.releaseAsset(url,version.value,true))checksum=url;
+    private Release findUpdate(NotebookReleaseVersion installed, boolean previews) throws IOException {
+        TreeSet<NotebookReleaseVersion> candidates = new TreeSet<>(Collections.reverseOrder());
+        IOException feedFailure = null, stableFailure = null;
+        if (previews) {
+            try { candidates.addAll(NotebookUpdateSource.feed(readText(NotebookUpdateSource.FEED, 2 * 1024 * 1024))); }
+            catch (IOException error) { feedFailure = error; }
         }
-        return apk.isEmpty()||checksum.isEmpty()||size<=0||size>MAX_APK?null:new Release(version,apk,checksum,digest,size);
+        try {
+            NotebookReleaseVersion stable = stableRelease();
+            if (stable != null) candidates.add(stable);
+        } catch (IOException error) {
+            if (!previews) throw error;
+            stableFailure = error;
+        }
+        for (NotebookReleaseVersion version : candidates) {
+            if (version.compareTo(installed) <= 0) break;
+            try {
+                String apk = NotebookUpdateSource.asset(version, false);
+                String checksum = NotebookUpdateSource.asset(version, true);
+                String digest = NotebookUpdateSource.checksum(readText(checksum, 1024), version.value);
+                if (digest == null) throw new IOException("The release checksum is invalid.");
+                HttpURLConnection connection = open(apk, "HEAD");
+                long size;
+                try { size = connection.getContentLengthLong(); }
+                finally { connection.disconnect(); }
+                if (size == 0 || size > MAX_APK) throw new IOException("The installer size is invalid.");
+                return new Release(version, apk, checksum, digest, size);
+            } catch (HttpStatus unavailable) {
+                if (unavailable.code != 404) throw unavailable;
+                // A published tag may still be waiting for its two release assets.
+            }
+        }
+        if (feedFailure != null) throw feedFailure;
+        if (stableFailure != null) throw stableFailure;
+        return null;
+    }
+
+    private static NotebookReleaseVersion stableRelease() throws IOException {
+        HttpURLConnection connection = connection(NotebookUpdateSource.STABLE, "HEAD");
+        try {
+            int status = connection.getResponseCode();
+            if (status == 404) return null;
+            if (status < 300 || status >= 400) throw new HttpStatus(status);
+            String location = connection.getHeaderField("Location");
+            NotebookReleaseVersion release = location == null ? null
+                : NotebookUpdateSource.tag(new URL(connection.getURL(), location).toString());
+            if (release == null || release.preview) throw new IOException("Could not identify the latest stable release.");
+            return release;
+        } finally {
+            connection.disconnect();
+        }
     }
 
     void download(){
@@ -136,21 +162,27 @@ final class NotebookUpdates {
             partial=new File(directory,"partial-"+release.version.value+".apk");
             if(!preferences.edit().putString("partial",partial.getName()).commit())throw new IOException("Cannot record the update download.");
             String expected=NotebookUpdateSource.checksum(readText(release.checksum,1024),release.version.value);
-            if(expected==null||!release.digest.isEmpty()&&!release.digest.equals(expected))throw new IOException("The release checksum is invalid.");
+            if(expected==null||!release.digest.equals(expected))throw new IOException("The release checksum is invalid.");
             MessageDigest digest=sha256();long count=0,last=0;
             HttpURLConnection connection=open(release.apk);
             try(InputStream in=connection.getInputStream();FileOutputStream out=new FileOutputStream(partial)){
+                long responseSize = connection.getContentLengthLong();
+                long expectedSize = release.size > 0 ? release.size : responseSize;
+                if (expectedSize > MAX_APK) throw new IOException("Update is larger than its published size.");
+                synchronized (lock) { total = expectedSize; }
+                long limit = expectedSize > 0 ? expectedSize : MAX_APK;
                 byte[] buffer=new byte[65536];int read;
                 while((read=in.read(buffer))!=-1){
                     if(cancel)throw new InterruptedIOException("Canceled.");
-                    if(read==0)continue;if(count>release.size-read)throw new IOException("Update is larger than its published size.");
+                    if(read==0)continue;if(count>limit-read)throw new IOException("Update is larger than its published size.");
                     out.write(buffer,0,read);digest.update(buffer,0,read);count+=read;bytes=count;
                     long now=SystemClock.uptimeMillis();if(now-last>=2000){last=now;changed();}
                 }
                 if(cancel)throw new InterruptedIOException("Canceled.");
+                if (expectedSize > 0 && count != expectedSize) throw new IOException("The downloaded update has an unexpected size.");
                 out.getFD().sync();
             } finally {connection.disconnect();}
-            if(count!=release.size||!hex(digest.digest()).equals(expected))throw new IOException("The downloaded update did not match its checksum.");
+            if(!hex(digest.digest()).equals(expected))throw new IOException("The downloaded update did not match its checksum.");
             synchronized(lock){phase=Phase.VERIFYING;message="Verifying the installer…";}changed();
             long code=verifyArchive(partial,release.version.value,true);
             if(cancel)throw new InterruptedIOException("Canceled.");
@@ -243,12 +275,20 @@ final class NotebookUpdates {
         }finally{connection.disconnect();}
     }
     private static final class HttpStatus extends IOException {final int code;HttpStatus(int code){super("Update server returned HTTP "+code+".");this.code=code;}}
-    private static HttpURLConnection open(String value)throws IOException {
+    private static HttpURLConnection connection(String value, String method) throws IOException {
+        if(!NotebookUpdateSource.trustedHttps(value))throw new IOException("The update server redirected to an untrusted address.");
+        HttpURLConnection connection=(HttpsURLConnection)new URL(value).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestMethod(method);
+        connection.setConnectTimeout(15000);connection.setReadTimeout(45000);
+        connection.setRequestProperty("User-Agent","Scriflow-update-check");
+        connection.setRequestProperty("Accept-Encoding","identity");
+        return connection;
+    }
+    private static HttpURLConnection open(String value)throws IOException { return open(value, "GET"); }
+    private static HttpURLConnection open(String value,String method)throws IOException {
         for(int redirects=0;redirects<=5;redirects++){
-            if(!NotebookUpdateSource.trustedHttps(value))throw new IOException("The update server redirected to an untrusted address.");
-            HttpURLConnection connection=(HttpsURLConnection)new URL(value).openConnection();connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(15000);connection.setReadTimeout(45000);connection.setRequestProperty("User-Agent","Scriflow-update-check");
-            connection.setRequestProperty("Accept","application/vnd.github+json, application/octet-stream");connection.setRequestProperty("Accept-Encoding","identity");
+            HttpURLConnection connection=connection(value,method);
             int status;
             try { status=connection.getResponseCode(); }
             catch(IOException failure){
@@ -261,7 +301,7 @@ final class NotebookUpdates {
         throw new IOException("Too many update redirects.");
     }
     private static String networkError(Throwable error){
-        if(error instanceof HttpStatus){int code=((HttpStatus)error).code;return code==403||code==429?"GitHub's update request limit was reached. Try again later.":"The update server returned HTTP "+code+".";}
+        if(error instanceof HttpStatus){int code=((HttpStatus)error).code;return code==429?"GitHub temporarily throttled update checks. Try again later.":"The update server returned HTTP "+code+".";}
         if(error instanceof java.net.SocketTimeoutException)return "The update connection timed out. Try again.";
         if(error instanceof java.net.UnknownHostException)return "Could not find the update server. Check your connection.";
         if(error instanceof javax.net.ssl.SSLException)return "The update server's secure connection could not be verified.";

@@ -5,6 +5,10 @@ for updates** to check the project's GitHub releases. Checks are manual; opening
 Settings does not contact GitHub. **Include preview releases** controls whether
 alpha, beta and release-candidate versions are offered alongside stable releases.
 The default includes previews when the installed version is already a preview.
+Stable checks use GitHub’s public latest-release link. Preview checks also read
+the project’s public release feed and select the newest compatible version with
+both published assets. These public web endpoints are outside the REST API’s
+unauthenticated request quota.
 
 When a newer release is available, **Download update** saves its installer in
 Scriflow's private storage. Scriflow checks the published SHA-256 checksum,

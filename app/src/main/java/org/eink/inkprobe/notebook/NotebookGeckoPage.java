@@ -60,10 +60,14 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
 
     NotebookGeckoPage(android.app.Activity context, boolean offline, String archive, Listener listener,
                      NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground) {
-        this(context,offline,archive,listener,microphone,foreground,null,false);
+        this(context,offline,archive,listener,microphone,foreground,null,false,false);
+    }
+    static NotebookGeckoPage forOfflineCapture(android.app.Activity context, Listener listener) {
+        return new NotebookGeckoPage(context, false, null, listener, null, () -> false, null, false, true);
     }
     private NotebookGeckoPage(android.app.Activity context, boolean offline, String archive, Listener listener,
-                     NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground, NotebookGeckoPage parent, boolean authorizeLater) {
+                     NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground, NotebookGeckoPage parent,
+                     boolean authorizeLater, boolean backgroundCapture) {
         super(context, listener); this.offline = offline; this.archive = archive == null ? "" : NotebookBrowserAddress.withoutFragment(archive);
         popupParent=parent;popup=parent!=null;popupNeedsAuthorization=authorizeLater;
         WebExtension inherited=popup?parent.extension:null;
@@ -73,7 +77,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         prompts = new NotebookBrowserPrompts(context, () -> url);
         media = new NotebookBrowserMedia(context, microphone,
             () -> !this.offline && !closed && Boolean.TRUE.equals(active) && foreground.getAsBoolean() && getVisibility() == VISIBLE, () -> url);
-        if (!offline) session.setPromptDelegate(prompts);
+        if (!offline && !backgroundCapture) session.setPromptDelegate(prompts);
         surface = new GeckoView(context); addView(surface, new LayoutParams(-1, -1));
         session.setCompositorScrollDelegate(new GeckoSession.CompositorScrollDelegate() {
             @Override public void onScrollChanged(GeckoSession owner, GeckoSession.ScrollPositionUpdate update) {
@@ -195,7 +199,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     NotebookGeckoPage newPopup(android.app.Activity context, Listener owner, NotebookMicrophone microphone,
             java.util.function.BooleanSupplier foreground, String target) {
         if(closed||offline||!ready||extension==null)return null;
-        return new NotebookGeckoPage(context,false,"",owner,microphone,foreground,this,!NotebookBrowserAddress.isWebUrl(target));
+        return new NotebookGeckoPage(context,false,"",owner,microphone,foreground,this,!NotebookBrowserAddress.isWebUrl(target),false);
     }
     private void authorizePopup(String target,Consumer<Boolean> callback) {
         if(closed||offline||pagePort==null||!NotebookBrowserAddress.isWebUrl(target)){callback.accept(false);return;}
@@ -332,7 +336,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     }
     private void beginCapture(Capture job, int remaining) {
         if (closed || capture != job) return;
-        if (pagePort != null) pagePort.postMessage(json("type", "capture", "id", job.id));
+        if (pagePort != null) {
+            try { pagePort.postMessage(json("type", "capture", "id", job.id)); }
+            catch (RuntimeException disconnected) { cancelCapture(); }
+        }
         else if (remaining == 0) cancelCapture();
         else postDelayed(() -> beginCapture(job, remaining - 1), 100);
     }
@@ -342,7 +349,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     @Override void cancelCapture() {
         Capture job = capture; capture = null;
         if (job == null) return;
-        if (pagePort != null) pagePort.postMessage(json("type", "cancel", "id", job.id));
+        if (pagePort != null) {
+            try { pagePort.postMessage(json("type", "cancel", "id", job.id)); }
+            catch (RuntimeException disconnected) { /* Still retire the local writer. */ }
+        }
         close(job); job.callback.accept(null);
     }
 

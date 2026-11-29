@@ -173,7 +173,10 @@ public final class NotebookFilesActivity extends NotebookDisplayActivity {
         list.setOnItemLongClickListener((parent, view, position, id) -> { toggle(rows.get(position)); return true; });
         empty = label("", 16); empty.setGravity(Gravity.CENTER); empty.setPadding(dp(24), dp(24), dp(24), dp(24));
         body.addView(list, new FrameLayout.LayoutParams(-1, -1)); body.addView(empty, new FrameLayout.LayoutParams(-1, -1));
-        list.setEmptyView(empty); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setEmptyView(empty);
+        LinearLayout.LayoutParams results = new LinearLayout.LayoutParams(-1, 0, 1);
+        results.topMargin = dp(16);
+        root.addView(body, results);
         saveBar = row();
         saveName = new EditText(this); saveName.setSingleLine(true); saveName.setTextSize(15);
         saveName.setHint("File name"); saveName.setContentDescription("File name");

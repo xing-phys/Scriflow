@@ -69,7 +69,7 @@ final class NotebookStatusIslands {
         actionSpace.leftMargin=dp(8);actionSpace.topMargin=dp(4);
         leftContent.addView(actions,actionSpace);
         device = island();
-        for (NotebookIconButton button : new NotebookIconButton[]{undo, redo}) {
+        for (NotebookIconButton button : new NotebookIconButton[]{redo, undo}) {
             button.setVisibility(View.GONE);
             LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(dp(28), dp(28));
             item.rightMargin = dp(8); rightContent.addView(button, item);

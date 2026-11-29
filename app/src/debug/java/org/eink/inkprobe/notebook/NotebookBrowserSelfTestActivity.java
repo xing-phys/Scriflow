@@ -1,6 +1,10 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,7 +18,15 @@ import org.json.JSONObject;
 /** Debug APK only: exercises the production browser and reports its rendered DOM. */
 public final class NotebookBrowserSelfTestActivity extends NotebookBrowserActivity {
     private static Bundle captured, forced;
+    private static final String CAST_TEST = "org.eink.inkprobe.debug.CAST_INPUT";
     private String lifecycle = "created";
+    private final BroadcastReceiver castInput = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (intent.hasExtra("castContact"))
+                setWritingContact(intent.getBooleanExtra("castContact", false), intent.getBooleanExtra("castProtect", false));
+            if (intent.hasExtra("castProximity")) castStylusNearby(intent.getBooleanExtra("castProximity", false));
+        }
+    };
     @Override protected NotebookInkBackend createWritingSurface(NotebookPage initial, NotebookInkBackend.Listener listener) throws Exception {
         return getIntent().getBooleanExtra("softwareInk", false) ? new NotebookBrowserTestInk(this, initial, listener)
             : super.createWritingSurface(initial, listener);
@@ -25,8 +37,14 @@ public final class NotebookBrowserSelfTestActivity extends NotebookBrowserActivi
     @Override public void onCreate(Bundle state) {
         if (forced != null) { state = forced; forced = null; }
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(castInput, new IntentFilter(CAST_TEST), Context.RECEIVER_EXPORTED);
+        else registerReceiver(castInput, new IntentFilter(CAST_TEST));
         getWindow().getDecorView().postDelayed(this::report, 5000);
         getWindow().getDecorView().postDelayed(this::report, 20000);
+    }
+    @Override protected void onDestroy() {
+        unregisterReceiver(castInput);
+        super.onDestroy();
     }
 
     @Override protected void onBrowserDocumentReady() {
@@ -38,11 +56,6 @@ public final class NotebookBrowserSelfTestActivity extends NotebookBrowserActivi
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (intent.hasExtra("castContact")) {
-            boolean down = intent.getBooleanExtra("castContact", false), protect = intent.getBooleanExtra("castProtect", false);
-            // Android may deliver a new intent between onPause and onResume.
-            getWindow().getDecorView().postDelayed(() -> setWritingContact(down, protect), 250);
-        }
         if (intent.hasExtra("orientation")) {
             NotebookSettings.setOrientation(this, NotebookSettings.Orientation.valueOf(intent.getStringExtra("orientation"))); refreshDisplayOrientation();
         }

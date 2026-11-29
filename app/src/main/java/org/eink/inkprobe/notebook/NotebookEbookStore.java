@@ -52,13 +52,18 @@ final class NotebookEbookStore {
     }
     File font(String id) throws IOException { return new File(directory(id), "custom-font"); }
     void font(String id, InputStream input) throws IOException {
-        source(id); if (input == null) throw new IOException("The font could not be opened.");
-        File file = font(id), next = new File(file + ".next");
+        source(id);
+        writeFont(font(id), input, 16);
+    }
+    static void writeFont(File file, InputStream input, int maxMiB) throws IOException {
+        if (input == null) throw new IOException("The font could not be opened.");
+        File next = new File(file + ".next");
         try {
             long bytes = 0; byte[] buffer = new byte[32768]; int count;
             try (FileOutputStream output = new FileOutputStream(next)) {
                 while ((count = input.read(buffer)) != -1) {
-                    bytes += count; if (bytes > 16 * 1024 * 1024) throw new IOException("Choose a TTF/OTF font up to 16 MiB.");
+                    bytes += count;
+                    if (bytes > maxMiB * 1024L * 1024) throw new IOException("Choose a TTF/OTF font up to " + maxMiB + " MiB.");
                     output.write(buffer, 0, count);
                 }
                 output.getFD().sync();

@@ -195,9 +195,10 @@ final class NotebookPageOverview extends Dialog {
             if (!busy && session.canRedoPageChange() && session.error() == null) runPageChange(null, 0, 1);
         });
         pageHistory = new LinearLayout(getContext());
-        pageHistory.addView(undoPagesButton, new LinearLayout.LayoutParams(0, dp(48), 1));
-        LinearLayout.LayoutParams redoSpace = new LinearLayout.LayoutParams(0, dp(48), 1); redoSpace.leftMargin = dp(8);
-        pageHistory.addView(redoPagesButton, redoSpace);
+        pageHistory.addView(redoPagesButton, new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout.LayoutParams undoSpace = new LinearLayout.LayoutParams(0, dp(48), 1);
+        undoSpace.setMarginStart(dp(8));
+        pageHistory.addView(undoPagesButton, undoSpace);
         root.addView(pageHistory, new LinearLayout.LayoutParams(-1, -2));
         setContentView(NotebookUi.pinStatus(root, deviceIsland));
         updateManagementControls();

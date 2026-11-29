@@ -20,6 +20,7 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
   browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
   async function open(name,format,saved={},reject=false,options={}){
     const file=fs.readFileSync(path.join(fixtures,name)),page=await browser.newPage();await page.setViewport({width:700,height:950,hasTouch:true});
+    const {folderFonts={}, ...readerOptions}=options;
     await page.setRequestInterception(true);
     page.on('request',request=>{
       if(request.url().startsWith(`http://127.0.0.1:${server.address().port}/`)||/^(blob:|data:)/.test(request.url()))request.continue();
@@ -29,8 +30,12 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
     const reply=message=>page.evaluate(message=>{for(const listener of globalThis.__nativeListeners)listener(message);},message);
     await page.exposeFunction('__native',async message=>{
       data.messages.push(message);
-      if(message.type==='hello')await reply({type:'open',id:'a'.repeat(64),name,format,size:file.length,state:saved,debug:true,fontSize:0,...options});
-      else if(message.type==='read')await reply({type:'read-result',id:message.id,data:file.subarray(message.offset,message.offset+message.length).toString('base64')});
+      if(message.type==='hello')await reply({type:'open',id:'a'.repeat(64),name,format,size:file.length,state:saved,debug:true,fontSize:0,...readerOptions});
+      else if(message.type==='read'){
+        const source=message.channel==='book'?file:folderFonts[message.channel];
+        await reply(source?{type:'read-result',id:message.id,data:source.subarray(message.offset,message.offset+message.length).toString('base64')}
+          :{type:'read-result',id:message.id,error:'Test font is unavailable.'});
+      }
       else if(message.type==='djvu-write'){
         data.pdf.push(Buffer.from(message.data,'base64'));
         await reply({type:'djvu-write-result',id:message.id});
@@ -69,6 +74,33 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
     check(fonts.some(([font,size])=>font==='serif'&&size==='18px')&&fonts.some(([font,size])=>font==='sans-serif'&&size==='30px'),
       'English and Chinese blocks use independent default fonts and sizes');
     await bilingual.page.close();
+
+    const englishChannel='global-font-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    const chineseChannel='global-font-bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    const preparedFonts=path.join(root,'.tools/markdown-renderer/fonts');
+    const english=fs.readFileSync(path.join(preparedFonts,'Roboto-Regular.ttf'));
+    const chinese=fs.readFileSync(path.join(preparedFonts,'CJK-Regular.otf'));
+    const folderTypo={englishFont:'serif',englishSize:18,chineseFont:'sans',chineseSize:30,
+      englishFile:{channel:englishChannel,size:english.length},chineseFile:{channel:chineseChannel,size:chinese.length}};
+    const custom=await open('bilingual.txt','txt',{},false,{
+      typography:folderTypo,folderFonts:{[englishChannel]:english,[chineseChannel]:chinese},
+    });
+    const customStyle=await custom.page.evaluate(()=>{
+      const doc=document.querySelector('foliate-view').renderer.getContents()[0].doc;
+      return {
+        faces:[...doc.fonts].filter(face=>face.status==='loaded').map(face=>face.family),
+        paragraphs:[...doc.querySelectorAll('p')].map(p=>doc.defaultView.getComputedStyle(p).fontFamily),
+      };
+    });
+    check(new Set(customStyle.faces).size===2&&customStyle.faces.every(face=>customStyle.paragraphs.some(font=>font.includes(face))),
+      'Folder TTF and OTF fonts are loaded into the chapter and applied separately to English and Chinese');
+    await custom.reply({type:'typography-defaults',typography:{...folderTypo,englishFile:null}});
+    await custom.page.waitForFunction(()=>{
+      const doc=document.querySelector('foliate-view').renderer.getContents()[0].doc;
+      return [...doc.fonts].length===1&&[...doc.querySelectorAll('p')].some(p=>doc.defaultView.getComputedStyle(p).fontFamily==='serif');
+    });
+    check(true,'Changing a folder default refreshes the visible chapter and retires the old face');
+    await custom.page.close();
 
     const djvu=await open('DjVu3Spec_bundled.djvu','djvu',{},false,{conversionOnly:true});
     await djvu.reply({type:'djvu-convert',maxPages:1000});

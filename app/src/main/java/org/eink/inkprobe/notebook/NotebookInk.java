@@ -68,6 +68,7 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
         if (eraserCommit.isWaiting()) fail("Native tool did not finish; reopen the notebook", null);
     };
     private Tool tool = Tool.PEN;
+    private boolean penNearby;
     private float scaleX = 1, scaleY = 1, widthScale = 1;
     private final List<Rect> overlayScreenBounds = new ArrayList<>();
 
@@ -93,8 +94,14 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
         // only our model edits/selects ink after the native track has finished.
         view.setOnTouchListener((v, event) -> touch(event));
         view.setOnHoverListener((v, event) -> {
-            if (event.getPointerCount() > 0 && isEraserInput(event.getToolType(0)))
-                palmGuard.hover(event.getActionMasked() != MotionEvent.ACTION_HOVER_EXIT, event.getEventTime());
+            if (event.getPointerCount() > 0 && isEraserInput(event.getToolType(0))) {
+                boolean nearby = event.getActionMasked() != MotionEvent.ACTION_HOVER_EXIT;
+                palmGuard.hover(nearby, event.getEventTime());
+                if (nearby != penNearby || event.getActionMasked() == MotionEvent.ACTION_HOVER_ENTER) {
+                    penNearby = nearby;
+                    listener.onPenProximityChanged(nearby);
+                }
+            }
             return false; // Preserve the firmware's own hover handling.
         });
         view.getHolder().addCallback(this);

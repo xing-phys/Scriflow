@@ -35,7 +35,8 @@ final class NotebookBrowserTestInk implements NotebookInkBackend {
                 canvas.drawText("Note surface fixture",24,180,paint);
             }
             @Override public boolean onTouchEvent(MotionEvent event) {
-                if(event.getActionMasked()==MotionEvent.ACTION_DOWN)fingerStream=alive&&ready;
+                // Production still forwards finger input while handwriting is paused for scrolling.
+                if(event.getActionMasked()==MotionEvent.ACTION_DOWN)fingerStream=alive;
                 if(alive&&fingerStream){
                     // Android's adb input swipe reports TOOL_TYPE_UNKNOWN; map that
                     // emulator-only injection to the finger tool used on a tablet.

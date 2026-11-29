@@ -170,6 +170,14 @@ public final class NotebookCastServerTest {
         long old=pacer.generation();pacer.contact(NotebookCastPacer.PROTECTED,10000);
         pacer.contact(NotebookCastPacer.IDLE,10010);pacer.completed(9990,10400,old);
         check(pacer.delay(10400)==0,"an encode interrupted by protected input cannot delay the first safe frame");
+        long beforeTool = pacer.generation();
+        pacer.prepareTool(10500);
+        check(pacer.generation() > beforeTool && pacer.protectedInput(10500) && pacer.protectedInput(10799),
+            "Arming a vulnerable tool fences off capture before its first contact");
+        check(!pacer.protectedInput(10800), "Arming a tool does not leave capture held without a nearby pen");
+        pacer.contact(NotebookCastPacer.PROTECTED,11000);
+        pacer.prepareTool(11399);
+        check(pacer.protectedInput(12000), "A held stylus remains protected beyond the tool-change window");
         NotebookCastFrames frozen=new NotebookCastFrames();frozen.sharing(true,0);long ticket=frozen.ticket(1);
         check(frozen.publish(ticket,JPEG),"the last safe frame can be published before a gesture");
         frozen.suspendCapture(true,2);

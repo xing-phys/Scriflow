@@ -150,6 +150,14 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         NotebookCastController.contact(this, down, protect);
     }
 
+    protected final void castStylusNearby(boolean protectedToolNearby) {
+        NotebookCastController.proximity(this, protectedToolNearby);
+    }
+
+    protected final void castPrepareTool() {
+        NotebookCastController.prepareTool(this);
+    }
+
     private void scheduleRotation() {
         rotationHandler.removeCallbacks(rotateWhenSettled);
         if (!displayResumed) return;

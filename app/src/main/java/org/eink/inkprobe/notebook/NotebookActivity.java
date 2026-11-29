@@ -173,7 +173,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private boolean pageTurnEligible;
     private final NotebookPinchGesture pinchIntent = new NotebookPinchGesture();
     private boolean pinchAllowed, gestureEngaged;
-    private float dragScrollSpeed = 1f;
+    private NotebookScrollMotion scrollMotion;
+    private boolean flinging;
+    private boolean stylusHovering;
+    private int castStylusPointer = -1;
     private NotebookViewport gestureStartViewport;
     private float gestureStartScroll, gestureStartZoom;
     private NotebookViewport.Fit gestureStartFit;
@@ -201,6 +204,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private NotebookPdfBackgrounds pdfBackgrounds;
     private NotebookFigureLayer figureImages;
     private final Runnable previewFrame = this::drawPreview;
+    private final Runnable flingFrame = this::advanceFling;
     private final Runnable updateSaveState = this::showSaveState;
 
     @Override public void onCreate(Bundle saved) {
@@ -281,6 +285,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         canvas = new FrameLayout(this); canvas.setBackgroundColor(Color.WHITE);
         workspaceArea.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        scrollMotion = new NotebookScrollMotion(this);
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateAiKeyboardBounds);
         pdfTextTools=new NotebookPdfTextTools(canvas,this::lookupPdfText,this::updateOverlayBounds);
         float readingDpi=getResources().getDisplayMetrics().xdpi;
@@ -289,7 +294,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             public boolean eligible(float x,float y){return pdfWordEligible(x,y);}
             public int revision(){return writingRevision;}
             public boolean penDown(){return ink==null||ink.isPenDown();}
-            public void held(float x,float y){dragging=false;fingerId=-1;pageTurnEligible=false;linkTap.cancel();selectPdfWord(x,y);}
+            public void held(float x,float y){dragging=false;fingerId=-1;pageTurnEligible=false;scrollMotion.cancelDrag();linkTap.cancel();selectPdfWord(x,y);}
         },dp(4),readingDpi/25.4f);
         noteNameButton = statusButton(session.notebookName(), "Return to bookshelf", this::returnToLibrary);
         noteNameButton.setMaxWidth(dp(160));
@@ -299,8 +304,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         zoomValue = statusButton("100%", "Zoom and page fit", this::chooseView);
         zoomValue.setFontFeatureSettings("tnum");
         previousButton = new NotebookIconButton(this, NotebookIconDrawable.Icon.PREVIOUS, "Previous page");
+        previousButton.setCircleVisible(false);
         previousButton.setOnClickListener(v -> switchPage(-1));
         nextButton = new NotebookIconButton(this, NotebookIconDrawable.Icon.NEXT, "Next page");
+        nextButton.setCircleVisible(false);
         nextButton.setOnClickListener(v -> switchPage(1));
         undoButton = new NotebookIconButton(this, NotebookIconDrawable.Icon.UNDO, "Undo");
         undoButton.setOnClickListener(v -> changeHistory(false));
@@ -516,6 +523,38 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         });
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (active && ink != null && tool != NotebookInk.Tool.PEN
+                && (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)) {
+            int index = event.getActionIndex(), type = event.getToolType(index);
+            if (type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER) {
+                castStylusPointer = event.getPointerId(index);
+                updateCastProximity();
+            }
+        }
+        try {
+            return super.dispatchTouchEvent(event);
+        } finally {
+            if (castStylusPointer != -1 && (action == MotionEvent.ACTION_CANCEL
+                    || (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
+                    && event.getPointerId(event.getActionIndex()) == castStylusPointer)) {
+                castStylusPointer = -1;
+                updateCastProximity();
+            }
+        }
+    }
+
+    private void updateCastProximity() {
+        castStylusNearby(tool != NotebookInk.Tool.PEN && (stylusHovering || castStylusPointer != -1));
+    }
+
+    private void resetCastProximity() {
+        stylusHovering = false;
+        castStylusPointer = -1;
+        castStylusNearby(false);
+    }
+
     private void resumeToolSettings() {
         penWidth = NotebookToolSettings.penWidth(this);
         eraserWidth = NotebookToolSettings.eraserWidth(this);
@@ -524,6 +563,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         // Dictionary bubbles and covered browser windows can retain a paused ink
         // surface. Apply the latest shared choices before handwriting resumes.
         if (ink != null) {
+            if (tool != NotebookInk.Tool.PEN) castPrepareTool();
             ink.setTool(inputTool());
             ink.setPenWidth(fittedPenWidth());
             ink.setEraserWidth(fittedEraserWidth());
@@ -562,6 +602,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         // Browser notes stay visible on any pause; a full stop releases them below.
         if((!dictionaryPending&&!isBrowserWorkspace())||ink==null)return false;
         dictionaryPending=false;dictionaryRetained=true;
+        stopFling();scrollMotion.cancelDrag();resetCastProximity();
         ink.pauseForEdit();captureViewCenter();rememberEditor();persistPosition();saveWorkspace();
         active=false;dragging=false;fingerId=-1;whenReady=null;
         if(pdfPress!=null)pdfPress.cancel();
@@ -644,9 +685,15 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 @Override public void onStrokeComplete(NotebookPage.Stroke stroke) {
                     if (active && surfaceOwner == inkGeneration) acceptStroke(stroke, generation);
                 }
+                @Override public void onPenProximityChanged(boolean nearby) {
+                    if (!active || surfaceOwner != inkGeneration) return;
+                    stylusHovering = nearby;
+                    updateCastProximity();
+                }
                 @Override public void onPenStateChanged(boolean down) {
                     if (!active || surfaceOwner != inkGeneration) return;
                     penDown = down;
+                    setWritingContact(down, tool==NotebookInk.Tool.LASSO || tool==NotebookInk.Tool.ERASER);
                     writingGate.contact(down);
                     if (down) {
                         deviceStatus.setWriting(true);
@@ -654,7 +701,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                         ++writingRevision; linkTap.cancel(); clearPdfText();
                         if (widthPopup != null && !widthContact) widthPopup.dismiss();
                     }
-                    setWritingContact(down, tool==NotebookInk.Tool.LASSO || tool==NotebookInk.Tool.ERASER);
                     lastInputAt = SystemClock.uptimeMillis();
                     main.removeCallbacks(updateSaveState);
                     if (!down) {
@@ -722,6 +768,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                     }
                 }
             });
+            if (tool != NotebookInk.Tool.PEN) castPrepareTool();
             ink.setTool(inputTool());
             ink.setPenWidth(fittedPenWidth());
             ink.setEraserWidth(eraserWidth);
@@ -830,7 +877,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         tiles.clear(); selectionTiles.clear(); selectionTilePages.clear();
         if (figureEditor != null) figureEditor.update(viewport, pages, scrollY);
         if (selectionDrag.isActive()) { selectionBackgroundDirty = true; scheduleSelectionFrame(); }
-        else if (dragging || figureNavigationPreview) schedulePreview();
+        else if (dragging || flinging || figureNavigationPreview) schedulePreview();
         else if (scrolling) installViewport();
         refreshRestingPaper();
     }
@@ -870,8 +917,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         List<Integer> wanted = wantedPages();
         boolean loaded = true;
         for (int id : wanted) if (!pages.containsKey(id)) loaded = false;
-        if (loaded && (dragging || !settleRead)) {
-            if (!dragging && scrolling) installViewport();
+        if (loaded && (dragging || flinging || !settleRead)) {
+            if (!dragging && !flinging && scrolling) installViewport();
             return;
         }
         fetching = true;
@@ -882,13 +929,13 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             fetching = false;
             mergeWindow();
             if (error != null) { showError(error); return; }
-            if (!dragging && revision == viewportRevision) settleRead = false;
+            if (!dragging && !flinging && revision == viewportRevision) settleRead = false;
             // A long drag can outrun a previous read. Load the latest window, never enable
             // writing over a placeholder or reuse an old page's coordinates.
             requestWindow();
             if (selectionDrag.isActive()) {
                 selectionBackgroundDirty = true; scheduleSelectionFrame();
-            } else if (dragging || figureNavigationPreview) schedulePreview();
+            } else if (dragging || flinging || figureNavigationPreview) schedulePreview();
         });
     }
 
@@ -909,7 +956,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     private void installViewport() {
         boolean readingPreview = editing && readingMenu != null;
-        if (!active || dragging || figureNavigationPreview || editing && !readingPreview || changingWorkspace || viewport == null || shownError != null) return;
+        if (!active || dragging || flinging || figureNavigationPreview || editing && !readingPreview || changingWorkspace || viewport == null || shownError != null) return;
         if (settleRead) { requestWindow(); return; }
         for (int id : viewport.visiblePages(scrollY)) if (!pages.containsKey(id)) { requestWindow(); return; }
         if (!preparePdfBackgrounds()) return;
@@ -985,6 +1032,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void finger(MotionEvent event) {
         if (viewport == null || shownError != null) return;
         int action = event.getActionMasked(), changed = event.getActionIndex();
+        boolean stoppedFling = action == MotionEvent.ACTION_DOWN && stopFling();
         if(action==MotionEvent.ACTION_DOWN)clearPdfText();
         if(pdfPress!=null&&pdfPress.touch(event))return;
         if (action == MotionEvent.ACTION_DOWN) {
@@ -992,26 +1040,32 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 && shownError == null && session.error() == null && ink != null && !ink.isPenDown();
             if (!canEdit() && !continueLoading) return;
             collapseNoteActions();
-            linkTap.begin(event.getX(changed), event.getY(changed), event.getEventTime(), dp(10), writingRevision);
+            if (stoppedFling) linkTap.cancel();
+            else linkTap.begin(event.getX(changed), event.getY(changed), event.getEventTime(), dp(10), writingRevision);
             rememberGestureStart();
             fingerWritingRevision=writingRevision;
-            pageTurnEligible=event.getPointerCount()==1&&event.getToolType(changed)==MotionEvent.TOOL_TYPE_FINGER;
+            pageTurnEligible=!stoppedFling&&event.getPointerCount()==1&&event.getToolType(changed)==MotionEvent.TOOL_TYPE_FINGER;
             // A resting palm must not switch off native handwriting. Pause it only once
             // movement establishes an actual navigation gesture.
             dragging = true; moved = false; gestureEngaged = false;
             pinching = false;
             pinchAllowed = NotebookSettings.pinchZoomEnabled(this);
-            dragScrollSpeed = NotebookSettings.scrollSpeed(this) / 100f;
             fingerId = event.getPointerId(changed);
             fingerOriginX = fingerX = event.getX(changed);
             fingerOrigin = fingerY = event.getY(changed);
+            if (event.getPointerCount() == 1 && event.getToolType(changed) == MotionEvent.TOOL_TYPE_FINGER)
+                scrollMotion.begin(event);
             return;
         }
         if (!dragging) return;
-        if(event.getPointerCount()!=1||action==MotionEvent.ACTION_POINTER_DOWN)pageTurnEligible=false;
+        if (event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL) {
+            pageTurnEligible = false;
+            scrollMotion.cancelDrag();
+        }
         if (action == MotionEvent.ACTION_POINTER_DOWN) linkTap.cancel();
         if (action == MotionEvent.ACTION_MOVE) {
             int pointer = event.findPointerIndex(fingerId);
+            scrollMotion.track(event);
             if (pointer >= 0) linkTap.move(event.getX(pointer), event.getY(pointer));
         }
         int first = -1, second = -1;
@@ -1066,26 +1120,28 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if (!moved && Math.hypot(x - fingerOriginX, y - fingerOrigin) < dp(10)) return;
             if (!engageNavigation()) return;
             moved = true;
-            viewport = viewport.withView(zoom, viewport.pan + fingerX - x);
-            scrollY = viewport.clampScroll(scrollY + (fingerY - y) * dragScrollSpeed); fingerX = x; fingerY = y;
-            ++viewportRevision;
+            dragTo(x, y);
             schedulePreview(); requestWindow();
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || index < 0
                 || action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(changed) == fingerId) {
+            boolean released = action == MotionEvent.ACTION_UP && index >= 0 && scrollMotion.tracking();
+            if (released && moved && gestureEngaged) dragTo(event.getX(index), event.getY(index));
             if (gestureEngaged && action == MotionEvent.ACTION_CANCEL && gestureStartViewport != null) {
                 viewport = gestureStartViewport; scrollY = gestureStartScroll;
                 zoom = gestureStartZoom; zoomFit = gestureStartFit;
                 tiles.clear(); ++viewportRevision; updatePageLabel();
             }
             gestureStartViewport = null;
+            int releasedPointer = fingerId;
             dragging = false; fingerId = -1;
             zoomBadge.dismiss();
             main.removeCallbacks(previewFrame);
             if(action==MotionEvent.ACTION_UP&&pageTurnEligible&&fingerWritingRevision==writingRevision&&!ink.isPenDown()){
                 int target=NotebookPageTurn.target(viewport,event.getX(changed)-fingerOriginX,event.getY(changed)-fingerOrigin,dp(48));
-                if(target>0){linkTap.cancel();pauseForEdit();if(shownError==null)jumpToPage(target);return;}
+                if(target>0){scrollMotion.cancelDrag();linkTap.cancel();pauseForEdit();if(shownError==null)jumpToPage(target);return;}
             }
             if (!gestureEngaged) {
+                scrollMotion.cancelDrag();
                 boolean follow = action == MotionEvent.ACTION_UP && !scrolling
                     && linkTap.finish(event.getX(changed), event.getY(changed), event.getEventTime(),
                         writingRevision, ink.isPenDown());
@@ -1104,14 +1160,67 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 scheduleSaveState();
                 return;
             }
+            if (released && moved && scrollMotion.release(event, releasedPointer,
+                    NotebookSettings.scrollSpeed(this), viewport, scrollY)) {
+                flinging = true;
+                main.post(flingFrame);
+                return;
+            }
+            scrollMotion.cancelDrag();
             if (!moved && !settleRead && !firstViewport && !cleanupInk) {
                 scrolling = false; ink.start(); scheduleSaveState();
-            } else {
-                activePage = viewport.centeredPage(scrollY); savePosition |= moved;
-                settleRead = true; ++viewportRevision;
+            } else settleNavigation(moved);
+        }
+    }
+
+    private void dragTo(float x, float y) {
+        viewport = viewport.withView(zoom, viewport.pan + fingerX - x);
+        scrollY = viewport.clampScroll(scrollY + fingerY - y);
+        fingerX = x;
+        fingerY = y;
+        ++viewportRevision;
+    }
+
+    private void advanceFling() {
+        if (!active || !flinging || viewport == null || shownError != null) return;
+        if (scrollMotion.advance()) {
+            NotebookViewport next = viewport.withView(zoom, scrollMotion.x());
+            float position = next.clampScroll(scrollMotion.y());
+            if (next != viewport || position != scrollY) {
+                viewport = next;
+                scrollY = position;
+                ++viewportRevision;
+                main.removeCallbacks(previewFrame);
+                drawPreview();
                 requestWindow();
             }
         }
+        if (!flinging) return;
+        if (!scrollMotion.finished()) main.postDelayed(flingFrame, 24);
+        else {
+            stopFling();
+            settleNavigation(true);
+        }
+    }
+
+    private boolean stopFling() {
+        if (!flinging) return false;
+        flinging = false;
+        main.removeCallbacks(flingFrame);
+        main.removeCallbacks(previewFrame);
+        scrollMotion.stop();
+        savePosition = true;
+        settleRead = true;
+        activePage = viewport.centeredPage(scrollY);
+        return true;
+    }
+
+    private void settleNavigation(boolean changed) {
+        activePage = viewport.centeredPage(scrollY);
+        savePosition |= changed;
+        settleRead = true;
+        ++viewportRevision;
+        requestWindow();
     }
 
     private void rememberGestureStart() {
@@ -1169,7 +1278,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void schedulePreview() {
-        if (active && (dragging && gestureEngaged || figureNavigationPreview) && !main.hasCallbacks(previewFrame)) main.postDelayed(previewFrame, 24);
+        if (active && (dragging && gestureEngaged || flinging || figureNavigationPreview) && !main.hasCallbacks(previewFrame)) main.postDelayed(previewFrame, 24);
     }
 
     private void prepareStrokePaths() {
@@ -1179,7 +1288,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void drawPreview() {
-        if (!active || !(dragging && gestureEngaged || figureNavigationPreview) || viewport == null || shownError != null) return;
+        if (!active || !(dragging && gestureEngaged || flinging || figureNavigationPreview) || viewport == null || shownError != null) return;
         try {
             prepareStrokePaths();
             preparePdfBackgrounds();
@@ -1757,6 +1866,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         boolean redraw = selectionOutline != null;
         if (redraw) { pauseForEdit(true); clearSelection(); }
         tool = selected;
+        if (selected != NotebookInk.Tool.PEN) castPrepareTool();
+        updateCastProximity();
         ink.setTool(inputTool());
         if (redraw) { editing = false; installViewport(); }
         updateControls();
@@ -1809,6 +1920,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                         if(!active||request!=generation||shownError!=null||!erasing)return;
                         regionEraser=region;
                         NotebookToolSettings.regionEraser(NotebookActivity.this, region);
+                        castPrepareTool();
                         ink.setTool(inputTool());updateControls();
                     }
                     @Override public void onContactEnd() {
@@ -2309,6 +2421,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void pauseForEdit(boolean keepHistory) {
+        stopFling();
         if (!keepHistory) writingHistory = false;
         if (selectionTools != null) selectionTools.hide();
         editing = true;
@@ -2896,6 +3009,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (session.isSaving()) main.postDelayed(updateSaveState, 1000);
     }
     private void showError(IOException error) {
+        stopFling();
         writingHistory = false;
         shownError = error;
         final boolean saveFailed = session.error() != null;
@@ -4086,6 +4200,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         // Keep paper visible beneath Eudic's transparent activity, with native input paused.
         if(retainDictionaryEditor()){super.onPause();return;}
         dictionaryPending=false;
+        stopFling();
         boolean saveViewport = overview == null || !overview.pagesChanged() && !overview.hasPendingPageChange();
         // Flush completed pen-UP events against the current layout before retiring its callbacks.
         if (ink != null) ink.pauseForEdit();
@@ -4172,6 +4287,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     private void disposeCanvas() { disposeCanvas(false); }
     private void disposeCanvas(boolean preserveAi) {
+        stopFling();
+        scrollMotion.cancelDrag();
+        resetCastProximity();
         if (widthPopup != null) { NotebookWidthPopup old = widthPopup; widthPopup = null; old.dismiss(); }
         if (!preserveAi) pauseAiChat();
         if(restingPaper!=null){restingPaper.close();restingPaper=null;}
