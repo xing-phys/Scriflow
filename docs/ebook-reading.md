@@ -19,7 +19,7 @@ confirm permanent deletion. Removing a folder keeps its items on the homepage.
 | FB2, FBZ, FB2.ZIP | Adjustable FictionBook text |
 | TXT, HTML, HTM | Adjustable local text; UTF-8, UTF-16 BOM, GB18030 fallback |
 | CBZ | Fixed comic pages |
-| DJVU, DJV | Fixed bundled DjVu pages; existing text layers when available |
+| DJVU, DJV | Import fixed bundled DjVu pages as a notebook for direct handwriting |
 | PDF | Open in **Files** to create a notebook with direct handwriting |
 
 The reader does not bypass DRM. Encrypted MOBI/PalmDoc and EPUB encryption other
@@ -45,6 +45,8 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
   fonts, size, weight, spacing, margins, alignment, columns and page/scroll mode.
   Two columns are a paginated spread; choosing continuous scrolling returns to
   one column. Fixed books offer fit and zoom. Settings are remembered per book.
+- **Settings → Ebook typography** sets the default font and size for English
+  and Chinese text blocks. The reader’s per-book controls can override those defaults.
 - Use the **contents**, **search**, **bookmark** and **notes** icons for navigation,
   highlights, text notes and handwritten-note links. Scans need an existing text
   layer for search; Scriflow does not perform OCR. Contents opens around the
@@ -112,9 +114,15 @@ reopening a book; publisher metadata does not overwrite them.
 Imports are limited to 2 GiB, custom fonts to 16 MiB, saved reading state to
 2 MiB and annotations to 2,000 per book. ZIP entries are limited to 32 MiB before
 decompression; individual buffered resources are limited to 64 MiB. Split very
-large text chapters or images if a limit is reached. Bundled DjVu books over
-32 MiB use random-access page loading; full-text search and text selection are
-unavailable in that mode. Smaller DjVu files can expose an existing text layer.
+large text chapters or images if a limit is reached.
+
+New DjVu imports convert up to 1,000 fixed pages into an image-based PDF and
+open it as a notebook. You can use the PDF reading and handwriting tools on
+every converted page. The converted PDF has no selectable text layer. For a
+DjVu book already on the Bookshelf, **Reading tools → Convert entire DjVu to
+a notebook** creates a separate notebook and preserves the earlier book and
+its reading data. The earlier reader can expose a bundled text layer in
+smaller DjVu books.
 
 Book rendering is offline. Book scripts, embedded browsing frames, forms and
 network content are blocked. External HTTPS links offer an explicit opening in

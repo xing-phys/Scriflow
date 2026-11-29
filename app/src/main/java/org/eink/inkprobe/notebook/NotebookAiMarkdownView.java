@@ -23,6 +23,7 @@ final class NotebookAiMarkdownView {
     private final Runnable pollAfterWriting=this::poll;
     private final Runnable infoAfterWriting=this::consumeInfo;
     private String pending="[]",shown;
+    private int shownTextSize, shownAttachmentHeight;
     private String pendingInfo;
     private boolean ready,rendering,closed;
     private long deadline;
@@ -72,10 +73,13 @@ final class NotebookAiMarkdownView {
         pending=array.toString(); render();
     }
     private void render() {
-        if (closed||!ready||rendering||pending.equals(shown)) return;
+        if (closed||!ready||rendering) return;
+        int textSize = NotebookSettings.aiTextSize(activity), attachmentHeight = NotebookSettings.aiAttachmentHeight(activity);
+        if (pending.equals(shown) && textSize == shownTextSize && attachmentHeight == shownAttachmentHeight) return;
         if (writingGate!=null&&!writingGate.isQuiet()) { writingGate.defer(renderAfterWriting); return; }
         rendering=true; shown=pending; pollingPausedAt=-1;deadline=SystemClock.uptimeMillis()+60000;
-        view.evaluateJavascript("window.ScriflowMarkdown&&window.ScriflowMarkdown.chat("+pending+","+NotebookSettings.aiTextSize(activity)+");",null);
+        shownTextSize = textSize; shownAttachmentHeight = attachmentHeight;
+        view.evaluateJavascript("window.ScriflowMarkdown&&window.ScriflowMarkdown.chat("+pending+","+textSize+","+attachmentHeight+");",null);
         main.postDelayed(poll,100);
     }
     private void poll() {

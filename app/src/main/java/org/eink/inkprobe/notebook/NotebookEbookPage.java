@@ -31,7 +31,7 @@ final class NotebookEbookPage extends FrameLayout {
     private final NotebookEbookStore store;
     private final String book;
     private final Consumer<JSONObject> listener;
-    private final boolean debug;
+    private final boolean debug, conversionOnly;
     private final NotebookBrowserPrompts prompts;
     private WebExtension.Port port;
     private String page, origin;
@@ -41,8 +41,9 @@ final class NotebookEbookPage extends FrameLayout {
     private String pendingState;
     private long latestModified;
 
-    NotebookEbookPage(Activity context, NotebookEbookStore store, String book, Consumer<JSONObject> listener) {
+    NotebookEbookPage(Activity context, NotebookEbookStore store, String book, boolean conversionOnly, Consumer<JSONObject> listener) {
         super(context); this.store = store; this.book = book; this.listener = listener;
+        this.conversionOnly = conversionOnly;
         debug=(context.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
         session = new GeckoSession(new GeckoSessionSettings.Builder().allowJavascript(true).suspendMediaWhenInactive(true).build());
         prompts=new NotebookBrowserPrompts(context,()->null,"Reading options");session.setPromptDelegate(prompts);
@@ -120,10 +121,24 @@ final class NotebookEbookPage extends FrameLayout {
             return new JSONObject().put("type", "open").put("id", book).put("name", entry.documentTitle + "." + entry.format)
                 .put("displayTitle",entry.label==null?"":entry.title)
                 .put("format", entry.format).put("size", entry.bytes).put("fontSize", store.font(book).isFile() ? store.font(book).length() : 0)
+                .put("typography", typography()).put("conversionOnly", conversionOnly)
                 .put("debug",debug).put("state", new JSONObject(store.state(book)));
         }, (value, error) -> { if (!closed) { if (error != null) fail(error.getMessage()); else {
             latestModified=value.optJSONObject("state").optLong("modified");pendingConfig = value; send(value);
         } } });
+    }
+    private JSONObject typography() throws org.json.JSONException {
+        return new JSONObject().put("englishFont", NotebookSettings.ebookFont(getContext(), false).renderer)
+            .put("englishSize", NotebookSettings.ebookSize(getContext(), false))
+            .put("chineseFont", NotebookSettings.ebookFont(getContext(), true).renderer)
+            .put("chineseSize", NotebookSettings.ebookSize(getContext(), true));
+    }
+    void refreshTypography() {
+        try {
+            JSONObject value = typography();
+            if (pendingConfig != null) pendingConfig.put("typography", value);
+            send(new JSONObject().put("type", "typography-defaults").put("typography", value));
+        } catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
     }
     private void read(WebExtension.Port owner, JSONObject request) {
         long offset = request.optLong("offset", -1); int length = request.optInt("length", -1), id = request.optInt("id", -1);

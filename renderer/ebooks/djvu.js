@@ -14,9 +14,29 @@ export async function djvuBook(file) {
     const page = direct.page(index);
     try { return [page.width_at(page.dpi()), page.height_at(page.dpi()), page.dpi()]; } finally { page.free(); }
   }
+  async function raster(index, dpi) {
+    if (direct) {
+      const page = direct.page(index);
+      try { return { bytes: page.render(dpi), width: page.width_at(dpi), height: page.height_at(dpi) }; }
+      finally { page.free(); }
+    }
+    const pixels = await lazy.render_page(index, dpi);
+    try { return { bytes: pixels.to_bytes(), width: pixels.width(), height: pixels.height() }; }
+    finally { pixels.free(); }
+  }
+  function validGeometry(w, h, dpi) {
+    if (w < 1 || h < 1 || w > 100000 || h > 100000 || dpi < 1) throw Error('Invalid DjVu page geometry.');
+  }
+  async function rasterPage(index) {
+    const [w, h, dpi] = await info(index);
+    validGeometry(w, h, dpi);
+    const scale = Math.min(1, 4096 / w, 4096 / h, Math.sqrt(8 * 1024 * 1024 / (w * h)));
+    const image = await raster(index, Math.max(1, Math.floor(dpi * scale)));
+    return { ...image, pointWidth: w * 72 / dpi, pointHeight: h * 72 / dpi };
+  }
   async function document(index) {
     const [w,h,dpi] = await info(index);
-    if (w < 1 || h < 1 || w > 100000 || h > 100000 || dpi < 1) throw Error('Invalid DjVu page geometry.');
+    validGeometry(w, h, dpi);
     let zones = [];
     if (direct) { const page = direct.page(index); try { zones = JSON.parse(page.text_zones_json(dpi) ?? '[]'); } finally { page.free(); } }
     const spans = zones.map(z => '<span style="position:absolute;white-space:pre;left:' + Number(z.x) + 'px;top:' + Number(z.y) + 'px;font-size:' + Math.max(1,Number(z.h)) + 'px;line-height:1">' + escapeHTML(z.t) + '</span>').join('');
@@ -38,9 +58,7 @@ export async function djvuBook(file) {
         if (Math.abs(pixels - last) < .02) return;
         last = pixels; const request = ++generation;
         try {
-          let bytes, width, height;
-          if (direct) { const page = direct.page(index); try { const target = Math.max(1,Math.round(dpi*pixels)); bytes=page.render(target); width=page.width_at(target); height=page.height_at(target); } finally { page.free(); } }
-          else { const pixmap = await lazy.render_page(index,Math.max(1,Math.round(dpi*pixels))); try { bytes=pixmap.to_bytes(); width=pixmap.width(); height=pixmap.height(); } finally { pixmap.free(); } }
+          const { bytes, width, height } = await raster(index, Math.max(1, Math.round(dpi * pixels)));
           if (request !== generation) return;
           const canvas = doc.querySelector('canvas'); canvas.width=width; canvas.height=height; canvas.getContext('2d').putImageData(new ImageData(bytes,width,height),0,0);
         } catch (error) { doc.body.append(Object.assign(doc.createElement('p'), {textContent:'Could not render this DjVu page: '+error.message})); }
@@ -50,5 +68,5 @@ export async function djvuBook(file) {
   }));
   return { sections, metadata: { title: file.name.replace(/\.djvu?$/i,'') }, rendition: { layout:'pre-paginated', spread:'none' },
     toc: sections.map((s,i)=>({label:'Page '+(i+1),href:String(i)})), resolveHref:href=>({index:Number(href)}), splitTOCHref:href=>[String(href),null], getTOCFragment:doc=>doc.body,
-    textUnavailable:!direct, destroy:()=>{for(const url of urls.values())URL.revokeObjectURL(url);direct?.free();lazy?.free();} };
+    rasterPage, textUnavailable:!direct, destroy:()=>{for(const url of urls.values())URL.revokeObjectURL(url);direct?.free();lazy?.free();} };
 }

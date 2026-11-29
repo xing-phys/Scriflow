@@ -68,6 +68,7 @@ public final class NotebookPageThumbnail extends View {
 
     private void bindState(int number, boolean selected, int nextState, Bitmap preview) {
         if (number < 1) throw new IllegalArgumentException("Invalid page number");
+        if (number == pageNumber && selected == current && nextState == state && preview == bitmap) return;
         pageNumber = number;
         current = selected;
         state = nextState;

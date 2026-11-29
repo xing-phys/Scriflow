@@ -31,7 +31,7 @@ NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
     'NotebookBrowserActivity', 'NotebookWebsitesActivity', 'NotebookBrowserBookmarksActivity',
     'NotebookBrowserHistoryActivity', 'NotebookBrowserDataActivity', 'NotebookFilesActivity',
     'NotebookEbookActivity', 'NotebookEbookLibraryActivity', 'NotebookEbookImportActivity',
-    'NotebookTransferActivity', 'NotebookPdfExportActivity', 'NotebookPdfImportActivity', 'NotebookShareActivity')}
+    'NotebookPdfExportActivity', 'NotebookPdfImportActivity', 'NotebookShareActivity')}
 DIAGNOSTICS = {PACKAGE + '.MainActivity', PACKAGE + '.notebook.NotebookSelfTestActivity',
                PACKAGE + '.notebook.NotebookBrowserSelfTestActivity', PACKAGE + '.notebook.NotebookBrowserDataSelfTestActivity',
                PACKAGE + '.notebook.NotebookBrowserOverlaySelfTestActivity', PACKAGE + '.notebook.NotebookEbookSelfTestActivity',

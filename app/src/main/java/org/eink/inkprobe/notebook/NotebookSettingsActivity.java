@@ -43,6 +43,14 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         textSizeRow(body, "AI chat replies", true);
         textSizeRow(body, "Markdown blocks", false);
         hint(body, "Chat size applies when chats reopen. Markdown sets the default for new blocks and the source editor; select a block's A icon to change its preview size.");
+        preferenceStepper(body, "AI chat image height", " px", NotebookSettings.aiAttachmentHeight(this),
+            NotebookSettings.MIN_ATTACHMENT_HEIGHT, NotebookSettings.MAX_ATTACHMENT_HEIGHT, 20,
+            value -> NotebookSettings.setAiAttachmentHeight(this, value));
+
+        section(body, "Ebook typography");
+        ebookTypography(body, false);
+        ebookTypography(body, true);
+        hint(body, "Defaults for reflowable books. A book can use its own typography in the reader.");
 
         section(body, "Screen orientation");
         LinearLayout orientationRow = row();
@@ -97,6 +105,8 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         });
         body.addView(pinchChoice, new LinearLayout.LayoutParams(-2, dp(40)));
         hint(body, "Lift the pen away before using two fingers. Zoom presets also work when pinch zoom is off.");
+        preferenceStepper(body, "Note and PDF scroll speed", "%", NotebookSettings.scrollSpeed(this), 50, 300, 25,
+            value -> NotebookSettings.setScrollSpeed(this, value));
 
         section(body, "Pen width when zooming");
         for (NotebookPenConfig.WidthMode mode : NotebookPenConfig.WidthMode.values()) {
@@ -193,6 +203,58 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         control.addView(value,new LinearLayout.LayoutParams(0,-1,1));
         control.addView(more,new LinearLayout.LayoutParams(dp(32),-1));
         line.addView(control,new LinearLayout.LayoutParams(dp(104),dp(34)));body.addView(line);update.run();
+    }
+
+    private void ebookTypography(LinearLayout body, boolean chinese) {
+        String language = chinese ? "Chinese" : "English";
+        LinearLayout line = row();
+        line.addView(label(language + " font", 13), new LinearLayout.LayoutParams(0, dp(42), 1));
+        android.widget.Spinner font = new android.widget.Spinner(this, android.widget.Spinner.MODE_DROPDOWN);
+        font.setContentDescription(language + " ebook font");
+        NotebookSettings.EbookFont[] choices = NotebookSettings.EbookFont.values();
+        String[] labels = new String[choices.length];
+        for (int i = 0; i < choices.length; i++) labels[i] = choices[i].label;
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        font.setAdapter(adapter);
+        font.setSelection(NotebookSettings.ebookFont(this, chinese).ordinal());
+        font.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                NotebookSettings.setEbookFont(NotebookSettingsActivity.this, chinese, choices[position]);
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        line.addView(font, new LinearLayout.LayoutParams(dp(142), dp(40)));
+        body.addView(line);
+        preferenceStepper(body, language + " ebook size", " px", NotebookSettings.ebookSize(this, chinese),
+            NotebookSettings.MIN_EBOOK_SIZE, NotebookSettings.MAX_EBOOK_SIZE, 2,
+            value -> NotebookSettings.setEbookSize(this, chinese, value));
+    }
+
+    private void preferenceStepper(LinearLayout body, String name, String unit, int initial, int min, int max, int step,
+                                   java.util.function.IntConsumer save) {
+        LinearLayout line = row(), control = row();
+        line.addView(label(name, 13), new LinearLayout.LayoutParams(0, dp(42), 1));
+        control.setBackground(NotebookUi.border(getResources().getDisplayMetrics().density));
+        final int[] current = {initial};
+        TextView value = label("", 13); value.setGravity(Gravity.CENTER);
+        NotebookButton less = button("−", () -> {}), more = button("+", () -> {});
+        less.setBackground(null); more.setBackground(null);
+        less.setContentDescription("Decrease " + name); more.setContentDescription("Increase " + name);
+        less.setTextSize(18); more.setTextSize(18);
+        Runnable update = () -> {
+            value.setText(current[0] + unit);
+            value.setContentDescription(name + " " + value.getText());
+            less.setAvailable(current[0] > min); more.setAvailable(current[0] < max);
+        };
+        less.setOnClickListener(v -> { current[0] = Math.max(min, current[0] - step); save.accept(current[0]); update.run(); });
+        more.setOnClickListener(v -> { current[0] = Math.min(max, current[0] + step); save.accept(current[0]); update.run(); });
+        control.addView(less, new LinearLayout.LayoutParams(dp(34), -1));
+        control.addView(value, new LinearLayout.LayoutParams(0, -1, 1));
+        control.addView(more, new LinearLayout.LayoutParams(dp(34), -1));
+        line.addView(control, new LinearLayout.LayoutParams(dp(126), dp(34)));
+        body.addView(line);
+        update.run();
     }
 
     private LinearLayout number(String kind, boolean landscape, int value) {

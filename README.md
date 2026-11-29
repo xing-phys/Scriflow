@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.49.0-rc.1">Get the release candidate</a></strong>
+  <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.50.0-rc.1">Get the release candidate</a></strong>
   &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/latest">Stable release</a>
   &nbsp; · &nbsp; <a href="docs/user-guide.md">User guide</a>
   &nbsp; · &nbsp; <a href="#build-and-contribute">Contribute</a>
@@ -55,23 +55,21 @@ Scriflow brings handwriting, documents, books, and the web into one e-ink worksp
 ## A workspace for curious minds
 
 - **Write naturally.** Use pressure-sensitive handwriting, blank or lined paper, adjustable pen and eraser tools, lasso selection, images, and Markdown blocks. Choose standard or custom paper sizes, zoom, and organize pages as you work.
-- **Read and annotate.** Open a PDF as a notebook, write on its pages, navigate its outline, and export the original document with vector annotations. Read DRM-free EPUB, MOBI/AZW3, DjVu, FB2, CBZ, HTML, and TXT books with adjustable reading settings and linked handwritten notes. [PDFs](docs/pdf-reading.md) · [Ebooks](docs/ebook-reading.md)
+- **Read and annotate.** Open a PDF or DjVu document as a notebook and write directly on its pages. Read DRM-free EPUB, MOBI/AZW3, FB2, CBZ, HTML, and TXT books with adjustable reading settings and linked handwritten notes. [PDFs](docs/pdf-reading.md) · [Ebooks](docs/ebook-reading.md)
 - **Think across pages.** Open notes in split or floating windows, arrange the movable toolbox, and keep a reference beside the page you are working on.
 - **Organize your work.** Browse notebooks and ebooks in list or thumbnail view, create nested folders, recover items from Trash, and manage tablet files in the built-in Files browser. [Bookshelf](docs/bookshelf-settings.md) · [Files](docs/file-manager.md)
 - **Explore beyond the page.** Use the built-in browser, save individual pages for offline reading, download files, and manage downloads. Optional AI chat connects to a provider you configure and keeps local conversation history. [Browser](docs/browser.md) · [AI chat](docs/ai-chat.md)
-- **Share your view.** Cast the visible app screen to a browser on the same trusted Wi-Fi network. [Screen cast](docs/screen-cast.md)
+- **Share over Wi-Fi.** Cast the visible app screen or exchange files and links with a browser on the same trusted network. [Screen cast](docs/screen-cast.md) · [Wi-Fi Sharing](docs/wifi-sharing.md)
 
 ## Compatibility and status
 
 Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W09**, running **Android 10 / API 29** and firmware **HMW-W09 2.1.0.222(C00E170R1P8)**. Its native handwriting and pressure rendering rely on Huawei APIs supplied by that firmware. Other devices and firmware versions are unverified.
 
-The screenshots and feature overview describe **[0.49.0-rc.1](https://github.com/xing-phys/Scriflow/releases/tag/v0.49.0-rc.1)**, a release candidate. The RC has been checked on the target tablet and in an emulator; full physical acceptance of all changes is still in progress. The latest stable release is **[0.33.2](https://github.com/xing-phys/Scriflow/releases/tag/v0.33.2)** and does not include all features shown above. See the [RC notes](docs/releases/0.49.0-rc.1.md) and [changelog](CHANGELOG.md) for details.
+The current release candidate is **0.50.0-rc.1**. Physical tablet acceptance of this build is pending. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.50.0-rc.1.md) · [Changelog](CHANGELOG.md)
 
 ## Install and update
 
-For two-way file and link transfer, see [Wi-Fi Sharing in 0.50.0-alpha.1](https://github.com/xing-phys/Scriflow/releases/tag/v0.50.0-alpha.1) and the [sharing guide](docs/wifi-sharing.md).
-
-1. On the supported tablet, download the signed **[0.49.0-rc.1 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.49.0-rc.1/scriflow-0.49.0-rc.1.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.49.0-rc.1/scriflow-0.49.0-rc.1.apk.sha256)**, or choose the [stable release](https://github.com/xing-phys/Scriflow/releases/latest).
+1. On the supported tablet, download the signed **[0.50.0-rc.1 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.50.0-rc.1/scriflow-0.50.0-rc.1.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.50.0-rc.1/scriflow-0.50.0-rc.1.apk.sha256)**, or choose the [stable release](https://github.com/xing-phys/Scriflow/releases/latest).
 2. Open the APK on the tablet and follow Android's installation prompts. To update an existing installation, use an APK signed with the same certificate; do not uninstall the app to update it.
 3. In the RC, open **Settings → About** to see the installed version and check for updates. You can include preview releases and choose whether to delete a downloaded installer after a successful update. Scriflow verifies the download before Android asks you to confirm installation. [Update details](docs/updating.md)
 

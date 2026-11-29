@@ -21,14 +21,46 @@ public final class NotebookTransferProvider extends ContentProvider {
             .appendPath(checked.getAbsolutePath()).build();
     }
     private File file(Uri uri) throws FileNotFoundException {
+        return file(getContext(), uri);
+    }
+
+    private static File file(Context context, Uri uri) throws FileNotFoundException {
         try {
-            if (!"content".equals(uri.getScheme()) || !(getContext().getPackageName() + ".transfers").equals(uri.getAuthority())
+            if (!"content".equals(uri.getScheme()) || !(context.getPackageName() + ".transfers").equals(uri.getAuthority())
                     || uri.getPathSegments().size() != 1 || uri.getQuery() != null || uri.getFragment() != null)
                 throw new IOException("Invalid file URI.");
-            File file = NotebookFileStorage.files(getContext()).checked(new File(uri.getPathSegments().get(0)), false);
+            File file = NotebookFileStorage.files(context).checked(new File(uri.getPathSegments().get(0)), false);
             if (!file.isFile()) throw new IOException("This file is no longer available.");
             return file;
         } catch (IOException | SecurityException error) { throw new FileNotFoundException(error.getMessage()); }
+    }
+
+    /** Publish beside the new picker reservation, so a partial copy never appears as a finished backup. */
+    static void saveBackup(Context context, Uri uri, File source) throws IOException {
+        File target = file(context, uri);
+        if (target.length() != 0) throw new IOException("The selected destination is no longer empty.");
+        File temporary = null;
+        boolean saved = false;
+        try {
+            temporary = File.createTempFile(".scriflow-backup-", ".part", target.getParentFile());
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(temporary)) {
+                if (java.nio.file.Files.copy(source.toPath(), output) != source.length()) throw new IOException("Backup copy ended early.");
+                output.getFD().sync();
+            }
+            if (!target.isFile() || target.length() != 0 || !temporary.renameTo(target))
+                throw new IOException("Could not publish the backup at that location.");
+            saved = true;
+        } finally {
+            if (temporary != null) temporary.delete();
+            if (!saved && target.length() == 0) target.delete();
+        }
+    }
+
+    static void discardReservation(Context context, Uri uri) {
+        try {
+            File target = file(context, uri);
+            if (target.length() == 0) target.delete();
+        } catch (IOException ignored) { }
     }
     @Override public boolean onCreate() { return true; }
     @Override public String getType(Uri uri) {

@@ -16,8 +16,8 @@ Alpha.2 improves lecture use: the tablet's native pixels are retained up to a
 2048-pixel longest edge, with higher JPEG quality. A waiting frame request
 receives changes as soon as the capture worker publishes them. The browser
 keeps the previous decoded picture until the next is ready, including recovery
-from an incomplete image. Full-screen sharing has a white pause/connection
-panel instead of exposing the dark page between images.
+from an incomplete image. The viewer leaves black margins around the shared
+image and shows connection status on a black background.
 During a lasso or eraser gesture, viewers keep the last safe picture until
 shortly after the stylus lifts. This deliberately pauses the video while those
 tools are in use, giving the tablet's drawing hardware more time for the trail.

@@ -278,14 +278,18 @@ public final class NotebookLibrary {
 
     /** A read-only first-page preview must never change the selected notebook. */
     public NotebookPage previewNotebook(int id) throws IOException {
+        File first = previewDirectory(id);
+        if (!new File(first, "page.nbk").isFile() && !new File(first, "page.nbk.bak").isFile()
+                && !new File(first, "page.nbk.tmp").isFile()) throw new IOException("Notebook preview is unavailable");
+        return new NotebookStore(first).load();
+    }
+
+    File previewDirectory(int id) throws IOException {
         requireCatalog(); requireId(id); requireActive(id);
         File target = bookDirectory(id);
         NotebookIndex.State index = new NotebookIndex(target).load();
         int slot = index.slots.get(0);
-        File first = slot == 1 ? target : new File(new File(target, "pages"), Integer.toString(slot));
-        if (!new File(first, "page.nbk").isFile() && !new File(first, "page.nbk.bak").isFile()
-                && !new File(first, "page.nbk.tmp").isFile()) throw new IOException("Notebook preview is unavailable");
-        return new NotebookStore(first).load();
+        return slot == 1 ? target : new File(new File(target, "pages"), Integer.toString(slot));
     }
 
     private NotebookBook companionBook(int id) throws IOException {

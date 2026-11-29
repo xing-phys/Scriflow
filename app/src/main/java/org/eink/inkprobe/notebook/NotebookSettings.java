@@ -7,6 +7,11 @@ import android.content.pm.ActivityInfo;
 /** App-wide preferences; document geometry is independent of screen rotation. */
 final class NotebookSettings {
     enum BookshelfView { LIST, THUMBNAILS }
+    enum EbookFont {
+        PUBLISHER("Book font", "publisher"), SERIF("Serif", "serif"), SANS("Sans serif", "sans"), MONO("Monospace", "mono");
+        final String label, renderer;
+        EbookFont(String label, String renderer) { this.label = label; this.renderer = renderer; }
+    }
     enum Orientation {
         PORTRAIT("Portrait", ActivityInfo.SCREEN_ORIENTATION_PORTRAIT),
         LANDSCAPE("Landscape", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE),
@@ -22,6 +27,8 @@ final class NotebookSettings {
     private static final String ORIENTATION = "orientation";
     private static final String PEN_WIDTH_MODE = "penWidthMode";
     static final int MIN_TEXT_SIZE=10, MAX_TEXT_SIZE=28, DEFAULT_AI_TEXT_SIZE=14, DEFAULT_MARKDOWN_TEXT_SIZE=18;
+    static final int MIN_ATTACHMENT_HEIGHT = 80, MAX_ATTACHMENT_HEIGHT = 600, DEFAULT_ATTACHMENT_HEIGHT = 240;
+    static final int MIN_EBOOK_SIZE = 12, MAX_EBOOK_SIZE = 48;
 
     private NotebookSettings() { }
 
@@ -124,6 +131,40 @@ final class NotebookSettings {
     static void setTextSize(Context context,boolean ai,int value) {
         if(value<MIN_TEXT_SIZE||value>MAX_TEXT_SIZE)throw new IllegalArgumentException("Text size is out of range");
         preferences(context).edit().putInt(ai?"aiTextSize":"markdownTextSize",value).apply();
+    }
+
+    static int aiAttachmentHeight(Context context) {
+        return boundedPreference(context, "aiAttachmentHeight", DEFAULT_ATTACHMENT_HEIGHT, MIN_ATTACHMENT_HEIGHT, MAX_ATTACHMENT_HEIGHT);
+    }
+
+    static void setAiAttachmentHeight(Context context, int value) {
+        preferences(context).edit().putInt("aiAttachmentHeight", value).apply();
+    }
+
+    static int scrollSpeed(Context context) {
+        return boundedPreference(context, "notebookScrollSpeed", 100, 50, 300);
+    }
+
+    static void setScrollSpeed(Context context, int value) {
+        preferences(context).edit().putInt("notebookScrollSpeed", value).apply();
+    }
+
+    static EbookFont ebookFont(Context context, boolean chinese) {
+        String value = preferences(context).getString("ebookFont" + chinese, EbookFont.PUBLISHER.name());
+        for (EbookFont font : EbookFont.values()) if (font.name().equals(value)) return font;
+        return EbookFont.PUBLISHER;
+    }
+
+    static void setEbookFont(Context context, boolean chinese, EbookFont font) {
+        preferences(context).edit().putString("ebookFont" + chinese, font.name()).apply();
+    }
+
+    static int ebookSize(Context context, boolean chinese) {
+        return boundedPreference(context, "ebookSize" + chinese, 20, MIN_EBOOK_SIZE, MAX_EBOOK_SIZE);
+    }
+
+    static void setEbookSize(Context context, boolean chinese, int value) {
+        preferences(context).edit().putInt("ebookSize" + chinese, value).apply();
     }
 
     private static int boundedPreference(Context context, String key, int fallback, int minimum, int maximum) {

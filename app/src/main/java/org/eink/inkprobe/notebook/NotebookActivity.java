@@ -173,6 +173,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private boolean pageTurnEligible;
     private final NotebookPinchGesture pinchIntent = new NotebookPinchGesture();
     private boolean pinchAllowed, gestureEngaged;
+    private float dragScrollSpeed = 1f;
     private NotebookViewport gestureStartViewport;
     private float gestureStartScroll, gestureStartZoom;
     private NotebookViewport.Fit gestureStartFit;
@@ -1000,6 +1001,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             dragging = true; moved = false; gestureEngaged = false;
             pinching = false;
             pinchAllowed = NotebookSettings.pinchZoomEnabled(this);
+            dragScrollSpeed = NotebookSettings.scrollSpeed(this) / 100f;
             fingerId = event.getPointerId(changed);
             fingerOriginX = fingerX = event.getX(changed);
             fingerOrigin = fingerY = event.getY(changed);
@@ -1065,7 +1067,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if (!engageNavigation()) return;
             moved = true;
             viewport = viewport.withView(zoom, viewport.pan + fingerX - x);
-            scrollY = viewport.clampScroll(scrollY + fingerY - y); fingerX = x; fingerY = y;
+            scrollY = viewport.clampScroll(scrollY + (fingerY - y) * dragScrollSpeed); fingerX = x; fingerY = y;
             ++viewportRevision;
             schedulePreview(); requestWindow();
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL || index < 0
@@ -2714,7 +2716,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             currentHeading[0] = NotebookOutlineTree.current(entries, session::pageNumber, currentPage, currentFraction);
             visible.clear(); visible.addAll(NotebookOutlineTree.visible(entries, collapsed));
             ViewGroup.LayoutParams listSize = list.getLayoutParams();
-            int height = Math.min(dp(320), visible.size() * dp(44));
+            boolean landscape = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            int screen = getResources().getDisplayMetrics().heightPixels;
+            int maxHeight = Math.max(dp(96), (int) (screen * (landscape ? .90f : .86f)) - dp(106));
+            int height = Math.min(maxHeight, visible.size() * dp(44));
             if (listSize.height != height) { listSize.height = height; list.setLayoutParams(listSize); }
             adapter.notifyDataSetChanged();
             hint.setText(entries.isEmpty() ? "Your outline is empty. Add a heading at the current view."

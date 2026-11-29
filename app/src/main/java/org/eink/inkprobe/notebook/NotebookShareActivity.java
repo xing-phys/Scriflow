@@ -120,7 +120,9 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
         received = column();
         session.addView(received);
         body.addView(session);
-        body.addView(button("Open received files in Files", this::openFolder), wideAction());
+        LinearLayout.LayoutParams folderAction = wideAction();
+        folderAction.topMargin = dp(14);
+        body.addView(button("Open received files in Files", this::openFolder), folderAction);
         FrameLayout centered = new FrameLayout(this);
         centered.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         scroll.addView(centered);

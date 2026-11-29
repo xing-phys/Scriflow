@@ -31,6 +31,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private FrameLayout content;
     private TextView title, status, hint;
     private View saveShield;
+    private NotebookProgressLine pageProgress;
     private EditText address;
     private NotebookButton go, previous, next, reload, save;
     private NotebookBrowserIconButton insecureConnection;
@@ -56,7 +57,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private final java.util.Map<String, NotebookBrowserEngine> engines = new java.util.HashMap<>();
     private final java.util.Map<String, String> popupParents = new java.util.HashMap<>();
     private NotebookBrowserIconButton tabButton;
-    private static final class PageState { boolean loading, ready, failed; int starts; }
+    private static final class PageState { boolean loading, ready, failed; int starts, progress; }
     private final java.util.Map<NotebookBrowserEngine, PageState> pageStates = new java.util.IdentityHashMap<>();
     private PageState pageState(NotebookBrowserEngine page) { PageState state = pageStates.get(page); if (state == null) { state = new PageState(); pageStates.put(page, state); } return state; }
     private static final int LINKS_RESULT = 6201;
@@ -136,6 +137,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (offline) tools.addView(toolIcon(NotebookIconDrawable.Icon.BROWSER, "Open online",
             () -> { if (savedPage != null) openOnline(savedPage.url); }));
         tools.addView(toolIcon(NotebookIconDrawable.Icon.FOLDER, "Saved websites", this::savedWebsites));
+        tools.addView(toolIcon(NotebookIconDrawable.Icon.DOWNLOAD, "Downloads", this::showDownloads));
+        tools.addView(toolIcon(NotebookIconDrawable.Icon.HISTORY, "Browsing history", this::openHistory));
+        tools.addView(toolIcon(NotebookIconDrawable.Icon.SETTINGS, "Browser data settings", this::openBrowserData));
         NotebookIconButton notes = workspaceToolButton(NotebookFloatingTools.Action.NOTES);
         notes.setContentDescription("Floating or split notes"); notes.setTooltipText("Floating or split notes"); tools.addView(notes);
         controls.addView(tools, new LinearLayout.LayoutParams(-1, -2));
@@ -183,6 +187,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         }
         saveShield = new View(this); saveShield.setClickable(true); saveShield.setVisibility(View.GONE);
         saveShield.setContentDescription("Saving page"); content.addView(saveShield, new FrameLayout.LayoutParams(-1, -1));
+        pageProgress = new NotebookProgressLine(this);
+        pageProgress.setVisibility(View.GONE);
+        content.addView(pageProgress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         attachWorkspaceBackground(root); attachBrowserTools(controls, header, writing);
         if (state != null) { restoreX = state.getInt("scrollX"); restoreY = state.getInt("scrollY"); restoreScroll = true; }
@@ -195,6 +202,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 Bundle history = state == null ? null : state.getBundle("browserHistory");
                 if (web != null && history != null && web.restoreState(history) != null) {
                     currentUrl = web.getUrl(); address.setText(currentUrl); hint.setVisibility(View.GONE); startPage.setVisibility(View.GONE);
+                    if (!pageState(web).ready && !pageState(web).failed) startPageProgress();
                 } else navigate(url);
             } else {
                 if (state == null && !tabs.current().home) tabs.startHome();
@@ -291,7 +299,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         currentUrl = url; address.setError(null); address.setText(url); address.clearFocus();
         InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (keyboard != null) keyboard.hideSoftInputFromWindow(address.getWindowToken(), 0);
-        pageReady = false; failed = false; loading = true; hint.setVisibility(View.GONE);
+        startPageProgress(); hint.setVisibility(View.GONE);
         status.setVisibility(View.GONE);
         status.setText("Loading…"); web.loadUrl(url); updateControls();
     }
@@ -327,7 +335,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         }
         else if (!offline && NotebookBrowserAddress.isWebUrl(currentUrl)) {
             if (currentUrl.equals(web.getUrl())) {
-                pageReady = false; failed = false; loading = true; status.setText("Loading…"); web.reload(); updateControls();
+                startPageProgress(); status.setText("Loading…"); web.reload(); updateControls();
             } else navigate(currentUrl);
         }
     }
@@ -442,7 +450,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
         @Override public void onPageStarted(NotebookBrowserEngine view, String url) {
             NotebookBrowserPreviews.documentStarted(view);
-            remember(view, url); PageState state = pageState(view); state.loading = true; state.ready = false; state.failed = false; state.starts++;
+            remember(view, url); PageState state = pageState(view); state.loading = true; state.ready = false; state.failed = false; state.starts++; state.progress = 0;
             if (view != web || home) return;
             if (scrollRestore != null) cancelScrollRestore();
             readingPositionReady = false;
@@ -456,6 +464,13 @@ public class NotebookBrowserActivity extends NotebookActivity {
             remember(view, url); if (view != web || home) return;
             if (!offline && NotebookBrowserAddress.isWebUrl(url)) { currentUrl = url; address.setText(url); }
             updateControls();
+        }
+
+        @Override public void onPageProgress(NotebookBrowserEngine view, int percent) {
+            PageState state = pageState(view);
+            if (!state.loading) return;
+            state.progress = Math.max(state.progress, Math.min(100, percent) / 5 * 5);
+            if (view == web && !home) pageProgress.setProgress(Math.max(3, state.progress));
         }
 
         @Override public void onPageFinished(NotebookBrowserEngine view, String url) {
@@ -579,6 +594,12 @@ public class NotebookBrowserActivity extends NotebookActivity {
         revealWorkspaceTools(); updateControls();
     }
 
+    private void startPageProgress() {
+        pageReady = false; failed = false; loading = true;
+        PageState state = pageState(web);
+        state.loading = true; state.ready = false; state.failed = false; state.progress = 0;
+    }
+
     private void updateControls() {
         if (go == null) return;
         insecureConnection.setVisibility(!offline && !home && currentUrl != null
@@ -589,6 +610,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         save.setAvailable(!offline && !home && !saving && pageReady && web != null && NotebookBrowserAddress.isWebUrl(web.getUrl()));
         address.setEnabled(!offline && !saving);
         saveShield.setVisibility(saving ? View.VISIBLE : View.GONE);
+        boolean showProgress = !home && !saving && loading && web != null;
+        if (showProgress) pageProgress.setProgress(Math.max(3, pageState(web).progress));
+        pageProgress.setVisibility(showProgress ? View.VISIBLE : View.GONE);
     }
 
     private void bookshelf() {
@@ -773,7 +797,8 @@ public class NotebookBrowserActivity extends NotebookActivity {
         tabRows = NotebookBrowserUi.column(this);
         tabRows.setPadding(dp(16), dp(8), dp(16), dp(8));
         tabScroll = new android.widget.ScrollView(this); tabScroll.setOverScrollMode(View.OVER_SCROLL_NEVER); tabScroll.addView(tabRows);
-        AlertDialog picker = new AlertDialog.Builder(this).setTitle("Tabs").setView(tabScroll).setNegativeButton("Done", null).create();
+        AlertDialog picker = new AlertDialog.Builder(this).setTitle("Tabs").setView(tabScroll).create();
+        picker.setCanceledOnTouchOutside(true);
         shownDialog = picker;
         picker.setOnDismissListener(dialog -> { if (shownDialog == picker) { tabRows = null; tabScroll = null; shownDialog = null; } });
         renderTabs(); NotebookUi.show(picker); picker.getWindow().setLayout(dp(tabDialogWidth()), -2);

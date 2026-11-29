@@ -28,12 +28,15 @@ final class NotebookDownloadDialog {
     private final NotebookDownloads downloads;
     private final List<NotebookDownloads.Item> items = new ArrayList<>();
     private AlertDialog dialog;
+    private ListView list;
     private int shownWidth, shownHeight;
     private final Runnable update = this::render;
+    private final Runnable updateSpeed = this::refreshSpeed;
     private final BaseAdapter adapter = new BaseAdapter() {
         public int getCount() { return items.size(); }
         public Object getItem(int position) { return items.get(position); }
         public long getItemId(int position) { return items.get(position).id.hashCode(); }
+        public boolean hasStableIds() { return true; }
         public View getView(int position, View recycled, ViewGroup parent) { return row(items.get(position)); }
     };
 
@@ -44,20 +47,29 @@ final class NotebookDownloadDialog {
         NotebookUi.titleAction(title, NotebookIconDrawable.Icon.FOLDER, "Open Downloads in Files", this::files);
         NotebookUi.titleAction(title, NotebookIconDrawable.Icon.CLOSE, "Close downloads", () -> dialog.dismiss());
         content.addView(title);
-        ListView list = new ListView(activity); NotebookBrowserUi.list(list); list.setPadding(dp(activity, 10), 0, dp(activity, 10), dp(activity, 10));
+        list = new ListView(activity); NotebookBrowserUi.list(list); list.setPadding(dp(activity, 10), 0, dp(activity, 10), dp(activity, 10));
         TextView empty = label(activity, "No downloads yet", 15); empty.setGravity(Gravity.CENTER); content.addView(empty, new LinearLayout.LayoutParams(-1, dp(activity, 80)));
         content.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); list.setEmptyView(empty); list.setAdapter(adapter);
         dialog = new AlertDialog.Builder(activity).setView(content).create();
-        dialog.setOnDismissListener(ignored -> downloads.removeObserver(update));
+        dialog.setOnDismissListener(ignored -> { downloads.removeObserver(update); list.removeCallbacks(updateSpeed); });
         downloads.observe(update); render(); NotebookUi.show(dialog);
         resize();
         return dialog;
     }
-    private void render() { items.clear(); items.addAll(downloads.items()); adapter.notifyDataSetChanged(); if(dialog!=null&&dialog.isShowing())resize(); }
+    private void render() {
+        items.clear(); items.addAll(downloads.items()); adapter.notifyDataSetChanged();
+        list.removeCallbacks(updateSpeed);
+        if (items.stream().anyMatch(NotebookDownloads.Item::active)) list.postDelayed(updateSpeed, 2300);
+        if (dialog != null && dialog.isShowing()) resize();
+    }
+    private void refreshSpeed() {
+        if (dialog == null || !dialog.isShowing()) return;
+        render();
+    }
     void resize() {
         if(dialog==null||!dialog.isShowing())return;
         int width=Math.min(dp(activity,620),activity.getResources().getDisplayMetrics().widthPixels-dp(activity,28));
-        int height=Math.min(Math.min(dp(activity,600),activity.getResources().getDisplayMetrics().heightPixels-dp(activity,48)),dp(activity,64+72*Math.max(1,Math.min(items.size(),8))));
+        int height=Math.min(Math.min(dp(activity,600),activity.getResources().getDisplayMetrics().heightPixels-dp(activity,48)),dp(activity,70+84*Math.max(1,Math.min(items.size(),8))));
         if(shownHeight!=height||shownWidth!=width){shownWidth=width;shownHeight=height;dialog.getWindow().setLayout(width,height);}
     }
     private View row(NotebookDownloads.Item item) {
@@ -68,6 +80,13 @@ final class NotebookDownloadDialog {
         details.addView(name, new LinearLayout.LayoutParams(-1, dp(activity, 26)));
         TextView status = label(activity, description(item), 12); status.setTextColor(Color.DKGRAY); status.setMaxLines(2); status.setEllipsize(TextUtils.TruncateAt.END);
         details.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        if (item.active()) {
+            NotebookProgressLine meter = new NotebookProgressLine(activity);
+            meter.setProgress(percent(item));
+            LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, dp(activity, 4));
+            bar.topMargin = dp(activity, 5);
+            details.addView(meter, bar);
+        }
         row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
         NotebookBrowserIconButton more = icon(activity, NotebookIconDrawable.Icon.MORE, "Actions for download " + item.name, () -> {});
         more.setOnClickListener(view -> actions(item, view)); row.addView(more, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
@@ -79,7 +98,10 @@ final class NotebookDownloadDialog {
         String size = Formatter.formatShortFileSize(activity, item.bytes);
         switch (item.state) {
             case WAITING: return "Waiting";
-            case DOWNLOADING: return item.total > 0 ? size + " / " + Formatter.formatShortFileSize(activity, item.total) + " · " + (int)Math.min(100, item.bytes * 100.0 / item.total) + "%" : size + " downloaded";
+            case DOWNLOADING:
+                String rate = Formatter.formatShortFileSize(activity, item.bytesPerSecond) + "/s";
+                return item.total > 0 ? "Downloading · " + size + " / " + Formatter.formatShortFileSize(activity, item.total)
+                    + " · " + percent(item) + "% · " + rate : "Downloading · " + size + " received · " + rate;
             case CANCELING: return "Canceling…";
             case RECOVERING: return "Checking previous download…";
             case COMPLETE: return size + " · " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(item.created));
@@ -87,6 +109,9 @@ final class NotebookDownloadDialog {
             case FAILED: return "Failed · " + item.error;
             default: return "Interrupted · " + item.error;
         }
+    }
+    private int percent(NotebookDownloads.Item item) {
+        return item.total >= 0 ? item.total == 0 ? 100 : (int) Math.min(100, item.bytes * 100.0 / item.total) : -1;
     }
     private void actions(NotebookDownloads.Item item, View anchor) {
         List<NotebookActionBar.Action> actions = new ArrayList<>();

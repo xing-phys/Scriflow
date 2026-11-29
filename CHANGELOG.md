@@ -6,6 +6,23 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.50.0-rc.1 — Bookshelf, browser and reading refinements (2026-11-29)
+
+- Keep Bookshelf previews cached and keep the grid in place when entering
+  selection mode. Restore opens the file picker directly. Backup prepares beside
+  the notebook, can be canceled, and opens the destination picker when ready.
+- Add Downloads, History and Browser data settings to the browser toolbox.
+  Show page-load progress and per-download progress and speed. The tabs panel
+  closes with a tap outside. Standard confirmations use accessible action icons.
+- Use black margins when casting. Restyle Settings → About and separate the
+  Wi-Fi Sharing actions.
+- Import new DjVu documents as fixed-page notebooks for direct handwriting.
+  Add English and Chinese ebook typography defaults, a taller notebook contents
+  list, and configurable note and PDF scroll speed.
+- Use square corners on full-screen and split AI chat windows. Set the maximum
+  display height of chat attachment images in Settings.
+- Android versionCode 136.
+
 ## 0.50.0-alpha.1 — Wi-Fi Sharing (2026-11-28)
 
 - Exchange files and web links with a browser on the same Wi-Fi. On the tablet,

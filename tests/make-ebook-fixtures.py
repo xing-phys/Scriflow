@@ -51,6 +51,7 @@ with ZipFile(OUT/'comic.cbz','w') as archive:
     archive.writestr('page1.png',picture);archive.writestr('page2.png',png(360,480))
 (OUT/'quantum.fb2').write_text('''<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><genre>science</genre><author><first-name>Scriflow</first-name><last-name>tests</last-name></author><book-title>Quantum FB2 Fixture</book-title><lang>en</lang></title-info></description><body><section id="chapter1"><title><p>Spin dynamics</p></title><p>The uncertainty principle links measurement and fluctuations. 中文阅读测试。</p></section><section id="chapter2"><title><p>Entanglement</p></title><p>The reduced density matrix encodes local information.</p></section></body></FictionBook>''')
 (OUT/'quantum.txt').write_text(('The uncertainty principle connects measurement and quantum fluctuations. 中文阅读测试。\n\n')*500)
+(OUT/'bilingual.txt').write_text('The first paragraph is English.\n\n第二段使用中文字体和字号。', encoding='utf-8')
 (OUT/'quantum.html').write_text('<!doctype html><html><head><title>Quantum HTML Fixture</title></head><body><h1>Quantum dynamics</h1><p>The uncertainty principle is a central result.</p><script>parent.__bookScriptExecuted=true</script></body></html>')
 for sample in json.loads((ROOT/'tests/ebook-samples.json').read_text())['samples']:
     destination=OUT/sample['name']

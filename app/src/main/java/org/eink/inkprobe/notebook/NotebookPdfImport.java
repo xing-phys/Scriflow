@@ -35,23 +35,33 @@ final class NotebookPdfImport {
     void importPdf(Uri uri) {
         if (!flow.beginImport()) return;
         message = "Copying original PDF…"; changed();
-        try { files.execute(() -> runImport(uri)); }
+        try { files.execute(() -> runImport(uri, null, null)); }
         catch (RuntimeException | OutOfMemoryError error) { failed(error); }
     }
 
-    private void runImport(Uri uri) {
+    /** Own a complete PDF generated privately by the DjVu converter. */
+    void importGeneratedPdf(File generated, String name) {
+        if (!flow.beginImport()) { generated.delete(); return; }
+        message = "Preparing fixed pages…"; changed();
+        try { files.execute(() -> runImport(null, generated, name)); }
+        catch (RuntimeException | OutOfMemoryError error) { generated.delete(); failed(error); }
+    }
+
+    private void runImport(Uri uri, File generated, String label) {
         File staging = null;
         try {
             staging = new File(context.getFilesDir(), "pdf-stage-" + UUID.randomUUID());
-            preparePdf(uri, staging);
+            if (!staging.mkdir()) throw new IOException("Cannot create PDF import staging directory");
+            File original = new File(staging, "source.pdf");
+            if (generated == null) copyPdf(uri, original);
+            else if (!generated.renameTo(original)) throw new IOException("Could not stage the converted pages.");
+            preparePdf(uri, label, staging, original);
         } catch (IOException | RuntimeException | OutOfMemoryError error) {
             discardStaging(staging); failed(error);
-        }
+        } finally { if (generated != null && generated.exists()) generated.delete(); }
     }
 
-    private void preparePdf(Uri uri, File staging) throws IOException {
-        if (!staging.mkdir()) throw new IOException("Cannot create PDF import staging directory");
-        File original = new File(staging, "source.pdf");
+    private void copyPdf(Uri uri, File original) throws IOException {
         validateUri(uri);
         long expected = sourceSize(uri);
         try (InputStream input = context.getContentResolver().openInputStream(uri)) {
@@ -61,6 +71,9 @@ final class NotebookPdfImport {
                 changed();
             });
         }
+    }
+
+    private void preparePdf(Uri uri, String label, File staging, File original) throws IOException {
         message = "Reading PDF page sizes and outline…"; changed();
         NotebookPdfAsset asset = NotebookPdfEngine.inspect(context, original);
         if (asset.pages.isEmpty() || asset.pages.size() > NotebookIndex.MAX_PAGES)
@@ -79,7 +92,7 @@ final class NotebookPdfImport {
                     heading.fraction, heading.depth));
         }
         NotebookOutline.save(staging, headings);
-        String name = displayName(uri, asset.title);
+        String name = uri == null ? normalizedName(label) : displayName(uri, asset.title);
         NotebookBackup.Restored prepared = new NotebookBackup.Restored(staging, name, pages.size());
         message = "Adding PDF notebook…"; changed();
         session.importBackup(prepared, error -> {
@@ -131,6 +144,10 @@ final class NotebookPdfImport {
             if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
         } catch (RuntimeException ignored) { /* A provider can omit its display name. */ }
         if (name == null || name.trim().isEmpty()) name = fallback;
+        return normalizedName(name);
+    }
+
+    private String normalizedName(String name) {
         if (name == null || name.trim().isEmpty()) name = "Imported PDF";
         if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) name = name.substring(0, name.length() - 4);
         name = name.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ").trim();

@@ -16,6 +16,11 @@ import java.io.InputStream;
 /** Retained in-app picker / Android Open with entry point for offline books. */
 public final class NotebookEbookImportActivity extends NotebookDisplayActivity {
     private static final int PICK = 2471;
+    static final String DJVU_STAGE = "temporaryDjvu";
+    private static final class Imported {
+        final String book, stage;
+        Imported(String book, File stage) { this.book = book; this.stage = stage == null ? null : stage.getName(); }
+    }
     private Job job;
     private TextView status;
     private NotebookButton choose, back;
@@ -24,7 +29,8 @@ public final class NotebookEbookImportActivity extends NotebookDisplayActivity {
     private static final class Job {
         final Context context;
         boolean initialized, picking, busy, opened;
-        String book, message = "Choose an ebook…";
+        Imported imported;
+        String message = "Choose an ebook…";
         Runnable observer;
         Job(Context value) { context = value.getApplicationContext(); }
         void changed() { if (observer != null) observer.run(); }
@@ -51,14 +57,20 @@ public final class NotebookEbookImportActivity extends NotebookDisplayActivity {
                     else if ("text/html".equals(mime)) name = "Imported book.html";
                 }
                 final long[] previous = {0};
+                File stage = "djvu".equals(NotebookEbookStore.format(name))
+                    ? new File(context.getCacheDir(), "djvu-stage-" + java.util.UUID.randomUUID()) : null;
                 try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                    return new NotebookEbookStore(context.getFilesDir()).importBook(input, name, bytes -> {
+                    String id = new NotebookEbookStore(stage == null ? context.getFilesDir() : stage).importBook(input, name, bytes -> {
                         long mib = bytes / 1048576;
                         if (mib > previous[0]) { previous[0] = mib; NotebookEbookTasks.MAIN.post(() -> { message = "Copying ebook… " + mib + " MiB"; changed(); }); }
                     });
+                    return new Imported(id, stage);
+                } catch (IOException | RuntimeException error) {
+                    if (stage != null) NotebookBackup.deleteTree(stage);
+                    throw error;
                 }
-            }, (id, error) -> {
-                busy = false; book = id;
+            }, (value, error) -> {
+                busy = false; imported = value;
                 message = error == null ? "Opening book…" : "Couldn’t import this book. " + error.getMessage(); changed();
             });
         }
@@ -82,8 +94,13 @@ public final class NotebookEbookImportActivity extends NotebookDisplayActivity {
     private void render() { status.setText(job.message); choose.setEnabled(!job.busy && !job.picking); back.setEnabled(!job.busy); status.removeCallbacks(advance); status.post(advance); }
     private void advance() {
         if (!resumed || isFinishing() || isDestroyed() || !status.isAttachedToWindow()) return;
-        if (job.book != null && !job.opened) {
-            job.opened = true; startActivity(new Intent(this, NotebookEbookActivity.class).putExtra("book", job.book).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish();
+        if (job.imported != null && !job.opened) {
+            job.opened = true;
+            Intent reader = new Intent(this, NotebookEbookActivity.class).putExtra("book", job.imported.book)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (job.imported.stage != null) reader.putExtra(DJVU_STAGE, job.imported.stage);
+            startActivity(reader);
+            finish();
         } else if (!job.initialized) {
             job.initialized = true; Intent incoming = getIntent();
             boolean external = Intent.ACTION_VIEW.equals(incoming.getAction()) || Intent.ACTION_SEND.equals(incoming.getAction());

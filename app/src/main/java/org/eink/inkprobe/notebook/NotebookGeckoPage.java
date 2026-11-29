@@ -129,6 +129,9 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                 prompts.close(); media.reset(); cancelCapture(); pagePort = null; painted = readable = notified = false;
                 url = value; listener.onPageStarted(NotebookGeckoPage.this, value);
             }
+            @Override public void onProgressChange(GeckoSession owner, int progress) {
+                if (!closed && url != null && !internal(url)) listener.onPageProgress(NotebookGeckoPage.this, progress);
+            }
             @Override public void onPageStop(GeckoSession owner, boolean success) {
                 if (closed || url == null || internal(url)) return;
                 if (skipExternalStop) { skipExternalStop = false; return; }

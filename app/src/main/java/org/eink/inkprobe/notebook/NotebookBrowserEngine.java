@@ -13,6 +13,7 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         boolean overrideNavigation(NotebookBrowserEngine view, String url, boolean mainFrame, boolean gesture);
         void onPageStarted(NotebookBrowserEngine view, String url);
         void onPageFinished(NotebookBrowserEngine view, String url);
+        default void onPageProgress(NotebookBrowserEngine view, int percent) { }
         void onHistoryChanged(NotebookBrowserEngine view, String url);
         void onTitle(NotebookBrowserEngine view, String title);
         void onError(NotebookBrowserEngine view, String message);

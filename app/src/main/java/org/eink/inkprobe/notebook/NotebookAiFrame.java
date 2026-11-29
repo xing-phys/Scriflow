@@ -14,6 +14,7 @@ class NotebookAiFrame extends FrameLayout {
     private final Path clip=new Path();
     private final int thickness;
     private final float cornerRadius;
+    private boolean floating;
 
     NotebookAiFrame(Context context,int thickness) {
         super(context);this.thickness=Math.max(1,thickness);
@@ -27,6 +28,11 @@ class NotebookAiFrame extends FrameLayout {
         popup.setClippingEnabled(true);popup.setIsClippedToScreen(false);popup.setIsLaidOutInScreen(true);
         popup.setBackgroundDrawable(null);
     }
+    void setFloating(boolean floating) {
+        if (this.floating == floating) return;
+        this.floating = floating;
+        invalidate();
+    }
     @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight) {
         super.onSizeChanged(width,height,oldWidth,oldHeight);
         // Invalidate at the NEW size, after WindowManager has applied a resize, not only at the old grip bounds.
@@ -34,7 +40,7 @@ class NotebookAiFrame extends FrameLayout {
     }
     @Override protected void dispatchDraw(Canvas canvas) {
         int width=getWidth(),height=getHeight();
-        float radius=Math.min(cornerRadius,Math.min(width,height)/2f);
+        float radius=floating ? Math.min(cornerRadius,Math.min(width,height)/2f) : 0;
         clip.reset();clip.addRoundRect(0,0,width,height,radius,radius,Path.Direction.CW);
         int saved=canvas.save();canvas.clipPath(clip);canvas.drawColor(Color.WHITE);
         super.dispatchDraw(canvas);canvas.restoreToCount(saved);

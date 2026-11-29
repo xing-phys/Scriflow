@@ -36,17 +36,19 @@ final class NotebookDownloads {
     enum State { WAITING, DOWNLOADING, CANCELING, RECOVERING, COMPLETE, FAILED, CANCELED, INTERRUPTED }
     static final class Item {
         final String id, name, mime, uri, error;
-        final State state; final long created, bytes, total;
-        Item(Job job) {
+        final State state; final long created, bytes, total, bytesPerSecond;
+        Item(Job job, long now) {
             id=job.id; name=job.name; mime=job.mime; uri=job.uri; error=job.error;
             state=job.state; created=job.created; bytes=job.bytes; total=job.total;
+            bytesPerSecond = state == State.DOWNLOADING && now - job.lastNotice < 2200 ? job.bytesPerSecond : 0;
         }
         boolean active() { return state==State.WAITING || state==State.DOWNLOADING || state==State.CANCELING; }
     }
     private static final class Job {
         final String id; final long created; final String mime; final long total;
         volatile String name, uri, error=""; volatile State state; volatile long bytes;
-        volatile boolean cancel, removing; volatile InputStream input; volatile long lastNotice;
+        volatile boolean cancel, removing; volatile InputStream input; volatile long lastNotice, bytesPerSecond;
+        long sampleBytes;
         Job(String id,String name,String mime,long created,long total,State state) {
             this.id=id;this.name=name;this.mime=mime;this.created=created;this.total=total;this.state=state;
         }
@@ -125,12 +127,19 @@ final class NotebookDownloads {
             changed();
             ParcelFileDescriptor descriptor=resolver.openFileDescriptor(uri,"w");
             if(descriptor==null)throw new IOException("Could not open the download destination.");
+            job.lastNotice = SystemClock.uptimeMillis();
             try(OutputStream output=new ParcelFileDescriptor.AutoCloseOutputStream(descriptor)) {
                 job.bytes=NotebookDownloadStream.copy(input,output,job.total,new NotebookDownloadStream.Control(){
                     public boolean cancelled(){return job.cancel;}
                     public void progress(long bytes){
-                        job.bytes=bytes;long now=SystemClock.uptimeMillis();
-                        if(now-job.lastNotice>=2000){job.lastNotice=now;changed();}
+                        job.bytes=bytes;
+                        long now=SystemClock.uptimeMillis(), elapsed = now - job.lastNotice;
+                        if (elapsed >= 1000) {
+                            job.bytesPerSecond = Math.round((bytes - job.sampleBytes) * 1000.0 / elapsed);
+                            job.sampleBytes = bytes;
+                            job.lastNotice = now;
+                            changed();
+                        }
                     }
                 });
             }
@@ -206,7 +215,8 @@ final class NotebookDownloads {
     }
 
     List<Item> items() {
-        List<Item> result=new ArrayList<>();synchronized(lock){for(Job job:jobs.values())result.add(new Item(job));}
+        long now = SystemClock.uptimeMillis();
+        List<Item> result=new ArrayList<>();synchronized(lock){for(Job job:jobs.values())result.add(new Item(job, now));}
         result.sort(Comparator.comparingLong((Item item)->item.created).reversed());return Collections.unmodifiableList(result);
     }
     int activeCount(){synchronized(lock){return activeCountLocked();}}

@@ -283,7 +283,7 @@ async function commitPreview(width,minHeight=0) {
 }
 
 let chatMessages=[], chatRevision=0;
-async function chat(messages, fontSize=14) {
+async function chat(messages, fontSize=14, attachmentHeight=240) {
   if (result.phase === 'working') return;
   result = { phase:'working' };
   try {
@@ -299,6 +299,9 @@ async function chat(messages, fontSize=14) {
     }
     const body=document.getElementById('block'); document.body.classList.add('chat');
     if(!Number.isFinite(fontSize)||fontSize<10||fontSize>28)throw new Error('Invalid chat text size');
+    if (!Number.isFinite(attachmentHeight) || attachmentHeight < 80 || attachmentHeight > 600)
+      throw new Error('Invalid attachment height');
+    body.style.setProperty('--chat-attachment-height', attachmentHeight + 'px');
     body.style.setProperty('--chat-size',`${fontSize}px`);
     if (chatMessages.length>messages.length || chatMessages.some((m,i)=>m.role!==messages[i]?.role || m.content!==messages[i]?.content
         ||JSON.stringify(m.images||[])!==JSON.stringify(messages[i]?.images||[]))) {

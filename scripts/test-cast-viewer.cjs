@@ -45,6 +45,9 @@ const password = 'Quantum 中文 + & = password';
     await page.type('#password', password); await page.click('#connect');
     await page.waitForFunction(() => { const image = document.querySelector('#screen'); return !image.hidden && image.complete && image.naturalWidth === 750; }); checks++;
     ok(await page.$eval('#password', el => el.value === ''), 'Successful login clears the password field');
+    ok(await page.evaluate(() => ['html', '#viewer', '#screen'].every(selector =>
+      getComputedStyle(document.querySelector(selector)).backgroundColor === 'rgb(0, 0, 0)')),
+      'Viewer and letterbox backgrounds are black');
     ok((await first.cookies()).some(cookie => cookie.name === 'scriflow_cast' && cookie.httpOnly && cookie.sameSite === 'Strict'), 'Real browser accepts private same-site sessions');
     await page.screenshot({path: path.join(root, 'build/cast-viewer-desktop.png')});
     const before = await page.$eval('#screen', el => el.src);

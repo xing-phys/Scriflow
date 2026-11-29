@@ -18,19 +18,23 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
     res.end(fs.readFileSync(file));
   });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   browser=await puppeteer.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']});
-  async function open(name,format,saved={},reject=false){
+  async function open(name,format,saved={},reject=false,options={}){
     const file=fs.readFileSync(path.join(fixtures,name)),page=await browser.newPage();await page.setViewport({width:700,height:950,hasTouch:true});
     await page.setRequestInterception(true);
     page.on('request',request=>{
       if(request.url().startsWith(`http://127.0.0.1:${server.address().port}/`)||/^(blob:|data:)/.test(request.url()))request.continue();
       else{blockedExternal.push(request.url());request.abort();}
     });
-    const data={messages:[],saved:null,ready:null,error:null,page};
+    const data={messages:[],saved:null,ready:null,error:null,page,pdf:[]};
     const reply=message=>page.evaluate(message=>{for(const listener of globalThis.__nativeListeners)listener(message);},message);
     await page.exposeFunction('__native',async message=>{
       data.messages.push(message);
-      if(message.type==='hello')await reply({type:'open',id:'a'.repeat(64),name,format,size:file.length,state:saved,debug:true,fontSize:0});
+      if(message.type==='hello')await reply({type:'open',id:'a'.repeat(64),name,format,size:file.length,state:saved,debug:true,fontSize:0,...options});
       else if(message.type==='read')await reply({type:'read-result',id:message.id,data:file.subarray(message.offset,message.offset+message.length).toString('base64')});
+      else if(message.type==='djvu-write'){
+        data.pdf.push(Buffer.from(message.data,'base64'));
+        await reply({type:'djvu-write-result',id:message.id});
+      }
       else if(message.type==='state')data.saved=message.state;
       else if(message.type==='ready')data.ready=message;
       else if(message.type==='error')data.error=message.message+'\n'+(message.stack||'');
@@ -52,6 +56,33 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
     };return data;
   }
   try{
+    const bilingual=await open('bilingual.txt','txt',{},false,{
+      typography:{englishFont:'serif',englishSize:18,chineseFont:'sans',chineseSize:30},
+    });
+    const fonts=await bilingual.page.evaluate(()=>{
+      const doc=document.querySelector('foliate-view').renderer.getContents()[0].doc;
+      return [...doc.querySelectorAll('p')].map(p=>{
+        const style=doc.defaultView.getComputedStyle(p);
+        return [style.fontFamily,style.fontSize];
+      });
+    });
+    check(fonts.some(([font,size])=>font==='serif'&&size==='18px')&&fonts.some(([font,size])=>font==='sans-serif'&&size==='30px'),
+      'English and Chinese blocks use independent default fonts and sizes');
+    await bilingual.page.close();
+
+    const djvu=await open('DjVu3Spec_bundled.djvu','djvu',{},false,{conversionOnly:true});
+    await djvu.reply({type:'djvu-convert',maxPages:1000});
+    for(let n=0;n<600&&!djvu.messages.some(m=>m.type==='djvu-finish'||m.type==='djvu-error');n++)await new Promise(r=>setTimeout(r,100));
+    assert(djvu.messages.some(m=>m.type==='djvu-finish'),JSON.stringify(djvu.messages.find(m=>m.type==='djvu-error')||'DjVu conversion timed out'));
+    const pdf=path.join(root,'build/djvu-fixed-pages-check.pdf');
+    fs.writeFileSync(pdf,Buffer.concat(djvu.pdf));
+    const metadata=spawnSync('pdfinfo',[pdf],{encoding:'utf8'});
+    const images=spawnSync('pdfimages',['-list',pdf],{encoding:'utf8'});
+    check(metadata.status===0&&Number(metadata.stdout.match(/^Pages:\s+(\d+)/m)?.[1])===djvu.ready.sections
+      &&images.status===0&&images.stdout.split('\n').filter(row=>/^\s*\d+\s+\d+\s+image\s/.test(row)).length===djvu.ready.sections,
+      'Whole-document DjVu conversion streams a readable PDF with one image per source page');
+    await djvu.page.close();
+
     const epub=await open('quantum.epub','epub');
     check(epub.ready.title==='Quantum Reading Fixture'&&epub.ready.sections===2,'EPUB metadata and spine parsed from actual ZIP');
     let probe=await epub.probe();check(probe.documents.some(d=>d.text.includes('uncertainty principle')&&d.text.includes('中文')),'EPUB renders scientific prose and CJK text');
@@ -78,13 +109,15 @@ const check=(condition,message)=>{assert(condition,message);assertions++;console
     const panelGeometry=await restored.page.evaluate(()=>{
       const panel=document.querySelector('#panel'),close=document.querySelector('#close-panel');
       const p=panel.getBoundingClientRect(),c=close.getBoundingClientRect();
-      const title=document.querySelector('.contents-title').getBoundingClientRect();
+      const title=document.querySelector('#panel-title').getBoundingClientRect();
+      const entry=document.querySelector('.contents-title').getBoundingClientRect();
       return {radius:getComputedStyle(panel).borderTopLeftRadius,closeRadius:getComputedStyle(close).borderTopLeftRadius,
-        bottom:p.bottom-c.bottom,right:p.right-c.right,contentRight:title.right,closeLeft:c.left};
+        top:c.top-p.top,right:p.right-c.right,center:(c.top+c.bottom)/2,titleTop:title.top,titleBottom:title.bottom,contentRight:entry.right,closeLeft:c.left};
     });
-    check(panelGeometry.radius==='14px'&&panelGeometry.closeRadius==='50%'&&panelGeometry.bottom>=0&&panelGeometry.bottom<=16
-      &&panelGeometry.right>=0&&panelGeometry.right<=16&&panelGeometry.contentRight<=panelGeometry.closeLeft,
-      'Reader panels have rounded corners and a clear circular close control at bottom right');
+    check(panelGeometry.radius==='14px'&&panelGeometry.closeRadius==='50%'&&panelGeometry.top>=0&&panelGeometry.top<=16
+      &&panelGeometry.right>=0&&panelGeometry.right<=16&&panelGeometry.contentRight>panelGeometry.closeLeft
+      &&panelGeometry.center>=panelGeometry.titleTop&&panelGeometry.center<=panelGeometry.titleBottom,
+      'The close control shares the title row and the contents can use the full panel width');
     await restored.page.click('#close-panel');
     check(!(await restored.page.$eval('#panel',e=>e.open)),'The circular reader-panel control closes the panel');
     await restored.reply({type:'command',action:'search'});await restored.page.waitForSelector('input[aria-label="Search book text"]');await restored.page.type('input[aria-label="Search book text"]','entanglement');await restored.page.evaluate(()=>[...document.querySelectorAll('#panel-content button')].find(b=>b.textContent==='Find').click());

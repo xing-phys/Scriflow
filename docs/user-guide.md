@@ -76,13 +76,16 @@ keep their original coordinates and PDF printing scale.
 
 ## Ebooks and adjustable text
 
-Open a DRM-free EPUB, MOBI/AZW3, DjVu, FB2, zipped FB2, CBZ, HTML or TXT file
+Open a DRM-free EPUB, MOBI/AZW3, FB2, zipped FB2, CBZ, HTML or TXT file
 from **Files**, or from Android's Open with / Share menus. Ebooks appear beside PDFs and notes, with
 shared folders, selection and Trash.
 The movable icon toolbox provides text/layout settings, contents, search,
 bookmarks and notes; floating corner bars provide page navigation and status.
 Select text to
 highlight, add a note, copy or use Eudic. Progress follows text locations.
+Set English and Chinese defaults under **Settings → Ebook typography**.
+New DjVu imports open as fixed-page notebooks with the PDF reading and pen
+tools. [Ebook and DjVu guide](ebook-reading.md)
 
 The **pen icon** opens an ordinary native notebook linked to the selected passage.
 Use Android Back to return, or Notes to reopen handwriting and return to its
@@ -645,18 +648,20 @@ substitute for editable backup/restore.
 
 ## Editable backups and restore
 
-In the library, **Backup** beside a notebook saves an editable `.inkbook`
-archive through Scriflow's Files browser. Keep it outside the app's private
-storage and retain another copy on a separate device if the notes matter.
+On the Bookshelf, choose **Backup** from a notebook’s actions. Preparation
+shows beside the notebook. Tap **Preparing…** or press Back to cancel.
+Files opens as soon as the editable `.inkbook` archive is ready. Canceling
+the destination picker discards the temporary archive. Interrupted
+preparation files are cleaned up the next time you open the Bookshelf.
 
-**Restore backup** above the library list validates an archive and adds a
+**Restore backup** above the library list opens Files directly. Choose an
+archive to validate it and add a
 **new notebook**, preserving existing notebooks. Writing, pressure, pen styles,
 page/stroke IDs, names, and page order survive. The restored book starts at
 Page 1. Undo history and device settings are excluded.
 
 Backups are **unencrypted** and limited to 2 GiB uncompressed per archive
-(64 MiB per page). If a destination-provider write fails, an incomplete file
-may remain; retry with a new location. After saving a backup, restore it as a
+(64 MiB per page). After saving a backup, restore it as a
 separate notebook and open representative pages to confirm it is usable before
 depending on it for migration. See [privacy](privacy.md) for storage details.
 

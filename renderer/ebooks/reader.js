@@ -4,17 +4,18 @@ import { RemoteFile, protectBook, textBook, checkMobiEncryption } from './io.js'
 
 const $ = id => document.getElementById(id), port = browser.runtime.connectNative('scriflowEbooks');
 const pending = new Map(); let sequence = 0, view, config, book, state, selected, searchGeneration = 0, customFont, disconnected=false;
-const defaults = { font:'publisher', size:20, weight:400, line:1.5, margin:20, align:'start', columns:1, flow:'paginated', zoom:'fit-page' };
+const defaults = { font:'default', size:0, languageDefaults:true, weight:400, line:1.5, margin:20, align:'start', columns:1, flow:'paginated', zoom:'fit-page' };
 const send = (type, fields = {}) => { if(!disconnected)port.postMessage({ type, ...fields }); };
 port.onDisconnect?.addListener(()=>{disconnected=true;for(const request of pending.values()){clearTimeout(request.timer);request.reject(Error('The reader was closed.'));}pending.clear();});
 const notice = message => { $('notice').textContent = String(message ?? ''); };
 const attempt = work => Promise.resolve().then(work).catch(error => { notice(error.message || String(error)); send('error', { message:error.message || String(error), stack:config?.debug ? error.stack : undefined }); });
-function read(offset, length, channel = 'book') {
+function request(type, fields) {
   return new Promise((resolve,reject) => {
-    const id = ++sequence, timer = setTimeout(()=>{pending.delete(id);reject(Error('The book read timed out. Close and reopen it to retry.'));},60000);
-    pending.set(id,{resolve,reject,timer}); send('read',{id,offset,length,channel});
+    const id = ++sequence, timer = setTimeout(()=>{pending.delete(id);reject(Error('The reader stopped responding. Reopen the book to retry.'));},60000);
+    pending.set(id,{resolve,reject,timer}); send(type,{id,...fields});
   });
 }
+function read(offset, length, channel = 'book') { return request('read', {offset,length,channel}); }
 function flush() { if (state) send('state',{state}); }
 // Native IO coalesces writes. Send changes immediately so a quick Activity close
 // can save the latest state without waiting for a JavaScript debounce timer.
@@ -23,6 +24,11 @@ function readingState(){send('reading-state',{percentage:Math.round((state?.frac
 function normalize(input) {
   const value = input && typeof input === 'object' ? input : {};
   const settings={...defaults,...value.settings};
+  if (value.settings && !value.settings.languageDefaults) {
+    if (settings.font === 'publisher') settings.font = 'default';
+    if (settings.size === 20) settings.size = 0;
+    settings.languageDefaults = true;
+  }
   // A continuously scrolling book is a single flowing column, not a page spread.
   if(settings.flow==='scrolled')settings.columns=1;
   return {version:1, ...value, settings, annotations:Array.isArray(value.annotations)?value.annotations:[], location:typeof value.location==='string'?value.location:'', fraction:Number(value.fraction)||0};
@@ -64,8 +70,8 @@ async function draw(item, remove=false) {
   catch { /* The original text anchor remains in Notes even if a renderer cannot draw it. */ }
 }
 async function restyle() {
-  if (!view) return;
-  const s=state.settings, size=Math.min(48,Math.max(12,Number(s.size)||20)); s.size=size;
+  if (!view?.renderer) return;
+  const s=state.settings;
   if (view.isFixedLayout) { view.renderer.setAttribute('zoom',s.zoom || 'fit-page'); return; }
   view.renderer.setAttribute('flow',s.flow==='scrolled'?'scrolled':'paginated');
   const margin=Math.min(80,Math.max(0,Number(s.margin)||0));
@@ -75,10 +81,27 @@ async function restyle() {
   view.renderer.setAttribute('max-column-count',s.columns===2?'2':'1');
   view.renderer.setAttribute('max-column-count-portrait',s.columns===2?'2':'1');
   view.renderer.setAttribute('column-count',s.columns===2?'2':'1');
-  let family='';
-  if (s.font==='custom' && config.fontSize>0) { await loadFont(); family='"ScriflowBookFont"'; }
-  else if (s.font!=='publisher') family={serif:'serif',sans:'sans-serif',mono:'monospace'}[s.font]||'serif';
-  view.renderer.setStyles(`html{color:#000!important;background:#fff!important;font-size:${size}px!important;color-scheme:light}body{color:#000!important;background:#fff!important;font-size:1rem!important;line-height:${s.line}!important}p,li,blockquote,dd,dt{font-size:1rem!important;line-height:${s.line}!important;text-align:${s.align==='justify'?'justify':'start'}!important;font-weight:${s.weight}!important}p span,li span,blockquote span{font-size:inherit!important}${family?'body,p,li,blockquote,dd,dt,h1,h2,h3,h4,h5,h6,span:not(math *){font-family:'+family+'!important}':''}img,svg,video{max-width:100%!important}pre{white-space:pre-wrap!important}a{color:#000}::selection{color:#000;background:#bbb}`);
+  const family = { serif: 'serif', sans: 'sans-serif', mono: 'monospace' };
+  if (s.font === 'custom' && config.fontSize > 0) { await loadFont(); family.custom = '"ScriflowBookFont"'; }
+  const app = config.typography || {};
+  const size = (fallback) => Math.min(48, Math.max(12, Number(s.size) || Number(fallback) || 20));
+  const english = family[s.font === 'default' ? app.englishFont : s.font];
+  const chinese = family[s.font === 'default' ? app.chineseFont : s.font];
+  const font = (value) => value ? 'font-family:' + value + '!important;' : '';
+  const prose = ':is(body,p,li,blockquote,dd,dt,div[data-scriflow-lang])';
+  const headings = ':is(h1,h2,h3,h4,h5,h6)';
+  const zh = ':where(:lang(zh),:lang(yue),:lang(cmn),[data-scriflow-lang="zh"])';
+  const en = '[data-scriflow-lang="en"]';
+  view.renderer.setStyles(
+    'html{color:#000!important;background:#fff!important;font-size:' + size(app.englishSize) + 'px!important;color-scheme:light}' +
+    'body{color:#000!important;background:#fff!important;line-height:' + s.line + '!important;' + font(english) + '}' +
+    prose + '{font-size:' + size(app.englishSize) + 'px!important;line-height:' + s.line + '!important;text-align:' +
+    (s.align === 'justify' ? 'justify' : 'start') + '!important;font-weight:' + s.weight + '!important;' + font(english) + '}' +
+    prose + zh + '{font-size:' + size(app.chineseSize) + 'px!important;' + font(chinese) + '}' +
+    prose + en + '{font-size:' + size(app.englishSize) + 'px!important;' + font(english) + '}' +
+    headings + '{' + font(english) + '}' + headings + zh + '{' + font(chinese) + '}' + headings + en + '{' + font(english) + '}' +
+    'p span,li span,blockquote span{font-size:inherit!important}img,svg,video{max-width:100%!important}' +
+    'pre{white-space:pre-wrap!important}a{color:#000}::selection{color:#000;background:#bbb}');
   for (const item of annotations()) await draw(item);
 }
 async function loadFont(force=false) {
@@ -132,8 +155,23 @@ function installPageTaps(target,doc=null) {
     queuePageTurn(x>=area.width/2||y>=area.height/2);
   });
 }
+function markLanguages(doc) {
+  const documentLanguage = doc.documentElement.getAttribute('lang') || text(book?.metadata?.language);
+  if (/^(ja|ko)(-|$)/i.test(documentLanguage)) return;
+  if (/^(zh|yue|cmn)(-|$)/i.test(documentLanguage)) doc.body.dataset.scriflowLang = 'zh';
+  // Many plain-text and EPUB sections omit language metadata. Mark existing blocks
+  // without wrapping text nodes, so bookmarks and CFI anchors keep their offsets.
+  for (const block of doc.body.querySelectorAll('p,li,blockquote,dd,dt,h1,h2,h3,h4,h5,h6,div')) {
+    if (block.hasAttribute('lang') || block.hasAttribute('xml:lang') || (block.tagName === 'DIV' && block.children.length)) continue;
+    const textSample = block.textContent.slice(0, 2048);
+    const han = (textSample.match(/\p{Script=Han}/gu) || []).length;
+    const latin = (textSample.match(/\p{Script=Latin}/gu) || []).length;
+    if (han || latin) block.dataset.scriflowLang = han * 2 >= latin ? 'zh' : 'en';
+  }
+}
 function loaded({detail:{doc,index}}) {
   if(customFont)doc.fonts.add(customFont);
+  if (!view.isFixedLayout) markLanguages(doc);
   installPageTaps(doc,doc);
   doc.addEventListener('selectionchange',()=>selectionChanged(doc,index));
   doc.addEventListener('pointerup',()=>setTimeout(()=>selectionChanged(doc,index),60));
@@ -160,6 +198,9 @@ async function open(message) {
   // Comic metadata comes from the parser filename. The native shelf supplies
   // that name from the saved title, so keep the extension out of the title.
   if(message.format==='cbz')book.metadata.title=file.name.replace(/\.cbz$/i,'');
+  const ready = () => send('ready', {title:config.displayTitle||text(book.metadata?.title)||config.name,
+    documentTitle:text(book.metadata?.title)||config.name,author:text(book.metadata?.author),format:config.format,sections:book.sections.length});
+  if (message.conversionOnly) { notice(''); ready(); return; }
   view=document.createElement('foliate-view');$('reader').replaceChildren(view);
   view.addEventListener('load',loaded);
   view.addEventListener('relocate',({detail})=>{
@@ -172,7 +213,38 @@ async function open(message) {
   view.addEventListener('draw-annotation',({detail:{draw,annotation}})=>draw(annotation.highlight?Overlayer.highlight:Overlayer.underline,{color:annotation.highlight?'#cccccc':'#777777'}));
   view.addEventListener('show-annotation',({detail})=>{const item=at(detail.value);if(item)showAnnotation(item);});
   await view.open(book);await restyle();await view.init({lastLocation:state.location,showTextStart:true});
-  notice('');readingState();send('ready',{title:config.displayTitle||text(book.metadata?.title)||config.name,documentTitle:text(book.metadata?.title)||config.name,author:text(book.metadata?.author),format:config.format,sections:book.sections.length});
+  notice('');readingState();ready();
+}
+
+let convertingDjvu = false;
+async function convertDjvu(limit) {
+  if (convertingDjvu || !book?.rasterPage || config.format !== 'djvu') return;
+  convertingDjvu = true;
+  const buffer = new Uint8Array(192 * 1024);
+  let used = 0;
+  async function flushBytes() {
+    if (!used) return;
+    let binary = '';
+    for (let offset = 0; offset < used; offset += 16384)
+      binary += String.fromCharCode(...buffer.subarray(offset, Math.min(used, offset + 16384)));
+    await request('djvu-write', {data:btoa(binary)});
+    used = 0;
+  }
+  try {
+    const { writeDjvuPdf } = await import('./djvu-pdf.js');
+    await writeDjvuPdf(book, limit, async (bytes) => {
+      for (let offset = 0; offset < bytes.length;) {
+        const count = Math.min(bytes.length - offset, buffer.length - used);
+        buffer.set(bytes.subarray(offset, offset + count), used);
+        offset += count; used += count;
+        if (used === buffer.length) await flushBytes();
+      }
+    }, (page, total) => send('djvu-progress', {page,total}));
+    await flushBytes();
+    send('djvu-finish');
+  } catch (error) {
+    send('djvu-error', {message: error.message || String(error)});
+  } finally { convertingDjvu = false; }
 }
 
 function typography() {
@@ -188,9 +260,9 @@ function typography() {
       await restyle();changed();if(key==='columns'||key==='flow')typography();});row.append(select);body.append(row);return select;
   }
   if(view.isFixedLayout){choice('Zoom','zoom',[['Fit page','fit-page'],['Fit width','fit-width'],['100%','1'],['150%','1.5'],['200%','2']]);return;}
-  choice('Font','font',[['Book font','publisher'],['Serif','serif'],['Sans serif','sans'],['Monospace','mono'],...(config.fontSize>0?[['Imported font','custom']]:[])]);
+  choice('Font','font',[['App defaults','default'],['Book font','publisher'],['Serif','serif'],['Sans serif','sans'],['Monospace','mono'],...(config.fontSize>0?[['Imported font','custom']]:[])]);
   button(body,'Import TTF / OTF font',()=>send('import-font'));
-  choice('Size','size',Array.from({length:19},(_,i)=>[String(12+i*2)+' px',12+i*2]));
+  choice('Size','size',[['App defaults',0],...Array.from({length:19},(_,i)=>[String(12+i*2)+' px',12+i*2])]);
   choice('Weight','weight',[['Normal',400],['Medium',500],['Semibold',600],['Bold',700]]);
   choice('Line spacing','line',[[1,1],[1.2,1.2],[1.4,1.4],[1.5,1.5],[1.6,1.6],[1.8,1.8],[2,2]]);
   choice('Margins','margin',[[0,0],[10,10],[20,20],[30,30],[40,40],[60,60]]);
@@ -293,6 +365,7 @@ function exports() {
   });
 }
 function more(){if(!view)return;const body=panel('Reading tools');
+  if (config.format === 'djvu') button(body, 'Convert entire DjVu to a notebook', () => { closePanel(); send('convert-djvu'); });
   button(body,'Handwritten note at this position',()=>{closePanel();handwrite();});
   button(body,'Write on a fixed copy of this view',fixedCopy);
   button(body,'Export reading notes',exports);
@@ -319,11 +392,17 @@ installPageTaps($('reader'));
 $('panel').addEventListener('close',()=>{if(!$('panel').open){searchGeneration++;send('panel',{open:false});}});
 addEventListener('pagehide',flush);addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
 port.onMessage.addListener(message=>attempt(async()=>{
-  if(message.type==='read-result'){
+  if(message.type==='read-result' || message.type==='djvu-write-result'){
     const request=pending.get(message.id);if(!request)return;pending.delete(message.id);clearTimeout(request.timer);
     if(message.error){request.reject(Error(message.error));return;}
+    if(message.type==='djvu-write-result'){request.resolve();return;}
     const binary=atob(message.data),bytes=new Uint8Array(binary.length);for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i);request.resolve(bytes);
   }else if(message.type==='open')await open(message);
+  else if(message.type==='djvu-convert')await convertDjvu(Number(message.maxPages));
+  else if (message.type === 'typography-defaults' && config && JSON.stringify(config.typography) !== JSON.stringify(message.typography)) {
+    config.typography = message.typography;
+    await restyle();
+  }
   else if(message.type==='command'){const action=actions[message.action];if(action)await action();}
   else if(message.type==='flush')flush();
   else if(message.type==='close'){flush();send('exit');}

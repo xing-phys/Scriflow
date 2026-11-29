@@ -71,6 +71,8 @@ public final class NotebookBackup {
                 zip.closeEntry();
             }
             if (sourcePdf != null) {
+                // PDFs usually contain compressed streams already. Skip a second compression pass on the source.
+                zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
                 zip.putNextEntry(new ZipEntry("source.pdf"));
                 try (InputStream source = new FileInputStream(sourcePdf)) {
                     byte[] buffer = new byte[65536]; int length;
@@ -81,6 +83,7 @@ public final class NotebookBackup {
                     }
                 }
                 zip.closeEntry();
+                zip.setLevel(java.util.zip.Deflater.DEFAULT_COMPRESSION);
             }
             zip.putNextEntry(new ZipEntry("outline.nbo"));
             ByteArrayOutputStream outlineBytes = new ByteArrayOutputStream();

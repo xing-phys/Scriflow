@@ -30,9 +30,18 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
     private AlertDialog dialog;
     private NotebookPdfImport snapshotImport;
     private JSONObject snapshotLink;
+    private File djvuStage;
+    private NotebookDjvuExport djvuExport;
+    private NotebookPdfImport djvuImport;
+    private boolean isDjvu;
 
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved); book = getIntent().getStringExtra("book"); store = new NotebookEbookStore(getFilesDir());
+        super.onCreate(saved);
+        book = getIntent().getStringExtra("book");
+        String stage = getIntent().getStringExtra(NotebookEbookImportActivity.DJVU_STAGE);
+        if (stage != null && stage.matches("djvu-stage-[a-f0-9-]{36}")) djvuStage = new File(getCacheDir(), stage);
+        store = new NotebookEbookStore(djvuStage == null ? getFilesDir() : djvuStage);
+        busy = djvuStage != null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); getWindow().setWindowAnimations(0);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.WHITE);
@@ -40,27 +49,61 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         try {
             // Validate identities before creating any web/native bridge.
             if (book == null || !book.matches("[a-f0-9]{64}")) throw new IOException("Choose a book from the bookshelf.");
-            page = new NotebookEbookPage(this, store, book, this::message); root.addView(page,new FrameLayout.LayoutParams(-1,-1));
+            page = new NotebookEbookPage(this, store, book, djvuStage != null, this::message);
+            root.addView(page,new FrameLayout.LayoutParams(-1,-1));
             NotebookEbookTasks.run(() -> store.book(book), (entry,error) -> { if (!isDestroyed() && error == null) { title=entry.title;if(chrome!=null)chrome.title(title); } });
         } catch (Exception error) { problem(error.getMessage()); }
         chrome=new NotebookEbookChrome(this,root,()->resumed&&!busy,this::action);
         FrameLayout.LayoutParams notice=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);notice.setMargins(dp(12),0,dp(12),dp(10));
         status.setBackground(NotebookUi.statusIsland(this).getBackground());root.addView(status,notice);
         setContentView(root);
+        if (djvuStage != null) showStatus("Opening DjVu…");
     }
-    @Override protected void onResume() { super.onResume(); resumed=true; if(page!=null)page.active(true);if(chrome!=null)chrome.active(true); }
+    @Override protected void onResume() {
+        super.onResume(); resumed = true;
+        if (page != null) { page.active(true); page.refreshTypography(); }
+        if (chrome != null) chrome.active(true);
+        if (djvuImport != null) finishDjvuImport();
+    }
     @Override protected void onPause() { resumed=false;if(chrome!=null)chrome.active(false);if(page!=null)page.active(false);if(dialog!=null){dialog.dismiss();dialog=null;}super.onPause(); }
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) { super.onConfigurationChanged(configuration); }
-    @Override protected void onDestroy() { if(snapshotImport!=null)snapshotImport.detach();if(chrome!=null)chrome.close();if(page!=null)page.close();super.onDestroy(); }
-    @Override public void onBackPressed() { if(busy)return;if(page!=null)page.command("back");else super.onBackPressed(); }
+    @Override protected void onDestroy() {
+        if (snapshotImport != null) snapshotImport.detach();
+        if (djvuImport != null) djvuImport.detach();
+        if (chrome != null) chrome.close();
+        if (page != null) page.close();
+        discardDjvuExport();
+        if (djvuStage != null && !isChangingConfigurations()) {
+            File path = djvuStage;
+            NotebookEbookTasks.IO.execute(() -> NotebookBackup.deleteTree(path));
+        }
+        super.onDestroy();
+    }
+    @Override public void onBackPressed() {
+        if (djvuExport != null || djvuStage != null && djvuImport == null) { finish(); return; }
+        if (busy) return;
+        if (page != null) page.command("back"); else super.onBackPressed();
+    }
     private void message(JSONObject message) {
         try {
             switch(message.optString("type")) {
                 case "ready":
                     title=message.optString("title",title);chrome.title(title);status.setVisibility(View.GONE);
+                    isDjvu = "djvu".equals(message.optString("format"));
+                    if (djvuStage != null) { if (isDjvu) startDjvuExport(); else failDjvu("This file is not a DjVu document."); break; }
                     String author=message.optString("author","");NotebookEbookTasks.run(()->{store.metadata(book,message.optString("documentTitle",title),author);return null;},(value,error)->{if(error!=null)problem(error.getMessage());});
                     onReaderMessage(message);break;
-                case "error":problem(message.optString("message","Could not read this book."));onReaderMessage(message);break;
+                case "error":
+                    if (djvuStage != null || djvuExport != null) failDjvu(message.optString("message", "Could not open the DjVu file."));
+                    else problem(message.optString("message","Could not read this book."));
+                    onReaderMessage(message);break;
+                case "convert-djvu": if (isDjvu && !busy) startDjvuExport(); break;
+                case "djvu-write": writeDjvu(message); break;
+                case "djvu-progress":
+                    if (djvuExport != null) showStatus("Converting DjVu · page " + message.optInt("page") + " of " + message.optInt("total"));
+                    break;
+                case "djvu-finish": publishDjvu(); break;
+                case "djvu-error": if (djvuExport != null) failDjvu(message.optString("message", "Could not convert DjVu.")); break;
                 case "copy":
                     String selected=message.optString("text","");getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Book text",selected));break;
                 case "lookup":lookup(message.optString("text",""));break;
@@ -83,6 +126,71 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
     protected void onReaderMessage(JSONObject message) { }
     protected final void readerCommand(JSONObject command) { if(page!=null)page.send(command); }
     protected final JSONObject readerUi()throws org.json.JSONException{return chrome==null?new JSONObject():chrome.debug();}
+
+    private void startDjvuExport() throws org.json.JSONException {
+        if (djvuExport != null || djvuImport != null || isFinishing() || isDestroyed()) return;
+        djvuExport = new NotebookDjvuExport(getCacheDir());
+        busy = true;
+        working(true);
+        showStatus("Converting DjVu to a notebook…");
+        page.send(new JSONObject().put("type", "djvu-convert").put("maxPages", NotebookIndex.MAX_PAGES));
+    }
+
+    private void writeDjvu(JSONObject message) {
+        NotebookDjvuExport job = djvuExport;
+        if (job == null) return;
+        int id = message.optInt("id", -1);
+        if (id < 0) { failDjvu("Invalid DjVu write request."); return; }
+        String data = message.optString("data");
+        NotebookEbookTasks.run(() -> { job.append(data); return null; }, (value, error) -> {
+            if (job != djvuExport || isDestroyed() || isFinishing()) return;
+            try {
+                page.send(new JSONObject().put("type", "djvu-write-result").put("id", id)
+                    .put("error", error == null ? JSONObject.NULL : "Could not store the converted pages. " + error.getMessage()));
+            } catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
+        });
+    }
+
+    private void publishDjvu() {
+        NotebookDjvuExport job = djvuExport;
+        if (job == null) return;
+        NotebookEbookTasks.run(job::finish, (file, error) -> {
+            if (job != djvuExport || isDestroyed() || isFinishing()) { if (file != null) file.delete(); return; }
+            if (error != null) { failDjvu(error.getMessage()); return; }
+            djvuExport = null;
+            djvuImport = new NotebookPdfImport(this);
+            djvuImport.flow.beginPicker();
+            djvuImport.observe(this::finishDjvuImport);
+            djvuImport.importGeneratedPdf(file, title);
+        });
+    }
+
+    private void finishDjvuImport() {
+        if (isDestroyed() || isFinishing()) return;
+        showStatus(djvuImport.message);
+        if (djvuImport.flow.phase() == NotebookPdfImportFlow.Phase.ERROR) {
+            String message = djvuImport.message;
+            djvuImport.detach(); djvuImport = null;
+            failDjvu(message);
+        } else if (resumed && djvuImport.flow.phase() == NotebookPdfImportFlow.Phase.READY && djvuImport.flow.beginOpen()) {
+            djvuImport.detach();
+            launchNote();
+            finish();
+        }
+    }
+
+    private void discardDjvuExport() {
+        NotebookDjvuExport job = djvuExport;
+        djvuExport = null;
+        if (job != null) NotebookEbookTasks.IO.execute(job::discard);
+    }
+
+    private void failDjvu(String detail) {
+        discardDjvuExport();
+        busy = false;
+        working(false);
+        problem(detail == null ? "Could not convert DjVu." : detail);
+    }
     private void lookup(String text) {
         if(text.isEmpty())return;String term=text.substring(0,Math.min(200,text.length()));
         try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("eudic://peek/"+Uri.encode(term)))); }

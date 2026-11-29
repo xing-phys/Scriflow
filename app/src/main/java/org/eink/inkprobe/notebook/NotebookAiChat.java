@@ -332,7 +332,9 @@ final class NotebookAiChat {
     }
     void position() {
         if(closed||hidden||window.pane.collapsed||anchor.getWidth()<1||anchor.getHeight()<1)return;
-        int layer=workspace.geometry.floating(window.pane)
+        boolean floating = workspace.geometry.floating(window.pane);
+        frame.setFloating(floating);
+        int layer=floating
             ? WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
             : WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
         if(layer!=popupLayer){

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -19,6 +20,7 @@ import android.view.ViewGroup;
 /** Shared flat e-ink window styling, including the window's Material shadow. */
 final class NotebookUi {
     private static final String COMPACT_CLOSE_TAG = "scriflow-dialog-close";
+    private static final String COMPACT_ACTION_TAG = "scriflow-dialog-action";
     private NotebookUi() { }
 
     static GradientDrawable border(float density) {
@@ -133,9 +135,13 @@ final class NotebookUi {
         Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
         Button dismiss = isDismiss(negative) ? negative
             : isDone(positive) ? positive : null;
-        if (dismiss == null || !(dismiss.getParent() instanceof ViewGroup)) return;
         boolean otherActions = dismiss != positive && visible(positive) || dismiss != neutral && visible(neutral)
             || dismiss != negative && visible(negative);
+        if (dismiss == null || otherActions) {
+            for (Button button : new Button[]{negative, positive, neutral}) compactAction(button);
+            return;
+        }
+        if (!(dismiss.getParent() instanceof ViewGroup)) return;
         ViewGroup bar = (ViewGroup) dismiss.getParent();
         float density = dialog.getContext().getResources().getDisplayMetrics().density;
         int size = Math.round(40 * density), margin = Math.round(8 * density);
@@ -145,17 +151,60 @@ final class NotebookUi {
         // Route through Android's original button to retain its listener and dismiss ordering.
         close.setOnClickListener(v -> dismiss.performClick());
         dismiss.setVisibility(View.GONE);
-        if (otherActions) {
-            ViewGroup.LayoutParams dimensions = bar instanceof LinearLayout
-                ? new LinearLayout.LayoutParams(size, size) : new ViewGroup.LayoutParams(size, size);
-            bar.addView(close, dimensions);
-        } else {
-            int panelId = dialog.getContext().getResources().getIdentifier("buttonPanel", "id", "android");
-            View panel = panelId == 0 ? null : dialog.findViewById(panelId);
-            if (panel != null) panel.setVisibility(View.GONE); else bar.setVisibility(View.GONE);
-            reserveCloseSpace(dialog, size + margin);
-            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.RIGHT);
-            corner.rightMargin = margin; corner.bottomMargin = margin; decor.addView(close, corner);
+        int panelId = dialog.getContext().getResources().getIdentifier("buttonPanel", "id", "android");
+        View panel = panelId == 0 ? null : dialog.findViewById(panelId);
+        if (panel != null) panel.setVisibility(View.GONE); else bar.setVisibility(View.GONE);
+        reserveCloseSpace(dialog, size + margin);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(size, size, Gravity.BOTTOM | Gravity.RIGHT);
+        corner.rightMargin = margin; corner.bottomMargin = margin; decor.addView(close, corner);
+    }
+
+    private static void compactAction(Button button) {
+        if (!visible(button) || COMPACT_ACTION_TAG.equals(button.getTag())) return;
+        String label = button.getText().toString();
+        NotebookIconDrawable.Icon icon = actionIcon(label);
+        if (icon == null) return;
+        float density = button.getResources().getDisplayMetrics().density;
+        int target = Math.round(44 * density), glyph = Math.round(21 * density);
+        NotebookButton.makeStatic(button);
+        button.setText("");
+        button.setTag(COMPACT_ACTION_TAG);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        button.setMinimumWidth(target); button.setMinWidth(target);
+        button.setMinimumHeight(target); button.setMinHeight(target);
+        button.setPadding(0, 0, 0, 0);
+        LayerDrawable background = new LayerDrawable(new android.graphics.drawable.Drawable[]{
+            rounded(density, 7), new NotebookIconDrawable(icon)
+        });
+        background.setLayerSize(1, glyph, glyph);
+        background.setLayerGravity(1, Gravity.CENTER);
+        button.setBackground(background);
+        ViewGroup.LayoutParams size = button.getLayoutParams();
+        size.width = target; size.height = target;
+        if (size instanceof ViewGroup.MarginLayoutParams)
+            ((ViewGroup.MarginLayoutParams) size).setMarginStart(Math.round(6 * density));
+        button.setLayoutParams(size);
+    }
+
+    private static NotebookIconDrawable.Icon actionIcon(String label) {
+        String action = label.toLowerCase(java.util.Locale.ROOT);
+        if (action.startsWith("delete") || action.startsWith("clear") || action.equals("remove"))
+            return NotebookIconDrawable.Icon.DELETE;
+        switch (action) {
+            case "cancel": case "close": case "done": case "don't allow": case "stay offline": case "keep open":
+                return NotebookIconDrawable.Icon.CLOSE;
+            case "apply": case "allow": case "ok": case "use current view": return NotebookIconDrawable.Icon.CHECK;
+            case "continue": return NotebookIconDrawable.Icon.NEXT;
+            case "add": case "create": return NotebookIconDrawable.Icon.PLUS;
+            case "rename": return NotebookIconDrawable.Icon.PEN;
+            case "save": return NotebookIconDrawable.Icon.SAVE;
+            case "open": return NotebookIconDrawable.Icon.OPEN_FILE;
+            case "open online": return NotebookIconDrawable.Icon.BROWSER;
+            case "app settings": case "open settings": return NotebookIconDrawable.Icon.SETTINGS;
+            case "move": return NotebookIconDrawable.Icon.MOVE;
+            case "retry": case "use fetched defaults": return NotebookIconDrawable.Icon.RETRY;
+            default: return null;
         }
     }
 
@@ -187,7 +236,7 @@ final class NotebookUi {
             dialog.getListView().setSelector(new ColorDrawable(Color.TRANSPARENT));
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
             Button button = dialog.getButton(which);
-            if (button != null) { NotebookButton.makeStatic(button); button.setTextSize(13); }
+            if (button != null && !COMPACT_ACTION_TAG.equals(button.getTag())) { NotebookButton.makeStatic(button); button.setTextSize(13); }
         }
         TextView title = dialog.findViewById(dialog.getContext().getResources()
             .getIdentifier("alertTitle", "id", "android"));

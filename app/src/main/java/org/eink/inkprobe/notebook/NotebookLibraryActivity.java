@@ -12,8 +12,6 @@ import android.widget.BaseAdapter;
 import android.widget.AbsListView;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -50,11 +48,10 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private final List<Object> items = new ArrayList<>();
     private final ShelfAdapter adapter = new ShelfAdapter();
     private final NotebookShelfSelection selection = new NotebookShelfSelection();
-    private LinearLayout selectionBar;
+    private LinearLayout selectionBar, shortcutBar;
     private TextView selectionCount;
     private NotebookButton selectionActions;
-    private final Map<Integer, Bitmap> previews = new LinkedHashMap<>(32, 0.75f, true);
-    private final Set<Integer> unavailable = new HashSet<>();
+    private final Set<Integer> checkedPreviews = new HashSet<>(), unavailable = new HashSet<>();
     private NotebookSession.PreviewRequest previewRequest;
     private final Runnable loadVisible = this::loadNextPreview;
     private TextView status;
@@ -68,9 +65,16 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private int draftNotebookId;
     private EditText draftName, draftWidth, draftHeight;
     private Spinner draftSizes;
+    private static final int PICK_RESTORE = 2412, PICK_BACKUP = 2413;
+    private NotebookTransfer transfer;
+    private int transferPicker;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof NotebookTransfer) transfer = (NotebookTransfer) retained;
+        if (saved != null) transferPicker = saved.getInt("transferPicker");
+        NotebookTransfer.cleanAbandonedBackups(this);
         dialogDraft = saved == null ? null : saved.getBundle("notebookDialog");
         currentFolder = saved == null ? 0 : saved.getInt("folder", 0);
         inTrash = saved != null && saved.getBoolean("trash", false);
@@ -88,7 +92,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         header.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
         header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32)));
         root.addView(header);
-        LinearLayout shortcutBar = new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL);
+        shortcutBar = new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL);
         shortcutBar.setPadding(0, dp(4), 0, dp(6));
         addShortcut(shortcutBar, "Bookshelf", NotebookIconDrawable.Icon.LIBRARY, () -> navigate(0, false));
         path = label("", 13); path.setSingleLine(true); path.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -103,7 +107,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         LinearLayout shortcuts = new LinearLayout(this); shortcuts.setGravity(Gravity.CENTER_VERTICAL);
         addShortcut(shortcuts, "Notebook", NotebookIconDrawable.Icon.PLUS, this::createNotebook);
         addShortcut(shortcuts, "Quick A5 note", NotebookIconDrawable.Icon.ADD_PAGE, () -> createNotebook(NotebookDefaultName.now(), NotebookPaperSize.A5));
-        addShortcut(shortcuts, "Restore backup", NotebookIconDrawable.Icon.RETRY, () -> transfer(true, 0));
+        addShortcut(shortcuts, "Restore backup", NotebookIconDrawable.Icon.RETRY, this::restoreBackup);
         addShortcut(shortcuts, "AI chat", NotebookIconDrawable.Icon.AI_CHAT, this::openAiChat);
         addShortcut(shortcuts, "Browser", NotebookIconDrawable.Icon.BROWSER, this::openBrowser);
         addShortcut(shortcuts, "Files", NotebookIconDrawable.Icon.FOLDER, () -> {
@@ -119,9 +123,10 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         android.widget.HorizontalScrollView shortcutScroll = new android.widget.HorizontalScrollView(this);
         shortcutScroll.setHorizontalScrollBarEnabled(false); shortcutScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         shortcutScroll.addView(shortcuts); shortcutBar.addView(shortcutScroll, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(shortcutBar);
+        android.widget.FrameLayout toolbar = new android.widget.FrameLayout(this);
+        toolbar.addView(shortcutBar, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(44)));
         selectionBar = new LinearLayout(this); selectionBar.setGravity(Gravity.CENTER_VERTICAL);
-        selectionBar.setPadding(0, dp(6), 0, dp(4));
         selectionCount = label("", 13); selectionCount.setTypeface(null, Typeface.BOLD);
         selectionBar.addView(selectionCount, new LinearLayout.LayoutParams(0, dp(38), 1));
         NotebookButton selectAll = new NotebookBrowserIconButton(this, NotebookIconDrawable.Icon.CHECK, "Select all", () -> { selection.selectAll(items); selectionChanged(); });
@@ -132,7 +137,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         NotebookButton cancelSelection = new NotebookBrowserIconButton(this, NotebookIconDrawable.Icon.CLOSE, "Cancel", this::cancelSelection);
         LinearLayout.LayoutParams cancelSpace = new LinearLayout.LayoutParams(dp(44), dp(44)); cancelSpace.leftMargin = dp(6);
         selectionBar.addView(cancelSelection, cancelSpace); selectionBar.setVisibility(View.GONE);
-        root.addView(selectionBar);
+        toolbar.addView(selectionBar, new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout location = new LinearLayout(this); location.setGravity(Gravity.CENTER_VERTICAL);
         status = label("Opening bookshelf…", 12); location.addView(status, new LinearLayout.LayoutParams(0, dp(26), 1));
         root.addView(location);
@@ -169,10 +174,12 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
 
     @Override protected void onResume() {
         super.onResume(); active = true; refresh();
+        if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
     }
     @Override protected void onPause() {
         captureDialogDraft();
         active = false; ++generation; clearPreviews();
+        if (transfer != null) transfer.detach();
         if (shownDialog != null) { shownDialog.dismiss(); shownDialog = null; }
         if (shelfHistory != null) { shelfHistory.close(); shelfHistory = null; }
         if (actionBar != null) { actionBar.dismiss(); actionBar = null; }
@@ -180,10 +187,24 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         super.onPause();
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations() && transferPicker == 0 && transfer != null && transfer.notebookId > 0 && transfer.canCancel())
+            discardTransfer();
+    }
+
+    @Override protected void onDestroy() {
+        if (!isChangingConfigurations() && transfer != null && transfer.canCancel()) discardTransfer();
+        super.onDestroy();
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() { return transfer; }
+
     @Override protected void onSaveInstanceState(Bundle saved) {
         captureDialogDraft();
         saved.putInt("folder", currentFolder); saved.putBoolean("trash", inTrash);
         saved.putBoolean("selecting", selection.active());
+        saved.putInt("transferPicker", transferPicker);
         if (selection.active()){saved.putIntArray("selectedNotebooks", selection.snapshot());saved.putStringArray("selectedEbooks",selection.bookSnapshot());}
         if (dialogDraft != null) saved.putBundle("notebookDialog", dialogDraft);
         super.onSaveInstanceState(saved);
@@ -242,6 +263,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         status.setText(inTrash ? (count+bookCount) + " deleted items · Restore or delete permanently from ⋮"
             : count + " notebooks · "+bookCount+" ebooks" + (items.isEmpty() ? " · Create a notebook or import a book."
                 : thumbnails ? " · Tap name or date for actions · Hold to select" : " · ⋮ for actions · Hold to select"));
+        if (transfer != null && transfer.notebookId == 0) status.setText(transfer.message);
         adapter.notifyDataSetChanged(); schedulePreviews();
     }
 
@@ -262,10 +284,18 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         else Toast.makeText(this, "Select notebooks; use ⋮ for folder options", Toast.LENGTH_SHORT).show();
         selectionChanged();
     }
-    private void selectionChanged() { ++shelfRevision; updateSelectionBar(); adapter.notifyDataSetChanged(); }
+    private void selectionChanged() { updateSelectionBar(); rebindVisibleCells(); }
+    private void rebindVisibleCells() {
+        ++shelfRevision;
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View child = rows.getChildAt(i);
+            if (child instanceof ShelfCell) ((ShelfCell) child).bind(child.getTag());
+        }
+    }
     private void updateSelectionBar() {
         if (selectionBar == null) return;
         selectionBar.setVisibility(selection.active() ? View.VISIBLE : View.GONE);
+        shortcutBar.setVisibility(selection.active() ? View.INVISIBLE : View.VISIBLE);
         selectionCount.setText(selection.size() + " selected");
         selectionActions.setAvailable(selection.size() > 0 && !busy);
     }
@@ -336,7 +366,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         else showActions(anchor,
             NotebookActionBar.action(NotebookIconDrawable.Icon.PEN, "Rename", () -> renameNotebook(entry)),
             NotebookActionBar.action(NotebookIconDrawable.Icon.FOLDER, "Move to folder", () -> moveNotebook(entry)),
-            NotebookActionBar.action(NotebookIconDrawable.Icon.EXPORT, "Backup", () -> transfer(false, entry.id)),
+            NotebookActionBar.action(NotebookIconDrawable.Icon.EXPORT, "Backup", () -> backup(entry)),
             NotebookActionBar.action(NotebookIconDrawable.Icon.DELETE, "Move to Trash", () -> change(callback -> session.trashNotebook(entry.id, callback))));
     }
     private interface BookEdit{void run()throws IOException;}
@@ -426,7 +456,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private void clearPreviews() {
         if (previewRequest != null) { previewRequest.cancel(); previewRequest = null; }
         if (rows != null) rows.removeCallbacks(loadVisible);
-        previews.clear(); unavailable.clear();
+        checkedPreviews.clear(); unavailable.clear();
     }
     private void schedulePreviews() {
         if (!active || busy || !thumbnails || rows == null) return;
@@ -439,16 +469,14 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
             if (!(cell.getTag() instanceof NotebookCatalog.Entry)) continue;
             NotebookCatalog.Entry entry = (NotebookCatalog.Entry) cell.getTag();
             NotebookPageThumbnail thumbnail = (NotebookPageThumbnail) ((LinearLayout) cell).getChildAt(0);
-            if (thumbnail.hasPreview(entry.id) || previews.containsKey(entry.id) || unavailable.contains(entry.id)) continue;
+            if (unavailable.contains(entry.id) || checkedPreviews.contains(entry.id)
+                    && (thumbnail.hasPreview(entry.id) || session.shelfPreview(entry.id) != null)) continue;
             final int request = generation;
             previewRequest = session.previewNotebook(entry.id, (bitmap, error) -> {
                 previewRequest = null;
-                if (!active || request != generation || !thumbnails) { if (bitmap != null) bitmap.recycle(); return; }
+                if (!active || request != generation || !thumbnails) return;
                 if (error != null || bitmap == null) unavailable.add(entry.id);
-                else {
-                    previews.put(entry.id, bitmap);
-                    while (previews.size() > 32) previews.remove(previews.keySet().iterator().next());
-                }
+                else checkedPreviews.add(entry.id);
                 for (int j = 0; j < rows.getChildCount(); j++) {
                     View visible = rows.getChildAt(j);
                     if (visible.getTag() instanceof NotebookCatalog.Entry && ((NotebookCatalog.Entry) visible.getTag()).id == entry.id)
@@ -460,7 +488,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         }
     }
     private void bindPreview(NotebookPageThumbnail thumbnail, NotebookCatalog.Entry entry) {
-        Bitmap bitmap = previews.get(entry.id);
+        Bitmap bitmap = session.shelfPreview(entry.id);
         if (bitmap != null) thumbnail.bind(entry.id, bitmap, false);
         else if (unavailable.contains(entry.id)) thumbnail.showError(entry.id, false);
         else thumbnail.showLoading(entry.id, false);
@@ -509,7 +537,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private final class ShelfCell extends LinearLayout {
         final int type;
         private final LinearLayout title;
-        private final NotebookButton nameButton;
+        private final NotebookButton nameButton, transferBadge;
         private final NotebookIconButton menu;
         private final TextView opened;
         private final CheckBox selected;
@@ -552,6 +580,10 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
             nameButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); nameButton.setTextSize(type == 0 ? 14 : 12);
             nameButton.setOnLongClickListener(v -> { beginSelection(getTag()); return true; });
             title.addView(nameButton, new LinearLayout.LayoutParams(0, -1, 1));
+            transferBadge = button("", () -> { if (transfer != null && transfer.canCancel()) cancelTransfer(); });
+            transferBadge.setTextSize(11); transferBadge.setSingleLine(true);
+            title.addView(transferBadge, new LinearLayout.LayoutParams(-2, -1));
+            transferBadge.setVisibility(View.GONE);
             menu = new NotebookIconButton(NotebookLibraryActivity.this, NotebookIconDrawable.Icon.MORE_VERTICAL, "Manage item");
             if (type == 0) menu.setCircleVisible(false);
             menu.setOnClickListener(v -> manageShelfItem(getTag(), v));
@@ -575,7 +607,20 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
             boolean book=item instanceof NotebookEbookStore.Book;
             boolean folder = websites || item instanceof NotebookCatalog.Folder;
             selected.setVisibility(selection.active() && NotebookShelfSelection.selectable(item) ? View.VISIBLE : View.GONE);
-            selected.setChecked(selection.contains(item)); menu.setVisibility(type != 0 || selection.active() || websites ? View.GONE : View.VISIBLE);
+            selected.setChecked(selection.contains(item));
+            boolean transferring = item instanceof NotebookCatalog.Entry && transfer != null
+                && transfer.notebookId == ((NotebookCatalog.Entry) item).id;
+            transferBadge.setVisibility(transferring ? View.VISIBLE : View.GONE);
+            if (transferring) {
+                boolean cancelable = transfer.canCancel();
+                transferBadge.setText(transfer.phase == NotebookTransfer.Phase.SAVING ? "Saving…" : "Preparing…");
+                transferBadge.setContentDescription(cancelable ? "Cancel backup preparation" : "Saving backup");
+                transferBadge.setTooltipText(transferBadge.getContentDescription());
+                transferBadge.setCompoundDrawablesRelative(null, null, null, null);
+                NotebookUi.action(transferBadge, cancelable ? NotebookIconDrawable.Icon.CLOSE : null);
+                transferBadge.setAvailable(cancelable);
+            }
+            menu.setVisibility(type != 0 || selection.active() || websites || transferring ? View.GONE : View.VISIBLE);
             String name = websites ? "Saved websites" :book?((NotebookEbookStore.Book)item).title: folder ? ((NotebookCatalog.Folder) item).name : ((NotebookCatalog.Entry) item).name;
             String shown = name;
             if (!shown.contentEquals(nameButton.getText())) nameButton.setText(shown);
@@ -663,11 +708,75 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         });
     }
 
-    private void transfer(boolean restore, int id) {
-        if (!canAct()) return;
-        startActivity(new Intent(this, NotebookTransferActivity.class)
-            .putExtra("restore", restore).putExtra("notebookId", id));
-        overridePendingTransition(0, 0);
+    private void restoreBackup() {
+        if (canAct() && transfer == null && transferPicker == 0)
+            chooseTransfer(NotebookFilePicker.open(this, "backup"), PICK_RESTORE);
+    }
+
+    private void backup(NotebookCatalog.Entry entry) {
+        if (!canAct() || transfer != null || transferPicker != 0) return;
+        transfer = new NotebookTransfer(this, entry.id, entry.name);
+        transfer.observe(this::transferChanged);
+        transfer.prepare();
+    }
+
+    private void chooseTransfer(Intent intent, int request) {
+        try {
+            transferPicker = request;
+            startActivityForResult(intent, request);
+            overridePendingTransition(0, 0);
+        } catch (android.content.ActivityNotFoundException error) {
+            transferPicker = 0;
+            discardTransfer();
+            Toast.makeText(this, "Could not open Files.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_RESTORE && request != PICK_BACKUP) return;
+        transferPicker = 0;
+        android.net.Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (request == PICK_RESTORE && uri != null) {
+            transfer = new NotebookTransfer(this, 0, "notebook");
+            if (active) transfer.observe(this::transferChanged);
+            transfer.restore(uri);
+        } else if (request == PICK_BACKUP) {
+            if (uri == null) discardTransfer();
+            else if (transfer != null && transfer.phase == NotebookTransfer.Phase.READY) transfer.save(uri);
+            else {
+                NotebookTransferProvider.discardReservation(this, uri);
+                Toast.makeText(this, "Backup preparation was interrupted. Start it again.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void transferChanged() {
+        if (!active || transfer == null) return;
+        NotebookTransfer job = transfer;
+        if (job.phase == NotebookTransfer.Phase.DONE || job.phase == NotebookTransfer.Phase.FAILED) {
+            discardTransfer();
+            Toast.makeText(this, job.message, Toast.LENGTH_LONG).show();
+            if (job.notebookId == 0) refresh();
+            return;
+        }
+        if (job.notebookId == 0) status.setText(job.message);
+        rebindVisibleCells();
+        if (job.phase == NotebookTransfer.Phase.READY && transferPicker == 0)
+            chooseTransfer(NotebookFilePicker.save(this, job.filename), PICK_BACKUP);
+    }
+
+    private void discardTransfer() {
+        if (transfer == null) return;
+        transfer.detach(); transfer.cancel(); transfer = null;
+        if (active) rebindVisibleCells();
+    }
+
+    private void cancelTransfer() {
+        boolean restoring = transfer.notebookId == 0;
+        discardTransfer();
+        if (restoring) render();
+        Toast.makeText(this, restoring ? "Restore canceled." : "Backup canceled.", Toast.LENGTH_SHORT).show();
     }
 
     private void showEditor() {
@@ -975,6 +1084,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     @Override public void onBackPressed() {
+        if (transfer != null && transfer.canCancel()) { cancelTransfer(); return; }
         if (selection.active()) { cancelSelection(); return; }
         if (inTrash) { navigate(0, false); return; }
         if (currentFolder != 0) {

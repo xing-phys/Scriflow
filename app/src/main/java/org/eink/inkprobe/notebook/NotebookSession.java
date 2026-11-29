@@ -44,6 +44,7 @@ final class NotebookSession {
     private final NotebookLibrary document;
     private final File directory;
     private final Context context;
+    private final NotebookShelfPreviews shelfPreviews;
     private final Map<Integer,NotebookReadingSettings> reading = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Integer,IOException> readingErrors = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean initialPaperChecked, initialPaperRequired;
@@ -76,6 +77,7 @@ final class NotebookSession {
         NotebookMarkdownRasterizer.configure(context.getCacheDir());
         directory = new File(context.getFilesDir(), "notebook");
         document = new NotebookLibrary(directory);
+        shelfPreviews = new NotebookShelfPreviews(context.getCacheDir());
     }
 
     private android.content.SharedPreferences openedTimes() { return context.getSharedPreferences("notebook-opened", Context.MODE_PRIVATE); }
@@ -168,9 +170,8 @@ final class NotebookSession {
         submit(() -> selected[0] = document.pasteOnPage(id, source, x, y),
             (page, error) -> callback.complete(selected[0], error));
     }
-    void list(Callback callback) { submit(() -> { prepareInitialPaper(); document.loadCatalog(); }, callback); }
+    void list(Callback callback) { submit(() -> { prepareInitialPaper(); document.loadCatalog(); }, callback, false); }
     void openNotebook(int id, Callback callback) { openNotebook(id, true, callback); }
-    void openNotebookForTransfer(int id, Callback callback) { openNotebook(id, false, callback); }
     private void openNotebook(int id, boolean record, Callback callback) {
         submit(() -> { document.openNotebook(id); if (record) markOpened(id); windowIds = Collections.emptyList(); navigationBook = 0; }, callback);
     }
@@ -436,20 +437,26 @@ final class NotebookSession {
 
     interface TransferCallback { void complete(IOException error); }
 
-    void writeBackup(File destination, java.util.function.BooleanSupplier cancelled, TransferCallback callback) {
+    void writeBackup(int id, File destination, java.util.function.BooleanSupplier cancelled, TransferCallback callback) {
         worker.execute(() -> {
             final long version = revision;
-            final int id = document.notebookId(), count = document.pageCount();
-            final String name = document.notebookName();
-            final File sourcePdf = document.sourcePdf();
+            final int count;
+            final String name;
+            final File sourcePdf;
             final List<NotebookOutline.Entry> headings;
-            try { headings = document.outline(); }
+            try {
+                if (cancelled.getAsBoolean()) throw new IOException("Backup canceled");
+                count = document.companionCount(id);
+                name = document.entries().get(id - 1).name;
+                sourcePdf = document.companionSourcePdf(id);
+                headings = document.companionOutline(id);
+            }
             catch (IOException error) { main.post(() -> callback.complete(error)); return; }
             tasks.exports.execute(() -> {
                 IOException failure = null;
                 try (java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
                     NotebookBackup.write(output, name, count,
-                        number -> readExportPage(id, count, version, number), sourcePdf, headings, cancelled);
+                        number -> readAiNotebookPage(id, count, version, number), sourcePdf, headings, cancelled);
                     output.getFD().sync();
                 } catch (IOException | RuntimeException error) { failure = new IOException("Could not back up notebook", error); }
                 final IOException result = failure;
@@ -557,25 +564,50 @@ final class NotebookSession {
         return request;
     }
 
+    Bitmap shelfPreview(int id) { return shelfPreviews.peek(id, notebookGeneration(id)); }
+
     PreviewRequest previewNotebook(int id, PreviewCallback callback) {
         PreviewRequest request = new PreviewRequest();
         worker.execute(() -> {
             if (request.cancelled) return;
             try {
-                NotebookPage preview = document.previewNotebook(id);
+                long identity = notebookGeneration(id);
+                File first = document.previewDirectory(id);
                 File source = document.notebookPdf(id);
+                String stamp = NotebookShelfPreviews.stamp(identity, first, source);
+                Bitmap cached = shelfPreviews.get(id, stamp);
+                if (cached != null) { deliverShelfPreview(request, callback, cached, null); return; }
                 tasks.render.execute(() -> {
                     if (request.cancelled) return;
-                    Bitmap bitmap = null; IOException failure = null;
-                    try { bitmap = NotebookPageThumbnail.render(preview, source, 240, 288, () -> request.cancelled); }
-                    catch (IOException | RuntimeException error) { failure = new IOException("Could not preview notebook", error); }
-                    deliverPreview(request, callback, bitmap, failure);
+                    Bitmap bitmap = shelfPreviews.load(id, identity, stamp);
+                    IOException failure = null;
+                    if (bitmap == null && !request.cancelled) {
+                        try {
+                            NotebookPage preview = worker.submit(() -> {
+                                File current = document.previewDirectory(id);
+                                if (!stamp.equals(NotebookShelfPreviews.stamp(notebookGeneration(id), current, source)))
+                                    throw new IOException("The notebook preview changed");
+                                return document.previewNotebook(id);
+                            }).get();
+                            bitmap = NotebookPageThumbnail.render(preview, source, 240, 288, () -> request.cancelled);
+                            if (bitmap != null) shelfPreviews.remember(id, identity, stamp, bitmap);
+                        } catch (InterruptedException stopped) {
+                            Thread.currentThread().interrupt();
+                        } catch (IOException | ExecutionException | RuntimeException error) {
+                            failure = new IOException("Could not preview notebook", error);
+                        }
+                    }
+                    deliverShelfPreview(request, callback, bitmap, failure);
                 });
             } catch (IOException | RejectedExecutionException error) {
-                deliverPreview(request, callback, null, new IOException("Could not load notebook preview", error));
+                deliverShelfPreview(request, callback, null, new IOException("Could not load notebook preview", error));
             }
         });
         return request;
+    }
+
+    private void deliverShelfPreview(PreviewRequest request, PreviewCallback callback, Bitmap image, IOException error) {
+        main.post(() -> { if (!request.cancelled) callback.complete(image, error); });
     }
 
     private void publishWindow() {
@@ -645,10 +677,14 @@ final class NotebookSession {
     }
 
     private void submit(Operation operation, Callback callback) {
+        submit(operation, callback, true);
+    }
+
+    private void submit(Operation operation, Callback callback, boolean changesDocument) {
         pending.incrementAndGet();
         worker.execute(() -> {
             IOException failure = null;
-            try { ++revision; operation.run(); }
+            try { if (changesDocument) ++revision; operation.run(); }
             catch (IOException error) { failure = error; }
             catch (RuntimeException error) { failure = new IOException("Could not save the page", error); }
             page = document.current();
