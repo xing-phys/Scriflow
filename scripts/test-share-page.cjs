@@ -44,6 +44,9 @@ async function run() {
     await page.waitForSelector('#incoming li:nth-child(2)', { visible: true });
     assert.equal(await page.$eval('#incoming a[target="_blank"]', (element) => element.href),
       'https://example.org/a%2Fb?q=1#tablet');
+    assert.equal(await page.$eval('#incoming li:first-child .item-name p', element => element.textContent), 'Notes · 研究');
+    assert.equal(await page.$eval('#incoming li:first-child .item-size', element => element.textContent),
+      'https://example.org/a%2Fb?q=1#tablet');
     assert.ok((await browser.defaultBrowserContext().cookies()).some(
       (cookie) => cookie.name === 'scriflow_share' && cookie.httpOnly && cookie.sameSite === 'Strict'));
 
@@ -79,6 +82,7 @@ async function run() {
     await page.evaluate(() => {
       const data = new DataTransfer();
       data.setData('text/uri-list', '# a web address\r\nhttps://example.org/dropped#section');
+      data.setData('text/html', '<a href="https://example.org/dropped#section">Dropped page title</a>');
       document.body.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
     });
     await page.waitForFunction(() => document.getElementById('link').value === ''

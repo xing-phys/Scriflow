@@ -36,12 +36,12 @@ public final class NotebookShareServerTest {
         try (NotebookShareServer server = new NotebookShareServer(InetAddress.getByName("127.0.0.1"), CODE, assets, name -> {
             opened.incrementAndGet();
             return pending(root, name);
-        })) {
+        }, url -> url.contains("/resolved") ? "A resolved web title" : "")) {
             byte[] original = new byte[200_000];
             new java.util.Random(12).nextBytes(original);
             Path sample = Files.write(root.resolve("staged.bin"), original);
             server.offerFile("研究 notes #1.bin", sample.toFile(), original.length);
-            server.offerLink("https://example.org/a%2Fb?q=1#tablet");
+            server.offerLink("https://example.org/a%2Fb?q=1#tablet", "Notes · 研究");
             if (args.length > 0 && args[0].equals("--browser")) {
                 System.out.println(server.address());
                 System.out.flush();
@@ -63,7 +63,7 @@ public final class NotebookShareServerTest {
             check(!cookie.equals(second), "Browsers have independent cookies");
             String session = "Cookie: " + cookie + "\r\n";
             String items = browser.get("/items", session).text();
-            check(items.contains("研究 notes #1.bin") && items.contains("https://example.org/a%2Fb?q=1#tablet")
+            check(items.contains("研究 notes #1.bin") && items.contains("https://example.org/a%2Fb?q=1#tablet") && items.contains("Notes · 研究")
                 && !items.contains(sample.toString()), "Listings expose selected names and URLs without private paths");
             Response download = browser.get("/download/1", session);
             check(download.status == 200 && Arrays.equals(original, download.body), "Download streams the original bytes");
@@ -93,6 +93,11 @@ public final class NotebookShareServerTest {
             }
             check(browser.post("/link", cookie, TEXT, bytes("HTTPS://example.org/中?q=a%2Fb#h")).status == 200
                 && server.received().get(0).url.equals("https://example.org/%E4%B8%AD?q=a%2Fb#h"), "HTTP(S) links are stored for explicit opening");
+            check(browser.post("/link", cookie, TEXT, bytes("https://example.org/titled\n  A shared title \r\n 中文")).status == 200
+                && server.received().get(0).name.equals("A shared title 中文"), "Metadata is carried as a bounded, plain-text title separate from the URL");
+            check(browser.post("/link", cookie, TEXT, bytes("https://example.org/resolved")).status == 200, "Plain URL can be received before resolving a title");
+            for (int i = 0; i < 50 && server.received().get(0).name.startsWith("https:"); i++) Thread.sleep(10);
+            check(server.received().get(0).name.equals("A resolved web title"), "The resolved title updates the received row in place");
             check(browser.post("/link", cookie, TEXT, bytes("javascript:alert(1)")).status == 400
                 && browser.post("/link", cookie, TEXT, bytes("https://user:pass@example.org")).status == 400,
                 "Other schemes and links with credentials are rejected");

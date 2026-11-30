@@ -342,7 +342,8 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
     private void savePage() {
         if (offline || home || web == null || !pageReady || saving || !NotebookBrowserAddress.isWebUrl(web.getUrl())) return;
-        final String url = web.getUrl(), pageTitle = web.getTitle();
+        final NotebookBrowserEngine owner = web;
+        final String url = owner.getUrl();
         final long version = navigation;
         final long attempt = ++saveSequence;
         saving = true; updateControls(); status.setVisibility(View.VISIBLE); status.setText("Saving offline copy…");
@@ -372,12 +373,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
                             : web.captureError(), attempt); return;
                     }
                     cancelArchiveTimeout();
-                    final int missing = web.captureWarnings();
-                    NotebookWebsiteTasks.run(() -> {
-                        NotebookWebsites store = new NotebookWebsites(getFilesDir());
-                        try { return store.finish(pending, pageTitle, url, missing); }
-                        catch (IOException failure) { try { store.abandon(pending); } catch (IOException ignored) { } throw failure; }
-                    }, (entry, failure) -> { if (attempt == saveSequence) saveFinished(entry, failure); });
+                    NotebookBrowserPreviews.finishArchive(this, owner, pending, url, owner.getTitle(),
+                        () -> attempt == saveSequence && !isDestroyed(),
+                        (entry, failure) -> { if (attempt == saveSequence) saveFinished(entry, failure); });
                 });
             } catch (RuntimeException failure) { discard(pending, "The page could not be saved. Please retry.", attempt); }
         });
@@ -919,7 +917,8 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 String url = offline && savedPage != null ? savedPage.url : !home && web != null ? web.getUrl() : null; if (!NotebookBrowserAddress.isWebUrl(url)) return;
                 if (at == 6) { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Website address", url)); Toast.makeText(this, "Website address copied", Toast.LENGTH_SHORT).show(); }
                 else if (at == 7) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Share website"));
-                else if (at == 9) startActivity(new Intent(this, NotebookShareActivity.class).putExtra(NotebookShareActivity.LINK_DRAFT, url));
+                else if (at == 9) startActivity(new Intent(this, NotebookShareActivity.class).putExtra(NotebookShareActivity.LINK_DRAFT, url)
+                    .putExtra(NotebookShareActivity.LINK_TITLE, offline && savedPage != null ? savedPage.title : web == null ? "" : web.getTitle()));
                 else try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (android.content.ActivityNotFoundException error) { message("Open website", "No other browser is installed."); }
             }
         }).create(); NotebookUi.show(shownDialog);

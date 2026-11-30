@@ -51,6 +51,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private boolean closed, ready, back, forward, fresh = true;
     private Boolean active;
     private int warnings, scrollX, scrollY;
+    private String capturedTitle = "", capturedExcerpt = "";
     private Capture capture;
     private String captureFailure = "The capture connection is not available. Please retry.";
     private boolean painted, readable, notified;
@@ -302,7 +303,9 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             });
         } else if (type.equals("complete")) {
             if (message.optInt("chunks", -1) != job.sequence || !job.url.equals(message.optString("url")) || !job.url.equals(url)) { cancelCapture(); return; }
-            warnings = Math.max(0, message.optInt("missing"));
+            warnings = Math.min(65535, Math.max(0, message.optInt("missing")));
+            capturedTitle = NotebookWebsiteTitle.clean(message.optString("title"), 1024);
+            capturedExcerpt = NotebookWebsiteTitle.clean(message.optString("excerpt"), 700);
             NotebookWebsiteTasks.run(() -> { job.output.getFD().sync(); job.output.close(); job.output = null; return job.path; }, (path, error) -> {
                 if (job != capture) return;
                 capture = null; job.callback.accept(error == null && !closed ? path : null);
@@ -318,6 +321,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
 
     @Override void saveWebArchive(String path, boolean automatic, Consumer<String> callback) {
         cancelCapture(); warnings = 0; captureFailure = "The page capture connection is unavailable. Reload the page and retry.";
+        capturedTitle = capturedExcerpt = "";
         if (offline || closed || url == null) { callback.accept(null); return; }
         Capture job = new Capture(path, url, callback); capture = job;
         NotebookWebsiteTasks.run(() -> {
@@ -400,6 +404,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     }
     void retireForDataClear() { if (closed) return; destroy(); listener.onDataCleared(this); }
     @Override int captureWarnings() { return warnings; }
+    @Override String captureTitle() { return capturedTitle; }
+    @Override String captureExcerpt() { return capturedExcerpt; }
     @Override String captureError() { return captureFailure; }
     @Override void capturePreview(Consumer<android.graphics.Bitmap> callback) {
         if (closed || !painted || getVisibility() != VISIBLE) { callback.accept(null); return; }

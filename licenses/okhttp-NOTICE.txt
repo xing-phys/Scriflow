@@ -1,0 +1,5 @@
+OkHttp and Okio are distributed under the Apache License, Version 2.0.
+The full license is included as gradle-wrapper-Apache-2.0.txt.
+OkHttp Android 5.5.1 is used for public web titles in Wi-Fi Sharing.
+https://github.com/lysine-dev/okhttp/tree/parent-5.5.1
+https://github.com/square/okio

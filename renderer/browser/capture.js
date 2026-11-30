@@ -4,6 +4,64 @@ import valueParser from 'postcss-value-parser';
 const CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; frame-src data: about:; media-src data:; script-src 'none'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 const withoutHash = url => url.split('#')[0];
 
+function sourceSet(value, image) {
+  const choices = [];
+  const width = image.getBoundingClientRect().width || image.ownerDocument.defaultView?.innerWidth || 1;
+  const density = image.ownerDocument.defaultView?.devicePixelRatio || 1;
+  for (let at = 0; at < value.length;) {
+    while (at < value.length && /[\s,]/.test(value[at])) at++;
+    const start = at;
+    while (at < value.length && !/\s/.test(value[at])) at++;
+    let url = value.slice(start, at), size = 1;
+    if (url.endsWith(',')) url = url.replace(/,+$/, '');
+    else {
+      const end = value.indexOf(',', at);
+      const descriptor = value.slice(at, end < 0 ? value.length : end).trim();
+      at = end < 0 ? value.length : end + 1;
+      if (/^\d+w$/.test(descriptor)) size = parseInt(descriptor) / width;
+      if (/^[\d.]+x$/.test(descriptor)) size = parseFloat(descriptor);
+    }
+    if (url && size > 0) choices.push({ url, size });
+  }
+  choices.sort((a, b) => (a.size >= density ? 0 : 1) - (b.size >= density ? 0 : 1)
+    || Math.abs(a.size - density) - Math.abs(b.size - density));
+  return choices.map(choice => choice.url);
+}
+
+function imageSources(image) {
+  const sourceSetFor = (node, name) => sourceSet(node.getAttribute(name) || '', image);
+  const candidates = [];
+  const picture = image.parentElement?.localName === 'picture' ? image.parentElement : null;
+  const sources = Array.from(picture?.children || []).filter(source => source.localName === 'source'
+    && (!source.media || image.ownerDocument.defaultView?.matchMedia(source.media).matches));
+  for (const source of [...sources, image]) {
+    candidates.push(...sourceSetFor(source, 'data-srcset'), ...sourceSetFor(source, 'data-lazy-srcset'));
+  }
+  for (const name of ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-defer-src']) {
+    const value = image.getAttribute(name)?.trim();
+    if (value) candidates.push(value);
+  }
+  if (!candidates.length || !/^data:/i.test(image.currentSrc)) candidates.push(image.currentSrc);
+  for (const source of [...sources, image]) candidates.push(...sourceSetFor(source, 'srcset'));
+  // A blank placeholder becomes a missing image only if its actual source also fails.
+  const fallback = image.getAttribute('src')?.trim();
+  if (fallback && (!candidates.some(Boolean) || !/^data:/i.test(fallback))) candidates.push(fallback);
+  return [...new Set(candidates.filter(Boolean))];
+}
+
+function renderedImage(image) {
+  if (!image.complete || !image.naturalWidth || !image.naturalHeight) return null;
+  try {
+    const canvas = image.ownerDocument.createElement('canvas');
+    const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL('image/webp', 0.92);
+    return data !== 'data:,' && data.length <= 8 * 1024 * 1024 ? data : null;
+  } catch { return null; } // Cross-origin pixels may be unavailable to the document.
+}
+
 /** Capture the rendered DOM, not the original response. All fetches are supplied by the owner. */
 export async function captureDocument(document, fetchResource, depth = 0) {
   if (depth > 8) throw Error('Too many nested frames');
@@ -13,13 +71,19 @@ export async function captureDocument(document, fetchResource, depth = 0) {
   snapshot.replaceChild(root, snapshot.documentElement);
   const original = [document.documentElement, ...document.documentElement.querySelectorAll('*')];
   const copied = [root, ...root.querySelectorAll('*')];
+  const title = (document.title.trim() || document.querySelector('main h1, article h1, h1')?.textContent?.trim() || '').slice(0, 1024);
+  const excerpt = (document.querySelector('main p, article p, p')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 700);
   let missing = 0;
   const resources = new Map();
-  async function resource(value, base) {
+  async function resource(value, base, imagePolicy = null) {
     const resolved = new URL(value, base);
-    if (resolved.protocol === 'data:') return resolved.href;
+    if (resolved.protocol === 'data:') {
+      if (imagePolicy !== null && !/^data:image\//i.test(resolved.href)) throw Error('Invalid image data');
+      return resolved.href;
+    }
     const fragment = resolved.hash; resolved.hash = '';
-    if (!resources.has(resolved.href)) resources.set(resolved.href, (async () => {
+    const key = resolved.href + '\n' + (imagePolicy === null ? 'resource' : imagePolicy);
+    if (!resources.has(key)) resources.set(key, (async () => {
       if (resolved.protocol === 'blob:') {
         const blob = await (await fetch(resolved.href)).blob();
         return await new Promise((resolve, reject) => {
@@ -27,15 +91,24 @@ export async function captureDocument(document, fetchResource, depth = 0) {
         });
       }
       if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') throw Error('Unsupported capture resource');
-      const fetched = await fetchResource(resolved.href);
+      const fetched = await fetchResource(resolved.href, imagePolicy);
+      if (imagePolicy !== null && !/^image\//i.test(fetched.mime)) throw Error('The resource is not an image');
       return 'data:' + fetched.mime + ';base64,' + fetched.data;
     })());
-    return await resources.get(resolved.href) + fragment;
+    return await resources.get(key) + fragment;
   }
+  const defaultReferrer = document.querySelector('meta[name="referrer" i]')?.content?.toLowerCase() || '';
   async function cssValue(value, base) {
     const tree = valueParser(value), work = [];
     tree.walk(node => {
-      if (node.type !== 'function' || node.value.toLowerCase() !== 'url') return;
+      if (node.type !== 'function') return;
+      const name = node.value.toLowerCase();
+      if (name === 'image-set' || name === '-webkit-image-set') {
+        for (const source of node.nodes.filter(token => token.type === 'string'))
+          work.push(resource(source.value, base, defaultReferrer).then(data => { source.value = data; })
+            .catch(() => { missing++; source.value = 'data:,'; }));
+      }
+      if (name !== 'url') return;
       const raw = node.nodes.length === 1 && node.nodes[0].type === 'string' ? node.nodes[0].value : valueParser.stringify(node.nodes).trim();
       if (!raw || raw.startsWith('#')) return;
       work.push(resource(raw, base).then(data => { node.nodes = [{ type: 'string', quote: '"', value: data }]; }).catch(() => {
@@ -108,10 +181,19 @@ export async function captureDocument(document, fetchResource, depth = 0) {
       work.push(css(text, node.baseURI).then(value => { copy.textContent = value; })
         .catch(() => { missing++; copy.remove(); }));
     } else if (tag === 'img' || tag === 'image') {
-      const value = tag === 'img' ? node.currentSrc || node.src : node.getAttribute('href') || node.getAttribute('xlink:href');
-      if (value) work.push(resource(value, node.baseURI).then(data => {
-        copy.setAttribute(tag === 'img' ? 'src' : 'href', data); copy.removeAttribute('xlink:href');
-      }).catch(() => { missing++; copy.removeAttribute('src'); copy.removeAttribute('href'); copy.removeAttribute('xlink:href'); }));
+      const svgSource = node.getAttribute('href') || node.getAttribute('xlink:href');
+      const candidates = tag === 'img' ? imageSources(node) : svgSource ? [svgSource] : [];
+      if (candidates.length) work.push((async () => {
+        let data;
+        const policy = node.getAttribute('referrerpolicy')?.trim().toLowerCase() || defaultReferrer;
+        for (const value of candidates) {
+          try { data = await resource(value, node.baseURI, policy); break; } catch { }
+        }
+        if (!data && tag === 'img') data = renderedImage(node);
+        copy.removeAttribute('xlink:href');
+        if (data) copy.setAttribute(tag === 'img' ? 'src' : 'href', data);
+        else { missing++; copy.removeAttribute('src'); copy.removeAttribute('href'); }
+      })());
     } else if (tag === 'iframe') {
       copy.removeAttribute('src'); copy.setAttribute('sandbox', '');
       try {
@@ -126,6 +208,8 @@ export async function captureDocument(document, fetchResource, depth = 0) {
       } catch { missing++; copy.replaceWith(snapshot.createTextNode('[Canvas available in online original]')); }
     } else if (['video', 'audio', 'track'].includes(tag)) {
       copy.removeAttribute('src'); copy.removeAttribute('autoplay');
+      if (tag === 'video' && node.getAttribute('poster')) work.push(resource(node.getAttribute('poster'), node.baseURI, defaultReferrer)
+        .then(data => copy.setAttribute('poster', data)).catch(() => { missing++; copy.removeAttribute('poster'); }));
     } else if (tag === 'input') {
       if (node.type === 'password' || node.type === 'file') { copy.removeAttribute('value'); copy.value = ''; }
       else { copy.setAttribute('value', node.value); if (node.checked) copy.setAttribute('checked', ''); else copy.removeAttribute('checked'); }
@@ -145,11 +229,13 @@ export async function captureDocument(document, fetchResource, depth = 0) {
   }
   await Promise.all(work);
   const head = snapshot.head || root.insertBefore(snapshot.createElement('head'), root.firstChild);
+  snapshot.title = title;
+  if (head.querySelector('title')) head.prepend(head.querySelector('title'));
   const security = snapshot.createElement('meta'); security.setAttribute('http-equiv', 'Content-Security-Policy'); security.content = CSP; head.prepend(security);
   const charset = snapshot.createElement('meta'); charset.setAttribute('charset', 'utf-8'); head.prepend(charset);
   const html = '<!DOCTYPE html>\n<!-- Saved by Scriflow -->\n' + root.outerHTML;
   if (html.length > 64 * 1024 * 1024) throw Error('Page exceeds capture size limit');
-  return { html, missing, url: sourceUrl, title: document.title };
+  return { html, missing, url: sourceUrl, title, excerpt };
 }
 
 export function pageStats(document) {

@@ -19,6 +19,7 @@ final class NotebookWebsites {
     private static final int MAGIC = 0x4e575331; // NWS1
     private static final int HTML_MAGIC = 0x4e575332; // NWS2: self-contained HTML and capture warnings
     private static final String METADATA = "website.nws";
+    private static final String PREVIEW = "preview.jpg";
     private static final int POSITION_MAGIC = 0x4e575031; // NWP1: CSS scroll coordinates, separate from the immutable archive.
     private final File root;
 
@@ -93,6 +94,10 @@ final class NotebookWebsites {
                     || input.read() != -1 || !archive.isFile() || archive.length() != bytes)
                 throw new IOException("This saved page is incomplete or damaged.");
             verifyArchive(archive, format);
+            if (format == Format.HTML && title.equals(url)) {
+                String archivedTitle = archivedTitle(archive);
+                if (!archivedTitle.isEmpty()) title = archivedTitle;
+            }
             return new Saved(id, title, url, savedAt, bytes, format, missing);
         }
     }
@@ -100,6 +105,12 @@ final class NotebookWebsites {
     File archive(Saved entry) throws IOException {
         Saved current = get(entry.id);
         return child(directory(entry.id), current.format.filename);
+    }
+
+    File preview(Saved entry) throws IOException { return child(directory(entry.id), PREVIEW); }
+    File preview(Pending pending) throws IOException {
+        checkPending(pending);
+        return child(pending.directory, PREVIEW);
     }
 
     Position position(Saved entry) throws IOException {
@@ -149,7 +160,8 @@ final class NotebookWebsites {
         if (!NotebookBrowserAddress.isWebUrl(url)) throw new IOException("Only website pages can be saved.");
         if (missing < 0 || missing > 65535) throw new IOException("Invalid capture result.");
         verifyArchive(pending.archive, pending.format);
-        title = title == null ? "" : title.trim();
+        title = NotebookWebsiteTitle.clean(title, 1024);
+        if (title.isEmpty() && pending.format == Format.HTML) title = archivedTitle(pending.archive);
         if (title.isEmpty()) title = url;
         if (title.length() > 1024) title = title.substring(0, 1024);
         long savedAt = System.currentTimeMillis(), bytes = pending.archive.length();
@@ -208,6 +220,16 @@ final class NotebookWebsites {
 
     private static boolean validId(String id) {
         return id != null && id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    }
+
+    private static String archivedTitle(File archive) {
+        byte[] head = new byte[(int) Math.min(128 * 1024, archive.length())];
+        try (DataInputStream input = new DataInputStream(new FileInputStream(archive))) {
+            input.readFully(head);
+            return NotebookWebsiteTitle.fromHtml(new String(head, StandardCharsets.UTF_8));
+        } catch (IOException unavailable) {
+            return "";
+        }
     }
 
     private static void verifyArchive(File archive, Format format) throws IOException {

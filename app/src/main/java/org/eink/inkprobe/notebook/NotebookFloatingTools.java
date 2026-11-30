@@ -380,7 +380,7 @@ public final class NotebookFloatingTools {
             int count=0;for(View view:order)if(view.getVisibility()!=View.GONE)count++;
             NotebookToolStrip.Layout layout = NotebookToolStrip.measure(this.vertical, collapsed ? 1 : count,
                     Math.max(1, allowedBounds.width()), Math.max(1, allowedBounds.height()),
-                    dp(32), dp(28), dp(6), dp(4));
+                    dp(32), dp(28), stripGap(), dp(4));
             width = layout.width; height = layout.height;
             grip.setCircleVisible(reading || collapsed);
             if (!reading) {
@@ -447,6 +447,8 @@ public final class NotebookFloatingTools {
             allowedBounds.inset(margin, margin);
     }
 
+    private int stripGap() { return dp(reading ? 6 : 2); }
+
     private void buildStrip(NotebookToolStrip.Layout layout) {
         content.removeAllViews();
         for (View view : order) {
@@ -461,7 +463,7 @@ public final class NotebookFloatingTools {
             if(collapsed&&index>0)break;
             LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(layout.button, layout.button);
             if (index != 0) {
-                if (vertical) item.topMargin = dp(6); else item.leftMargin = dp(6);
+                if (vertical) item.topMargin = stripGap(); else item.leftMargin = stripGap();
             }
             strip.addView(control, item);index++;
         }

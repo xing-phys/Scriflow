@@ -6,6 +6,7 @@ const pairStatus = byId('pair-status');
 const fileStatus = byId('file-status');
 const linkStatus = byId('link-status');
 const link = byId('link');
+const linkTitle = byId('link-title');
 const files = byId('files');
 const choose = byId('choose');
 const progress = byId('progress');
@@ -113,11 +114,18 @@ function renderItems(items) {
     detail.className = 'item-name';
     const title = document.createElement('p');
     title.textContent = item.name;
-    title.dir = item.url ? 'ltr' : 'auto';
+    title.dir = item.url && item.name === item.url ? 'ltr' : 'auto';
     detail.append(title);
     const action = document.createElement('a');
     action.className = 'action';
     if (item.url) {
+      if (item.name !== item.url) {
+        const address = document.createElement('p');
+        address.className = 'item-size';
+        address.dir = 'ltr';
+        address.textContent = item.url;
+        detail.append(address);
+      }
       action.textContent = 'Open link';
       action.href = item.url;
       action.target = '_blank';
@@ -255,14 +263,18 @@ async function sendLink() {
     return;
   }
   const version = stateVersion;
+  const title = linkTitle.value.trim().replace(/\s+/g, ' ').slice(0, 512);
   send.disabled = true;
   notice(linkStatus, 'Sending link…');
   try {
-    const response = await post('/link', value);
+    const response = await post('/link', value + (title ? '\n' + title : ''));
     const message = await response.text();
     if (version !== stateVersion) return;
     if (response.status === 401) { expired(); return; }
-    if (response.ok && link.value.trim() === value) link.value = '';
+    if (response.ok && link.value.trim() === value) {
+      link.value = '';
+      linkTitle.value = '';
+    }
     notice(linkStatus, message);
   } catch {
     if (version === stateVersion) notice(linkStatus, 'Connection lost. Try sending the link again.');
@@ -275,8 +287,36 @@ byId('link-form').addEventListener('submit', (event) => {
 });
 
 function supportedDrop(transfer) {
-  return transfer && Array.from(transfer.types).some((type) => ['Files', 'text/uri-list', 'text/plain'].includes(type));
+  return transfer && Array.from(transfer.types).some((type) =>
+    ['Files', 'text/uri-list', 'text/plain', 'text/html', 'text/x-moz-url'].includes(type));
 }
+
+function linkFromTransfer(transfer) {
+  const uri = transfer.getData('text/uri-list').split(/\r?\n/).find(line => line.trim() && !line.startsWith('#'));
+  const [mozillaUrl, ...mozillaTitle] = transfer.getData('text/x-moz-url').split(/\r?\n/);
+  const markup = transfer.getData('text/html');
+  const inert = document.createElement('template');
+  if (markup.length <= 65536) inert.innerHTML = markup;
+  const anchor = inert.content.querySelector('a[href]');
+  const plain = transfer.getData('text/plain').trim();
+  const value = (uri || mozillaUrl || (/^https?:\/\//i.test(plain) ? plain : anchor?.getAttribute('href') || plain)).trim();
+  let title = '';
+  try {
+    const target = new URL(value);
+    if (mozillaTitle.length && new URL(mozillaUrl).href === target.href) title = mozillaTitle.join(' ');
+    if (!title && anchor && new URL(anchor.getAttribute('href')).href === target.href) title = anchor.textContent;
+  } catch { /* A plain address is still validated by the send action. */ }
+  return { value, title: title && title.trim() !== value ? title.trim().slice(0, 512) : '' };
+}
+
+link.addEventListener('paste', event => {
+  if (!event.clipboardData) return;
+  const { value, title } = linkFromTransfer(event.clipboardData);
+  if (!title || !/^https?:\/\//i.test(value) || value.length > 8192) return;
+  event.preventDefault();
+  link.value = value;
+  linkTitle.value = title;
+});
 
 document.addEventListener('dragover', (event) => {
   if (!supportedDrop(event.dataTransfer)) return;
@@ -294,10 +334,10 @@ document.addEventListener('drop', (event) => {
   drop.classList.remove('dropping');
   if (!connected || disconnecting) return;
   if (transfer.files.length) { sendFiles(Array.from(transfer.files)); return; }
-  const uri = transfer.getData('text/uri-list').split(/\r?\n/).find((line) => line.trim() && !line.startsWith('#'));
-  const value = (uri || transfer.getData('text/plain')).trim();
+  const { value, title } = linkFromTransfer(transfer);
   if (value.length > 8192) { notice(linkStatus, 'This website address is too long.'); return; }
   link.value = value;
+  linkTitle.value = title;
   sendLink();
 });
 

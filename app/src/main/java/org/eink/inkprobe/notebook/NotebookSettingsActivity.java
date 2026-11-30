@@ -61,7 +61,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         NotebookButton folder = button("Choose Fonts folder…", this::chooseFontsFolder);
         NotebookUi.action(folder, NotebookIconDrawable.Icon.FOLDER);
         body.addView(folder, new LinearLayout.LayoutParams(-1, dp(42)));
-        hint(body, "Choose a folder with .ttf or .otf files. Scriflow also lists Internal storage/Fonts when Files has storage access.");
+        hint(body, "Fonts can be in subfolders. Scriflow lists .ttf and .otf files from the chosen folder or Internal storage/Fonts.");
         ebookTypography(body, false);
         ebookTypography(body, true);
         hint(body, "Defaults for reflowable books. A book can use its own typography in the reader.");

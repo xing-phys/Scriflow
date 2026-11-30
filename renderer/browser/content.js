@@ -70,15 +70,20 @@ async function receive(owner, message) {
     // MathJax may still be replacing formula nodes when the load event arrives.
     let last = '', stable = 0;
     for (let i = 0; i < 40 && active === id; i++) {
+      for (const image of document.querySelectorAll('img[loading="lazy" i]')) image.loading = 'eager';
+      const images = Array.from(document.images);
+      const pendingImages = images.filter(image => !image.complete).length;
       const state = [document.querySelectorAll('.math').length, document.querySelectorAll('mjx-container, .katex').length,
-        document.querySelectorAll('mjx-assistive-mml').length, document.fonts?.status].join(':');
+        document.querySelectorAll('mjx-assistive-mml').length, document.fonts?.status,
+        document.title, images.length, pendingImages, document.readyState].join(':');
       stable = state === last ? stable + 1 : 0; last = state;
-      if (stable >= 4 && document.fonts?.status !== 'loading') break;
+      if (stable >= 4 && document.fonts?.status !== 'loading' && !pendingImages
+          && (document.readyState === 'complete' || i >= 18)) break;
       await new Promise(resolve => setTimeout(resolve, 250));
     }
-    const result = await captureDocument(document, async url => {
+    const result = await captureDocument(document, async (url, imagePolicy) => {
       if (active !== id) throw Error('Retired capture');
-      return browser.runtime.sendMessage({ type: 'fetch', id, url });
+      return browser.runtime.sendMessage({ type: 'fetch', id, url, imagePolicy });
     });
     if (active !== id) return;
     let sequence = 0;
@@ -93,7 +98,8 @@ async function receive(owner, message) {
       });
       owner.postMessage({ type: 'chunk', id, sequence: current, text }); await ack; offset = end;
     }
-    owner.postMessage({ type: 'complete', id, chunks: sequence, url: result.url, missing: result.missing });
+    owner.postMessage({ type: 'complete', id, chunks: sequence, url: result.url, missing: result.missing,
+      title: result.title, excerpt: result.excerpt });
   } catch (error) { if (active === id && owner === port) owner.postMessage({ type: 'error', id,
     code: /size limit|exceeds|too large/i.test(String(error.message)) ? 'size' : 'capture' }); }
   finally { if (active === id) { active = null; browser.runtime.sendMessage({ type: 'end', id }).catch(() => {}); } }

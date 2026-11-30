@@ -22,12 +22,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.eink.inkprobe.notebook.NotebookLocalHttp.Request;
 
 /** One explicitly started sharing session. No routes map browser input to a filesystem path. */
@@ -65,6 +67,7 @@ final class NotebookShareServer implements Closeable {
 
     private final Map<String, byte[]> assets;
     private final Inbox inbox;
+    private final Function<String, String> titleLookup;
     private final NotebookLocalSessions sessions;
     private final ServerSocket listener;
     private final String authority;
@@ -72,14 +75,22 @@ final class NotebookShareServer implements Closeable {
     private final Semaphore transfers = new Semaphore(4);
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(0, 12, 20, TimeUnit.SECONDS,
         new SynchronousQueue<>(), task -> daemon(task, "wifi-share-client"));
+    private final ThreadPoolExecutor titles = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(24), task -> daemon(task, "wifi-share-title"));
     private volatile List<Item> offered = Collections.emptyList(), received = Collections.emptyList();
     private volatile boolean closed;
     private int nextId;
     private long stagedBytes;
 
     NotebookShareServer(InetAddress address, String code, Map<String, byte[]> assets, Inbox inbox) throws IOException {
+        this(address, code, assets, inbox, null);
+    }
+
+    NotebookShareServer(InetAddress address, String code, Map<String, byte[]> assets, Inbox inbox,
+                        Function<String, String> titleLookup) throws IOException {
         this.assets = assets;
         this.inbox = inbox;
+        this.titleLookup = titleLookup;
         sessions = new NotebookLocalSessions("scriflow_share", code, 8, () -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()));
         listener = new ServerSocket();
         try { listener.bind(new InetSocketAddress(address, 0), 16); }
@@ -105,14 +116,20 @@ final class NotebookShareServer implements Closeable {
     }
 
     synchronized void offerLink(String raw) throws IOException {
+        offerLink(raw, "");
+    }
+
+    synchronized void offerLink(String raw, String title) throws IOException {
         String url = webLink(raw);
         checkOfferRoom();
-        offered = append(offered, new Item(++nextId, url, url, null, null, 0));
+        Item item = linkItem(url, title);
+        offered = append(offered, item);
+        resolveTitle(item, true);
     }
 
     synchronized File withdraw(Item item) {
         List<Item> remaining = new ArrayList<>(offered);
-        if (!remaining.remove(item)) return null;
+        if (!remaining.removeIf(existing -> existing.id == item.id)) return null;
         offered = Collections.unmodifiableList(remaining);
         stagedBytes -= item.size;
         return item.stagedFile;
@@ -127,6 +144,40 @@ final class NotebookShareServer implements Closeable {
         if (closed) return;
         List<Item> recent = received.size() == MAX_RECEIVED ? received.subList(0, MAX_RECEIVED - 1) : received;
         received = append(recent, new Item(++nextId, name, url, uri, null, size));
+    }
+
+    private synchronized void receiveLink(String url, String title) {
+        if (closed) return;
+        Item item = linkItem(url, title);
+        List<Item> recent = received.size() == MAX_RECEIVED ? received.subList(0, MAX_RECEIVED - 1) : received;
+        received = append(recent, item);
+        resolveTitle(item, false);
+    }
+
+    private Item linkItem(String url, String suppliedTitle) {
+        String title = NotebookWebsiteTitle.clean(suppliedTitle, 512);
+        return new Item(++nextId, title.isEmpty() ? url : title, url, null, null, 0);
+    }
+
+    private void resolveTitle(Item item, boolean outgoing) {
+        if (titleLookup == null || !item.name.equals(item.url)) return;
+        try {
+            titles.execute(() -> {
+                String title = NotebookWebsiteTitle.clean(titleLookup.apply(item.url), 512);
+                if (!title.isEmpty()) setTitle(item, title, outgoing);
+            });
+        } catch (RejectedExecutionException busy) { /* The link itself can still be opened. */ }
+    }
+
+    private synchronized void setTitle(Item item, String title, boolean outgoing) {
+        if (closed || title.equals(item.url)) return;
+        List<Item> items = outgoing ? offered : received;
+        int index = items.indexOf(item);
+        if (index < 0) return;
+        List<Item> updated = new ArrayList<>(items);
+        updated.set(index, new Item(item.id, title, item.url, null, null, 0));
+        if (outgoing) offered = Collections.unmodifiableList(updated);
+        else received = Collections.unmodifiableList(updated);
     }
 
     private static List<Item> append(List<Item> current, Item item) {
@@ -188,9 +239,10 @@ final class NotebookShareServer implements Closeable {
             } else if (post && path.equals("/upload")) {
                 upload(client, request, token);
             } else if (post && path.equals("/link")) {
-                String url = webLink(readText(request, 32 * 1024));
+                String[] link = readText(request, 32 * 1024).trim().split("\n", 2);
+                String url = webLink(link[0]);
                 if (!sessions.authenticated(token) || closed) { message(client, 401, LOGIN); return; }
-                remember(url, url, null, 0);
+                receiveLink(url, link.length == 2 ? link[1] : "");
                 message(client, 200, "Link sent to the tablet.");
             } else if ("GET".equals(request.method) && path.equals("/items")) {
                 respond(client, 200, "application/json; charset=utf-8", bytes(itemsJson()), null);
@@ -318,5 +370,6 @@ final class NotebookShareServer implements Closeable {
         try { listener.close(); } catch (IOException ignored) { }
         for (Socket client : sockets) retire(client);
         workers.shutdownNow();
+        titles.shutdownNow();
     }
 }

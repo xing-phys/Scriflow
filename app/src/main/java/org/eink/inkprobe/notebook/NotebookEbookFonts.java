@@ -11,8 +11,10 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -75,29 +77,59 @@ final class NotebookEbookFonts {
         List<Choice> found = new ArrayList<>();
         if (selected == null) {
             if (!NotebookFileStorage.hasAccess(context)) return found;
-            File[] files = new File(Environment.getExternalStorageDirectory(), "Fonts").listFiles();
-            if (files != null) for (File file : files) {
-                if (file.isFile() && file.canRead() && supported(file.getName()))
-                    found.add(new Choice(file.getName(), file, null));
-            }
+            scanFiles(new File(Environment.getExternalStorageDirectory(), "Fonts").getCanonicalFile(), found);
         } else {
             if (!DocumentsContract.isTreeUri(selected)) throw new IOException("Choose the Fonts folder again.");
-            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(selected, DocumentsContract.getTreeDocumentId(selected));
-            String id = DocumentsContract.Document.COLUMN_DOCUMENT_ID, name = DocumentsContract.Document.COLUMN_DISPLAY_NAME;
-            String mime = DocumentsContract.Document.COLUMN_MIME_TYPE;
-            try (Cursor cursor = context.getContentResolver().query(children, new String[]{id, name, mime}, null, null, null)) {
-                if (cursor == null) throw new IOException("The selected Fonts folder is unavailable.");
-                while (cursor.moveToNext()) {
-                    String filename = cursor.getString(1);
-                    if (supported(filename) && !DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
-                        found.add(new Choice(filename, null, DocumentsContract.buildDocumentUriUsingTree(selected, cursor.getString(0))));
-                }
-            } catch (SecurityException denied) {
-                throw new IOException("The Fonts folder is unavailable. Choose it again in Settings.", denied);
-            }
+            scanTree(context.getContentResolver(), selected, found);
         }
         found.sort(Comparator.comparing(choice -> choice.name, String.CASE_INSENSITIVE_ORDER));
         return found;
+    }
+
+    private static void scanFiles(File root, List<Choice> found) throws IOException {
+        ArrayDeque<File> directories = new ArrayDeque<>();
+        directories.add(root);
+        while (!directories.isEmpty()) {
+            File[] children = directories.removeFirst().listFiles();
+            if (children == null) continue;
+            for (File child : children) {
+                // Follow the visible directory tree without walking a symbolic link out of it or revisiting a parent.
+                if (!child.equals(child.getCanonicalFile())) continue;
+                if (child.isDirectory()) directories.addLast(child);
+                else if (child.isFile() && child.canRead() && supported(child.getName()))
+                    found.add(new Choice(root.toPath().relativize(child.toPath()).toString(), child, null));
+            }
+        }
+    }
+
+    private static void scanTree(ContentResolver resolver, Uri tree, List<Choice> found) throws IOException {
+        ArrayDeque<String[]> directories = new ArrayDeque<>();
+        HashSet<String> visited = new HashSet<>();
+        directories.add(new String[]{DocumentsContract.getTreeDocumentId(tree), ""});
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE};
+        while (!directories.isEmpty()) {
+            String[] directory = directories.removeFirst();
+            if (!visited.add(directory[0])) continue;
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, directory[0]);
+            try (Cursor cursor = resolver.query(children, columns, null, null, null)) {
+                if (cursor == null) {
+                    if (directory[1].isEmpty()) throw new IOException("The selected Fonts folder is unavailable.");
+                    continue;
+                }
+                while (cursor.moveToNext()) {
+                    String id = cursor.getString(0), name = cursor.getString(1);
+                    if (id == null || name == null || name.isEmpty()) continue;
+                    String path = directory[1] + name;
+                    if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
+                        directories.addLast(new String[]{id, path + "/"});
+                    else if (supported(name))
+                        found.add(new Choice(path, null, DocumentsContract.buildDocumentUriUsingTree(tree, id)));
+                }
+            } catch (SecurityException denied) {
+                if (directory[1].isEmpty()) throw new IOException("The Fonts folder is unavailable. Choose it again in Settings.", denied);
+            }
+        }
     }
 
     static Installed installed(Context context, boolean chinese) {

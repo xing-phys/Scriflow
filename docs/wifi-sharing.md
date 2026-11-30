@@ -13,11 +13,15 @@ on the tablet in a browser, then enter the pairing code.
   saves the new file under a different name.
 - Paste a URL in **Web link** and click **Send link**, or drag a web link from
   another page onto the sharing window. On the tablet, tap **Open link** beside
-  the received address to open it in Scriflow.
+  the received address to open it in Scriflow. The inbox shows the title
+  above the URL. Scriflow uses a title supplied by the sender or the drag
+  data, and looks up titles for bare public web addresses. For a private or
+  sign-in-only page, the sender can fill in **Page title**.
 - To keep several pages, check the links you want under **Received on this
   tablet** and tap **Save selected for offline reading**. The **Offline
   copies** panel shows the current link, overall progress, and any failures.
-  Completed pages appear in **Saved websites**. Stop saving at any time to
+  Completed pages appear in **Saved websites** with titles and thumbnails.
+  Stop saving at any time to
   keep the copies that have already finished.
 
 ## Send from the tablet

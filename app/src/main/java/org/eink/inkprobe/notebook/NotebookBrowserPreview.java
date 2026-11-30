@@ -11,11 +11,20 @@ final class NotebookBrowserPreview extends ImageView {
     private final boolean website;
 
     NotebookBrowserPreview(Context context, String url, boolean add) {
+        this(context, url, add, null);
+    }
+
+    NotebookBrowserPreview(Context context, NotebookWebsites.Saved entry) {
+        this(context, entry.url, false, entry);
+    }
+
+    private NotebookBrowserPreview(Context context, String url, boolean add, NotebookWebsites.Saved entry) {
         super(context); setScaleType(ScaleType.CENTER_CROP); setBackgroundColor(Color.WHITE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         symbol = new NotebookIconDrawable(add ? NotebookIconDrawable.Icon.PLUS : url == null || url.isEmpty() ? NotebookIconDrawable.Icon.HOME : NotebookIconDrawable.Icon.BROWSER);
         website = url != null && !url.isEmpty();
-        NotebookBrowserPreviews.bind(this, url);
+        if (entry == null) NotebookBrowserPreviews.bind(this, url);
+        else NotebookBrowserPreviews.bindSaved(this, entry);
     }
 
     @Override public void setImageBitmap(Bitmap bitmap) { if (bitmap == null) setImageDrawable(null); else super.setImageBitmap(bitmap); }

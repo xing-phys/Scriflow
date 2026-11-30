@@ -148,7 +148,7 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
             LinearLayout card = new LinearLayout(NotebookWebsitesActivity.this); card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(7), dp(7), dp(7), dp(7)); card.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 7));
             card.setOnClickListener(view -> open(entry)); card.setContentDescription("Read offline: " + entry.title);
-            card.addView(new NotebookBrowserPreview(NotebookWebsitesActivity.this, entry.url, false), new LinearLayout.LayoutParams(-1, -2));
+            card.addView(new NotebookBrowserPreview(NotebookWebsitesActivity.this, entry), new LinearLayout.LayoutParams(-1, -2));
             LinearLayout footer = new LinearLayout(NotebookWebsitesActivity.this); footer.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = label(entry.title, 14); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
             footer.addView(name, new LinearLayout.LayoutParams(0, dp(48), 1));

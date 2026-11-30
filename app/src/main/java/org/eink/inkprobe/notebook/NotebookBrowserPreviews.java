@@ -4,11 +4,17 @@ import android.content.Context;
 import android.graphics.*;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.LruCache;
 import java.io.*;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Disposable, private previews of visited pages. No URL or image is fetched for a library view. */
 final class NotebookBrowserPreviews {
@@ -47,16 +53,152 @@ final class NotebookBrowserPreviews {
         Bitmap cached = MEMORY.get(key); if (cached != null) { view.setImageBitmap(cached); return; }
         long expected = revision; Context app = view.getContext().getApplicationContext();
         NotebookWebsiteTasks.run(() -> {
-            File file = new File(directory(app), key + ".jpg");
-            if (!file.isFile() || !file.equals(file.getCanonicalFile()) || file.length() > MAX_FILE) return null;
-            BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true; BitmapFactory.decodeFile(file.getPath(), bounds);
-            if (bounds.outWidth != WIDTH || bounds.outHeight != HEIGHT) return null;
-            return BitmapFactory.decodeFile(file.getPath());
+            return decode(new File(directory(app), key + ".jpg"));
         }, (bitmap, error) -> {
             if (bitmap == null || expected != revision) return;
             MEMORY.put(key, bitmap);
             if (key.equals(VIEWS.get(view))) view.setImageBitmap(bitmap);
         });
+    }
+
+    static void bindSaved(NotebookBrowserPreview view, NotebookWebsites.Saved entry) {
+        String savedKey = "saved:" + entry.id;
+        VIEWS.put(view, savedKey);
+        Bitmap cached = MEMORY.get(savedKey);
+        if (cached != null) { view.setImageBitmap(cached); return; }
+        Context app = view.getContext().getApplicationContext();
+        NotebookWebsiteTasks.run(() -> {
+            Bitmap bitmap = decode(new NotebookWebsites(app.getFilesDir()).preview(entry));
+            if (bitmap == null) {
+                String visitedKey = key(entry.url);
+                if (visitedKey != null) bitmap = decode(new File(directory(app), visitedKey + ".jpg"));
+            }
+            return bitmap == null ? readingCard(entry.title, entry.url, "") : bitmap;
+        }, (bitmap, error) -> {
+            if (bitmap == null) return;
+            MEMORY.put(savedKey, bitmap);
+            if (savedKey.equals(VIEWS.get(view))) view.setImageBitmap(bitmap);
+        });
+    }
+
+    /** Store the thumbnail alongside the archive before publishing its catalog entry. */
+    static void finishArchive(Context context, NotebookBrowserEngine page, NotebookWebsites.Pending pending,
+                              String url, String fallbackTitle, BooleanSupplier current,
+                              NotebookWebsiteTasks.Result<NotebookWebsites.Saved> done) {
+        Context app = context.getApplicationContext();
+        String captured = page.captureTitle();
+        String title = captured.isEmpty() ? fallbackTitle : captured;
+        String excerpt = page.captureExcerpt();
+        int missing = page.captureWarnings();
+        Consumer<Bitmap> publish = bitmap -> {
+            if (!current.getAsBoolean()) { if (bitmap != null) bitmap.recycle(); return; }
+            NotebookWebsiteTasks.run(() -> {
+                NotebookWebsites store = new NotebookWebsites(app.getFilesDir());
+                try {
+                    writeSavedPreview(store.preview(pending), bitmap, title, url, excerpt);
+                    return store.finish(pending, title, url, missing);
+                } catch (IOException | RuntimeException failure) {
+                    try { store.abandon(pending); } catch (IOException ignored) { }
+                    throw failure;
+                } finally {
+                    if (bitmap != null) bitmap.recycle();
+                }
+            }, done);
+        };
+        class ThumbnailRequest {
+            private boolean delivered;
+            final Runnable timeout = () -> finish(null);
+            void finish(Bitmap bitmap) {
+                if (delivered) { if (bitmap != null) bitmap.recycle(); return; }
+                delivered = true;
+                MAIN.removeCallbacks(timeout);
+                publish.accept(bitmap);
+            }
+        }
+        ThumbnailRequest request = new ThumbnailRequest();
+        MAIN.postDelayed(request.timeout, 2400);
+        try {
+            page.capturePreview(bitmap -> {
+                if (bitmap != null && !url.equals(page.getUrl())) {
+                    bitmap.recycle();
+                    request.finish(null);
+                } else request.finish(bitmap);
+            });
+        }
+        catch (RuntimeException retired) { request.finish(null); }
+    }
+
+    private static Bitmap decode(File file) throws IOException {
+        if (!file.isFile() || !file.equals(file.getCanonicalFile()) || file.length() > MAX_FILE) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), bounds);
+        return bounds.outWidth == WIDTH && bounds.outHeight == HEIGHT ? BitmapFactory.decodeFile(file.getPath()) : null;
+    }
+
+    private static Bitmap scale(Bitmap bitmap) {
+        Bitmap small = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(small);
+        canvas.drawColor(Color.WHITE);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        ColorMatrix grayscale = new ColorMatrix();
+        grayscale.setSaturation(0);
+        paint.setColorFilter(new ColorMatrixColorFilter(grayscale));
+        int height = Math.max(1, Math.min(bitmap.getHeight(), bitmap.getWidth() * 3 / 4));
+        canvas.drawBitmap(bitmap, new Rect(0, 0, bitmap.getWidth(), height), new Rect(0, 0, WIDTH, HEIGHT), paint);
+        return small;
+    }
+
+    private static boolean blank(Bitmap bitmap) {
+        int first = Color.red(bitmap.getPixel(0, 0));
+        for (int y = 0; y < HEIGHT; y += 4) for (int x = 0; x < WIDTH; x += 4)
+            if (Math.abs(Color.red(bitmap.getPixel(x, y)) - first) > 24) return false;
+        return true;
+    }
+
+    private static void writeSavedPreview(File file, Bitmap source, String title, String url, String excerpt) {
+        Bitmap thumbnail = source == null ? null : scale(source);
+        if (thumbnail == null || blank(thumbnail)) {
+            if (thumbnail != null) thumbnail.recycle();
+            thumbnail = readingCard(title, url, excerpt);
+        }
+        boolean written = false;
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            written = thumbnail.compress(Bitmap.CompressFormat.JPEG, 78, output) && file.length() <= MAX_FILE;
+            if (written) output.getFD().sync();
+        } catch (IOException ignored) { written = false; }
+        finally { thumbnail.recycle(); if (!written) file.delete(); }
+    }
+
+    private static Bitmap readingCard(String title, String url, String excerpt) {
+        Bitmap card = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(card);
+        canvas.drawColor(Color.WHITE);
+        TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xff4a4a4a);
+        paint.setTextSize(15);
+        String host = NotebookBrowserLibrary.host(url);
+        drawText(canvas, TextUtils.isEmpty(host) ? url : host, paint, 27, 1);
+        paint.setColor(Color.BLACK);
+        paint.setTextSize(26);
+        paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        String heading = TextUtils.isEmpty(title) || title.equals(url) ? (TextUtils.isEmpty(host) ? url : host) : title;
+        int next = drawText(canvas, heading, paint, 64, 3) + 16;
+        canvas.drawRect(24, next, WIDTH - 24, next + 1, paint);
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTextSize(17);
+        drawText(canvas, TextUtils.isEmpty(excerpt) ? url : excerpt, paint, next + 16, 4);
+        return card;
+    }
+
+    private static int drawText(Canvas canvas, String text, TextPaint paint, int top, int maxLines) {
+        StaticLayout layout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, WIDTH - 48)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).build();
+        canvas.save();
+        canvas.translate(24, top);
+        layout.draw(canvas);
+        canvas.restore();
+        return top + layout.getHeight();
     }
 
     static void remember(Context context, NotebookBrowserEngine page) {
@@ -75,12 +217,7 @@ final class NotebookBrowserPreviews {
             Recent captured = new Recent(url); RECENT.put(page, captured);
             NotebookWebsiteTasks.run(() -> {
                 try {
-                    Bitmap small = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
-                    Canvas canvas = new Canvas(small); canvas.drawColor(Color.WHITE);
-                    Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                    ColorMatrix grayscale = new ColorMatrix(); grayscale.setSaturation(0); paint.setColorFilter(new ColorMatrixColorFilter(grayscale));
-                    int height = Math.min(bitmap.getHeight(), bitmap.getWidth() * 3 / 4);
-                    canvas.drawBitmap(bitmap, new Rect(0, 0, bitmap.getWidth(), height), new Rect(0, 0, WIDTH, HEIGHT), paint);
+                    Bitmap small = scale(bitmap);
                     if (expected != revision) return null;
                     File root = directory(app); if (!root.isDirectory() && !root.mkdirs()) return null;
                     File temporary = new File(root, key + ".tmp"), destination = new File(root, key + ".jpg");

@@ -56,6 +56,8 @@ abstract class NotebookBrowserEngine extends FrameLayout {
     abstract void destroy();
     boolean htmlCapture() { return true; }
     int captureWarnings() { return 0; }
+    String captureTitle() { return ""; }
+    String captureExcerpt() { return ""; }
     int pageScrollX() { return 0; }
     int pageScrollY() { return 0; }
     void scrollPageTo(int x, int y) { }

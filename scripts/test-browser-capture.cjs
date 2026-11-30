@@ -37,7 +37,7 @@ const katex = path.join(root, '.tools/markdown-renderer/node_modules/katex/dist'
     server = http.createServer((request, response) => {
       if (request.url === '/style.css') {
         response.setHeader('Content-Type', 'text/css');
-        response.end('@import url("/import.css") layer(saved) supports(display: grid) screen; body{background:white;color:black;font:20px sans-serif;padding:30px} h1{border-bottom:3px solid black} #saved-image{width:60px;height:60px} #background{width:60px;height:60px;background-image:url("/image.svg")}');
+        response.end('@import url("/import.css") layer(saved) supports(display: grid) screen; body{background:white;color:black;font:20px sans-serif;padding:30px} h1{border-bottom:3px solid black} #saved-image{width:60px;height:60px} #background{width:60px;height:60px;background-image:url("/image.svg")} #image-set{width:60px;height:60px;background-image:image-set("/image.svg" 1x)}');
       } else if (request.url === '/import.css') {
         response.setHeader('Content-Type', 'text/css'); response.end('#physics{border-left:7px solid black}');
       } else if (request.url === '/katex.css') {
@@ -56,6 +56,7 @@ const katex = path.join(root, '.tools/markdown-renderer/node_modules/katex/dist'
           + '<style><!-- #scripted { border-bottom: 5px solid black; } --></style></head><body>'
           + '<h1>Offline quantum notes</h1><p id="physics">物理 · The state evolves under the Hamiltonian.</p><p id="formula" class="math"></p>'
           + '<img id="saved-image" src="/image.svg" srcset="/missing.svg 2x"><div id="background"></div><img id="unavailable" src="/missing.svg">'
+          + '<div id="image-set"></div><img id="deferred" data-src="/image.svg"><picture><source media="(min-width: 600px)" data-srcset="/image.svg 1x"><img id="picture" loading="lazy"></picture>'
           + '<canvas id="drawing" width="30" height="30"></canvas><iframe src="/frame"></iframe><p id="scripted"></p>'
           + '<input id="secret" type="password" value="do-not-save"><input id="value" value="old"><textarea id="text">old</textarea>'
           + '<a id="unsafe" href="javascript:alert(1)" onclick="window.attack=1">Unsafe</a><a id="external" target="_blank" href="https://example.org/other">External</a><a id="legacy" href="http://example.org/legacy">HTTP link</a>'
@@ -104,6 +105,10 @@ const katex = path.join(root, '.tools/markdown-renderer/node_modules/katex/dist'
     equal(await offline.$eval('h1', n => getComputedStyle(n).borderBottomWidth), '3px', 'external CSS survives');
     equal(await offline.$eval('#physics', n => getComputedStyle(n).borderLeftWidth), '7px', 'layered conditional CSS imports survive');
     equal(await offline.$eval('#saved-image', n => n.complete && n.naturalWidth), 60, 'image bytes survive');
+    equal(await offline.$eval('#deferred', n => n.complete && n.naturalWidth), 60, 'a script-deferred image survives before scrolling');
+    equal(await offline.$eval('#picture', n => n.complete && n.naturalWidth), 60, 'a deferred picture source becomes a self-contained offline image');
+    ok((await offline.$eval('#image-set', n => getComputedStyle(n).backgroundImage)).includes('data:image/svg+xml'),
+      'CSS image-set string URLs are embedded');
     ok((await offline.$eval('#background', n => getComputedStyle(n).backgroundImage)).startsWith('url("data:'), 'CSS backgrounds are self contained');
     equal(await offline.$$eval('canvas', nodes => nodes.length), 0, 'canvas is replaced by readable image bytes');
     equal(await offline.$eval('img[alt="Saved canvas"]', n => n.complete && n.naturalWidth), 30, 'canvas pixels survive');

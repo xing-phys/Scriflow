@@ -89,7 +89,7 @@ public final class NotebookShareService extends Service {
             files = Executors.newSingleThreadExecutor(task -> new Thread(task, "wifi-share-staging"));
             files.execute(storage::cleanOldSessions);
             code = pairingCode();
-            server = new NotebookShareServer(wifi.address, code, assets(), storage);
+            server = new NotebookShareServer(wifi.address, code, assets(), storage, new NotebookShareTitles()::lookup);
             getSystemService(ConnectivityManager.class).registerNetworkCallback(
                 new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), network, main);
             watchingWifi = true;

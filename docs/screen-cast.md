@@ -5,7 +5,8 @@ Set an **8–128 character password**, or use **Generate password** and remember
 the displayed value. Tap **Start casting** and approve Android's screen-capture
 prompt. Android asks again for each new cast session.
 
-The panel displays an address such as **http://192.168.1.42:8080/**. On your Mac,
+The panel displays an address such as **http://192.168.1.42:42821/**. Android
+assigns an available port each time casting starts. On your Mac,
 phone or another tablet connected to the same Wi-Fi, open that complete address
 in a browser and enter the password. Return to a Scriflow note, PDF, ebook or
 browser page on the tablet to share it. Multiple devices can watch together;

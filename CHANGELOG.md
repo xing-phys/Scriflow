@@ -6,6 +6,18 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.50.0-rc.3 — Offline page previews and sharing refinements (2026-11-30)
+
+- Discover ebook font files in subfolders and label them by their relative paths.
+- Save document titles and persistent thumbnails for individual and batch
+  captures, and recover titles from older HTML archives when available.
+- Embed deferred, responsive and referrer-dependent images more reliably.
+- Show titles alongside URLs in Wi-Fi Sharing, with public title lookup for
+  pasted addresses and support for titles supplied by the sender.
+- Match both notebook header heights, tighten the writing toolbox spacing
+  and let Android assign the screen cast port.
+- Android versionCode 138.
+
 ## 0.50.0-rc.2 — Fonts, offline batches and reading gestures (2026-11-29)
 
 - Use TrueType and OpenType files from a Fonts folder as independent English and

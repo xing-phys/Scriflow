@@ -122,8 +122,7 @@ public final class NotebookCastService extends Service {
                     assets.put(name, output.toByteArray());
                 }
             }
-            try { server = new NotebookCastServer(wifi.address, 8080, password, assets); }
-            catch (java.net.BindException busy) { server = new NotebookCastServer(wifi.address, 0, password, assets); }
+            server = new NotebookCastServer(wifi.address, 0, password, assets);
             captureThread = new HandlerThread("screen-cast-capture", android.os.Process.THREAD_PRIORITY_LOWEST);
             captureThread.start(); capture = new Handler(captureThread.getLooper());
             projection = getSystemService(MediaProjectionManager.class).getMediaProjection(Activity.RESULT_OK, consent);

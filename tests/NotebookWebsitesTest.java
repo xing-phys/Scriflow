@@ -117,16 +117,26 @@ public final class NotebookWebsitesTest {
         NotebookWebsites.Saved legacy = save(store, "Legacy archive", "https://example.org/old");
         NotebookWebsites.Pending pending = store.begin(NotebookWebsites.Format.HTML);
         check(pending.archive.getName().equals("page.html"), "HTML captures have their own archive filename");
-        byte[] html = "<!DOCTYPE html>\n<!-- Saved by Scriflow -->\n<html><head><meta charset=\"utf-8\"></head><body>物理 · 𝛹</body></html>".getBytes(StandardCharsets.UTF_8);
+        byte[] html = ("<!DOCTYPE html>\n<!-- Saved by Scriflow -->\n<html><head><meta charset=\"utf-8\">"
+            + "<title>物理 &amp; &#x1d6b9; — notes</title></head><body>物理 · 𝛹</body></html>").getBytes(StandardCharsets.UTF_8);
         Files.write(pending.archive.toPath(), html);
+        byte[] preview = {1, 3, 7};
+        Files.write(store.preview(pending).toPath(), preview);
         check(store.list().size() == 1, "an HTML save remains private until publication");
         expectIo(() -> store.finish(pending, "Bad warnings", "https://example.org/math", -1));
         expectIo(() -> store.finish(pending, "Bad warnings", "https://example.org/math", 65536));
-        NotebookWebsites.Saved saved = store.finish(pending, "Rendered math", "https://example.org/math", 3);
+        // RC.2 used the URL as a title when Gecko's title delegate had not fired.
+        NotebookWebsites.Saved saved = store.finish(pending, "https://example.org/math", "https://example.org/math", 3);
         check(saved.format == NotebookWebsites.Format.HTML && saved.missing == 3, "HTML publication retains capture warnings");
         NotebookWebsites cold = new NotebookWebsites(root);
         NotebookWebsites.Saved restored = cold.get(saved.id);
         check(restored.format == NotebookWebsites.Format.HTML && restored.missing == 3, "HTML metadata survives a restart");
+        check(restored.title.equals("物理 & 𝚹 — notes"), "older URL-only records recover the document title from their HTML");
+        check(NotebookWebsiteTitle.fromHtml("<head><!--<title>Wrong</title>--><script>let s='<title>Wrong</title>';</script>"
+            + "<title>Actual page</title></head>").equals("Actual page"), "comments and scripts cannot supply a shared title");
+        check(NotebookWebsiteTitle.fromHtml("<head></head><body><svg><title>Icon caption</title></svg>").isEmpty(),
+            "an SVG caption is not the page title");
+        check(Arrays.equals(preview, Files.readAllBytes(cold.preview(restored).toPath())), "thumbnail is published with its own archive");
         check(Arrays.equals(html, Files.readAllBytes(cold.archive(restored).toPath())), "UTF-8 HTML bytes survive unchanged");
         check(cold.get(legacy.id).format == NotebookWebsites.Format.MHTML && cold.get(legacy.id).missing == 0,
             "legacy NWS1 metadata remains readable beside new HTML saves");
@@ -145,6 +155,7 @@ public final class NotebookWebsitesTest {
         expectIo(() -> cold.finish(invalid, "Invalid capture", "https://example.org/math"));
         cold.abandon(invalid);
         cold.delete(saved.id);
+        check(!cold.preview(saved).exists(), "discarding an archive also removes its thumbnail");
         check(cold.list().size() == 1 && cold.get(legacy.id).format == NotebookWebsites.Format.MHTML,
             "removing an HTML snapshot preserves legacy data");
     }

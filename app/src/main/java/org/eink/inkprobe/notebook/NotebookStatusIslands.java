@@ -47,12 +47,13 @@ final class NotebookStatusIslands {
         rightContent = new LinearLayout(activity); rightContent.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
         // Only the title shrinks on constrained screens; the other tap targets stay distinct.
-        top.addView(noteName, new LinearLayout.LayoutParams(0, dp(28), 1));
-        top.addView(previous, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        top.addView(pageLabel, new LinearLayout.LayoutParams(-2, dp(28)));
-        top.addView(next, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        top.addView(zoom, new LinearLayout.LayoutParams(-2, dp(28)));
-        top.addView(more, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        int height = dp(24);
+        top.addView(noteName, new LinearLayout.LayoutParams(0, height, 1));
+        top.addView(previous, new LinearLayout.LayoutParams(dp(28), height));
+        top.addView(pageLabel, new LinearLayout.LayoutParams(-2, height));
+        top.addView(next, new LinearLayout.LayoutParams(dp(28), height));
+        top.addView(zoom, new LinearLayout.LayoutParams(-2, height));
+        top.addView(more, new LinearLayout.LayoutParams(dp(28), height));
         for(View text:new View[]{noteName,pageLabel,zoom,more})text.setBackground(null);
         actions = new LinearLayout(activity); actions.setOrientation(LinearLayout.VERTICAL);
         addAction(Action.INSERT_FIGURE, NotebookIconDrawable.Icon.INSERT_FIGURE, "Insert figure", actionListener);
@@ -74,7 +75,7 @@ final class NotebookStatusIslands {
             LinearLayout.LayoutParams item = new LinearLayout.LayoutParams(dp(28), dp(28));
             item.rightMargin = dp(8); rightContent.addView(button, item);
         }
-        device.addView(deviceStatus, new LinearLayout.LayoutParams(-2, dp(24)));
+        device.addView(deviceStatus, new LinearLayout.LayoutParams(-2, height));
         rightContent.addView(device,new LinearLayout.LayoutParams(-2,-2));
         leftWindow = window(leftContent);
         rightWindow = window(rightContent);

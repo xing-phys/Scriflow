@@ -161,7 +161,8 @@ try:
     tap(match('Start casting')); tap(lambda n: n.get('resource-id') == 'android:id/button1')
     address = find(lambda n: bool(re.fullmatch(r'http://\d+\.\d+\.\d+\.\d+:\d+/', n.get('text', '')))).get('text')
     parsed = urllib.parse.urlparse(address); host, port = parsed.hostname, parsed.port
-    check(host != '127.0.0.1' and port > 0, 'Capture starts a server on the actual Wi-Fi address')
+    check(host != '127.0.0.1' and port > 0 and port != 8080,
+          'Capture uses a system-assigned port on the actual Wi-Fi address')
     ui_pid = adb('shell', 'pidof', PACKAGE).strip()
     capture_pid = adb('shell', 'pidof', PACKAGE + ':cast').strip()
     check(ui_pid and capture_pid and ui_pid != capture_pid, 'Screen readback, JPEG allocation and HTTP run outside the pen/UI process')

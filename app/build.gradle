@@ -4,6 +4,7 @@ dependencies {
     implementation 'com.caverock:androidsvg:1.4'
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'org.mozilla.geckoview:geckoview:160.0.20261104181552'
+    implementation 'com.squareup.okhttp3:okhttp-android:5.5.1'
 }
 
 def appVersion = new Properties()

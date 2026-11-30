@@ -114,6 +114,7 @@ final class NotebookOfflineBatch {
         private NotebookWebsites.Pending pending;
         private int loadPercent;
         private boolean writing, publishing;
+        private boolean readable, loaded;
 
         Capture(String link) { this.link = link; }
 
@@ -141,7 +142,7 @@ final class NotebookOfflineBatch {
 
         private void capture() {
             if (current != this || writing || page == null) return;
-            String url = page.getUrl(), title = page.getTitle();
+            String url = page.getUrl();
             if (!NotebookBrowserAddress.isWebUrl(url)) { fail("This link did not open a web page."); return; }
             writing = true;
             main.removeCallbacks(timedOut);
@@ -161,10 +162,9 @@ final class NotebookOfflineBatch {
                                 return;
                             }
                             publishing = true;
-                            int warnings = page.captureWarnings();
-                            retire();
-                            NotebookWebsiteTasks.run(
-                                () -> new NotebookWebsites(activity.getFilesDir()).finish(stage, title, url, warnings),
+                            main.removeCallbacks(timedOut);
+                            NotebookBrowserPreviews.finishArchive(activity, page, stage, url, page.getTitle(),
+                                () -> current == this,
                                 (result, failure) -> completed(this, result, failure == null ? null : failure.getMessage()));
                         });
                     } catch (RuntimeException failure) { fail("Could not capture this page."); }
@@ -183,12 +183,23 @@ final class NotebookOfflineBatch {
         }
         @Override public void onPageStarted(NotebookBrowserEngine view, String url) {
             if (current != this) return;
+            readable = loaded = false;
             main.removeCallbacks(begin);
         }
         @Override public void onDocumentReady(NotebookBrowserEngine view, String url) {
-            if (current == this && !writing) main.postDelayed(begin, 350);
+            if (current != this || writing) return;
+            readable = true;
+            main.removeCallbacks(begin);
+            main.postDelayed(begin, loaded ? 180 : 4000);
         }
-        @Override public void onPageFinished(NotebookBrowserEngine view, String url) { }
+        @Override public void onPageFinished(NotebookBrowserEngine view, String url) {
+            if (current != this || writing) return;
+            loaded = true;
+            if (readable) {
+                main.removeCallbacks(begin);
+                main.postDelayed(begin, 180);
+            }
+        }
         @Override public void onHistoryChanged(NotebookBrowserEngine view, String url) { }
         @Override public void onTitle(NotebookBrowserEngine view, String title) { }
         @Override public void onPageProgress(NotebookBrowserEngine view, int value) {

@@ -38,6 +38,7 @@ import java.util.List;
 /** Tablet controls for exchanging selected files and web addresses. */
 public final class NotebookShareActivity extends NotebookDisplayActivity {
     static final String LINK_DRAFT = "shareLinkDraft";
+    static final String LINK_TITLE = "shareLinkTitle";
     private static final int CHOOSE_FILES = 4303;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable update = new Runnable() {
@@ -45,7 +46,7 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
     };
     private TextView status, address, code, fileStatus;
     private NotebookButton start, choose;
-    private EditText link;
+    private EditText link, linkTitle;
     private LinearLayout session, offered, inbox, received, batchPanel;
     private FrameLayout batchBrowser;
     private NotebookShareServer pickerSession, selectionSession;
@@ -124,6 +125,21 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
         linkRow.addView(link, new LinearLayout.LayoutParams(0, dp(50), 1));
         linkRow.addView(button("Send link", this::sendLink), new LinearLayout.LayoutParams(dp(94), dp(44)));
         session.addView(linkRow);
+        linkTitle = new EditText(this);
+        linkTitle.setSingleLine(true);
+        linkTitle.setTextSize(14);
+        linkTitle.setTextColor(Color.BLACK);
+        linkTitle.setHintTextColor(Color.DKGRAY);
+        linkTitle.setHint("Page title (optional)");
+        linkTitle.setFilters(new InputFilter[]{new InputFilter.LengthFilter(512)});
+        linkTitle.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        linkTitle.setOnEditorActionListener((view, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEND) return false;
+            sendLink();
+            return true;
+        });
+        linkTitle.setText(saved != null ? saved.getString(LINK_TITLE, "") : getIntent().getStringExtra(LINK_TITLE));
+        session.addView(linkTitle, new LinearLayout.LayoutParams(-1, dp(44)));
         offered = column();
         session.addView(offered);
 
@@ -203,6 +219,7 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
     }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString(LINK_DRAFT, link.getText().toString());
+        state.putString(LINK_TITLE, linkTitle.getText().toString());
         super.onSaveInstanceState(state);
     }
 
@@ -323,10 +340,23 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
 
     private LinearLayout itemRow(NotebookShareServer.Item item, String action, Runnable run) {
         LinearLayout row = row();
-        TextView name = label(item.url != null ? item.url : item.name + " · " + Formatter.formatShortFileSize(this, item.size), 14);
+        LinearLayout details = column();
+        TextView name = label(item.url != null ? item.name : item.name + " · " + Formatter.formatShortFileSize(this, item.size), 14);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        details.addView(name);
+        if (item.url != null && !item.name.equals(item.url)) {
+            name.setTypeface(null, Typeface.BOLD);
+            name.setPadding(0, dp(5), dp(8), 0);
+            TextView url = label(item.url, 12);
+            url.setTextColor(Color.DKGRAY);
+            url.setTextDirection(View.TEXT_DIRECTION_LTR);
+            url.setSingleLine(true);
+            url.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            url.setPadding(0, 0, dp(8), dp(6));
+            details.addView(url);
+        }
+        row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(button(action, run), new LinearLayout.LayoutParams(dp(88), dp(44)));
         return row;
     }
@@ -365,10 +395,12 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
         NotebookShareService share = NotebookShareService.active();
         if (share == null) return;
         try {
-            share.server().offerLink(link.getText().toString());
+            share.server().offerLink(link.getText().toString(), linkTitle.getText().toString());
             link.setText("");
+            linkTitle.setText("");
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(link.getWindowToken(), 0);
             link.clearFocus();
+            linkTitle.clearFocus();
             refresh();
         } catch (IllegalArgumentException error) { link.setError(error.getMessage()); }
         catch (IOException error) { toast(error.getMessage()); }
