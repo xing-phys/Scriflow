@@ -7,7 +7,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -15,72 +14,54 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
-import java.util.EnumMap;
 import org.eink.inkprobe.R;
 
-/** The system Home task. The Bookshelf shortcut opens the existing library inside it. */
-public final class NotebookDesktopActivity extends NotebookLibraryActivity {
-    // Keep the saved ordinals from the first launcher alpha.
-    private enum Page { HOME, BOOKSHELF, APPS }
+/** The system Home task. Scriflow tools open in the regular app task. */
+public final class NotebookDesktopActivity extends NotebookDisplayActivity {
+    private enum Page { HOME, APPS }
 
-    private final EnumMap<Page, View> pages = new EnumMap<>(Page.class);
+    private final NotebookAiLaunchMenu chats = new NotebookAiLaunchMenu(this);
     private NotebookDesktopUi ui;
     private NotebookDesktopDashboard dashboard;
     private NotebookDesktopApps apps;
-    private TextView heading;
-    private NotebookIconButton back;
     private NotebookButton homeDot, appsDot;
-    private LinearLayout pageIndicator;
     private Page page;
     private boolean foreground, openingNote;
     private int noteRequest;
     private boolean trackingSwipe, consumedSwipe;
     private float touchX, touchY;
 
-    @Override protected boolean isDesktop() { return true; }
-
-    @Override protected View withBookshelf(View bookshelf, Bundle saved) {
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setWindowAnimations(0);
         ui = new NotebookDesktopUi(this);
         LinearLayout root = ui.column();
         root.setBackgroundColor(NotebookDesktopUi.PAPER);
-
-        LinearLayout header = ui.row();
-        header.setPaddingRelative(ui.dp(22), 0, ui.dp(22), 0);
-        back = ui.iconButton(NotebookIconDrawable.Icon.PREVIOUS, R.string.desktop_home, this::onBackPressed);
-        header.addView(back, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
-        heading = ui.text(getString(R.string.app_name), 25);
-        heading.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        heading.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        heading.setAccessibilityHeading(true);
-        header.addView(heading, new LinearLayout.LayoutParams(0, ui.dp(57), 1));
-        header.addView(ui.action(R.string.desktop_default_home, NotebookIconDrawable.Icon.SETTINGS,
-            () -> chooseHome(this)), new LinearLayout.LayoutParams(-2, ui.dp(42)));
-        root.addView(header);
-        root.addView(ui.rule());
+        addWorkspaceHeader(root);
 
         apps = new NotebookDesktopApps(this);
-        dashboard = new NotebookDesktopDashboard(this, apps, () -> showPage(Page.BOOKSHELF),
+        dashboard = new NotebookDesktopDashboard(this, apps, this::openBookshelf,
             this::openWorkspace, this::openRecentNote, saved);
-        pages.put(Page.HOME, dashboard);
-        pages.put(Page.BOOKSHELF, bookshelf);
-        pages.put(Page.APPS, apps);
         FrameLayout content = new FrameLayout(this);
-        for (View view : pages.values()) content.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(dashboard, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(apps, new FrameLayout.LayoutParams(-1, -1));
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        pageIndicator = ui.row();
+        LinearLayout pageIndicator = ui.row();
         pageIndicator.setGravity(Gravity.CENTER);
         homeDot = pageDot(R.string.desktop_home, Page.HOME);
         appsDot = pageDot(R.string.desktop_apps, Page.APPS);
         pageIndicator.addView(homeDot, new LinearLayout.LayoutParams(ui.dp(44), -1));
         pageIndicator.addView(appsDot, new LinearLayout.LayoutParams(ui.dp(44), -1));
         root.addView(pageIndicator, new LinearLayout.LayoutParams(-1, ui.dp(44)));
-        showPage(saved == null ? Page.HOME : Page.values()[saved.getInt("desktop-page")]);
-        return root;
+        setContentView(root);
+        boolean showApps = saved != null && saved.getBoolean("desktop-apps", saved.getInt("desktop-page") == 2);
+        showPage(showApps ? Page.APPS : Page.HOME);
     }
 
     private NotebookButton pageDot(int label, Page destination) {
@@ -103,12 +84,13 @@ public final class NotebookDesktopActivity extends NotebookLibraryActivity {
         foreground = false;
         cancelOpeningNote();
         dashboard.hide();
+        chats.close();
         super.onPause();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putInt("desktop-page", page.ordinal());
+        state.putBoolean("desktop-apps", page == Page.APPS);
         dashboard.save(state);
     }
 
@@ -121,20 +103,17 @@ public final class NotebookDesktopActivity extends NotebookLibraryActivity {
         }
     }
 
-    @Override public void onBackPressed() {
-        if (page == Page.BOOKSHELF) super.onBackPressed();
-        else showPage(Page.HOME);
-    }
+    @Override public void onBackPressed() { showPage(Page.HOME); }
 
-    @Override protected void leaveBookshelf() { showPage(Page.HOME); }
+    @Override protected void openAppSettings() { openWorkspace(new Intent(this, NotebookSettingsActivity.class)); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             consumedSwipe = false;
             int tool = event.getToolType(0);
-            trackingSwipe = page != Page.BOOKSHELF && (tool == MotionEvent.TOOL_TYPE_FINGER
-                || tool == MotionEvent.TOOL_TYPE_UNKNOWN && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN));
+            trackingSwipe = tool == MotionEvent.TOOL_TYPE_FINGER
+                || tool == MotionEvent.TOOL_TYPE_UNKNOWN && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
             touchX = event.getX();
             touchY = event.getY();
         } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) {
@@ -176,16 +155,12 @@ public final class NotebookDesktopActivity extends NotebookLibraryActivity {
             dashboard.hide();
         }
         page = destination;
-        for (Page item : Page.values()) pages.get(item).setVisibility(item == page ? View.VISIBLE : View.GONE);
-        back.setVisibility(page == Page.BOOKSHELF ? View.VISIBLE : View.GONE);
-        pageIndicator.setVisibility(page == Page.BOOKSHELF ? View.GONE : View.VISIBLE);
-        heading.setText(page == Page.APPS ? R.string.desktop_apps
-            : page == Page.BOOKSHELF ? R.string.desktop_bookshelf : R.string.app_name);
+        dashboard.setVisibility(page == Page.HOME ? View.VISIBLE : View.GONE);
+        apps.setVisibility(page == Page.APPS ? View.VISIBLE : View.GONE);
         homeDot.setSelected(page == Page.HOME);
         homeDot.setText(page == Page.HOME ? "●" : "○");
         appsDot.setSelected(page == Page.APPS);
         appsDot.setText(page == Page.APPS ? "●" : "○");
-        setBookshelfVisible(page == Page.BOOKSHELF);
         if (foreground) refreshPage();
     }
 
@@ -214,8 +189,18 @@ public final class NotebookDesktopActivity extends NotebookLibraryActivity {
         openingNote = false;
     }
 
+    private void openBookshelf() {
+        openWorkspace(new Intent(this, NotebookLibraryActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    void openWorkspace(Intent intent) {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        overridePendingTransition(0, 0);
+    }
+
     void openChatChooser(View anchor) {
-        chooseAiChat(anchor, () -> foreground && page == Page.HOME);
+        chats.show(anchor, () -> foreground && page == Page.HOME, this::openWorkspace);
     }
 
     static void chooseHome(Activity activity) {

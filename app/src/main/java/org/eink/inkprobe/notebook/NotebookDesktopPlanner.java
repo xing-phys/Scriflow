@@ -35,9 +35,9 @@ import org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.Item;
 
 /** Calendar selection, daily agenda, and the checklist shown on Home. */
 final class NotebookDesktopPlanner {
-    private static final int PREVIEW_ITEMS = 3;
     private final NotebookDesktopUi ui;
     private final NotebookDesktopPlannerStore store;
+    private final boolean compact;
     private final Locale locale;
     private final DateTimeFormatter shortDate, fullDate, time;
     final LinearLayout calendar, agenda, tasks;
@@ -45,8 +45,9 @@ final class NotebookDesktopPlanner {
     private final TextView monthTitle, agendaDate;
     private LocalDate today = LocalDate.now(), selected;
 
-    NotebookDesktopPlanner(NotebookDesktopUi ui, Bundle saved) {
+    NotebookDesktopPlanner(NotebookDesktopUi ui, Bundle saved, boolean compact) {
         this.ui = ui;
+        this.compact = compact;
         store = new NotebookDesktopPlannerStore(ui.context);
         locale = ui.context.getResources().getConfiguration().getLocales().get(0);
         shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
@@ -55,31 +56,32 @@ final class NotebookDesktopPlanner {
             DateFormat.is24HourFormat(ui.context) ? "Hm" : "hm"), locale);
         selected = saved == null ? today : LocalDate.ofEpochDay(saved.getLong("desktop-day", today.toEpochDay()));
 
-        calendar = ui.card();
+        calendar = card();
         LinearLayout calendarHeader = ui.row();
         monthTitle = ui.text("", 17);
         monthTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         monthTitle.setAccessibilityHeading(true);
         monthTitle.setSingleLine(true);
         monthTitle.setEllipsize(TextUtils.TruncateAt.END);
-        calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, ui.dp(39), 1));
+        int calendarHeaderHeight = ui.dp(compact ? 32 : 39);
+        calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, calendarHeaderHeight, 1));
         calendarHeader.addView(ui.iconButton(NotebookIconDrawable.Icon.PREVIOUS, R.string.desktop_calendar_previous,
-            () -> changeMonth(-1)), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(39)));
+            () -> changeMonth(-1)), new LinearLayout.LayoutParams(calendarHeaderHeight, calendarHeaderHeight));
         calendarHeader.addView(ui.iconButton(NotebookIconDrawable.Icon.NEXT, R.string.desktop_calendar_next,
-            () -> changeMonth(1)), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(39)));
+            () -> changeMonth(1)), new LinearLayout.LayoutParams(calendarHeaderHeight, calendarHeaderHeight));
         calendar.addView(calendarHeader);
         days = ui.column();
         calendar.addView(days);
 
-        agenda = ui.card();
+        agenda = card();
         addHeading(agenda, R.string.desktop_agenda, R.string.desktop_add_agenda, () -> edit(null, selected));
         agendaDate = ui.text("", 13);
         agendaDate.setTextColor(NotebookDesktopUi.MUTED);
-        agenda.addView(agendaDate, new LinearLayout.LayoutParams(-1, ui.dp(24)));
+        agenda.addView(agendaDate, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 18 : 23)));
         agendaRows = ui.column();
         agenda.addView(agendaRows);
 
-        tasks = ui.card();
+        tasks = card();
         addHeading(tasks, R.string.desktop_todo, R.string.desktop_add_task, () -> edit(null, null));
         taskRows = ui.column();
         tasks.addView(taskRows);
@@ -111,10 +113,17 @@ final class NotebookDesktopPlanner {
 
     private void addHeading(LinearLayout target, int title, int addLabel, Runnable add) {
         LinearLayout header = ui.row();
-        header.addView(ui.title(title), new LinearLayout.LayoutParams(0, ui.dp(36), 1));
+        int size = ui.dp(compact ? 30 : 36);
+        header.addView(ui.title(title), new LinearLayout.LayoutParams(0, size, 1));
         header.addView(ui.iconButton(NotebookIconDrawable.Icon.PLUS, addLabel, add),
-            new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
+            new LinearLayout.LayoutParams(size, size));
         target.addView(header);
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = ui.card();
+        if (compact) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        return card;
     }
 
     private void changeMonth(int by) {
@@ -135,18 +144,19 @@ final class NotebookDesktopPlanner {
                 .getDisplayName(TextStyle.NARROW_STANDALONE, locale), 11);
             label.setGravity(Gravity.CENTER);
             label.setTextColor(NotebookDesktopUi.MUTED);
-            headings.addView(label, daySize(19));
+            headings.addView(label, daySize(compact ? 15 : 19));
         }
         days.addView(headings);
 
         int offset = Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first, 7);
         int count = month.lengthOfMonth();
+        int dayHeight = compact ? 18 : 26;
         for (int i = 0; i < 42; i += 7) {
             LinearLayout week = ui.row();
             for (int column = 0; column < 7; column++) {
                 int day = i + column - offset + 1;
                 if (day < 1 || day > count) {
-                    week.addView(new View(ui.context), daySize(26));
+                    week.addView(new View(ui.context), daySize(dayHeight));
                     continue;
                 }
                 LocalDate date = month.atDay(day);
@@ -166,7 +176,7 @@ final class NotebookDesktopPlanner {
                     selected = date;
                     refresh();
                 });
-                week.addView(button, daySize(26));
+                week.addView(button, daySize(dayHeight));
             }
             days.addView(week);
         }
@@ -187,15 +197,17 @@ final class NotebookDesktopPlanner {
             target.addView(empty, new LinearLayout.LayoutParams(-1, ui.dp(44)));
             return;
         }
-        for (int i = 0; i < Math.min(PREVIEW_ITEMS, items.size()); i++)
-            target.addView(itemRow(items.get(i), () -> {}));
-        if (items.size() > PREVIEW_ITEMS) {
+        int previewItems = compact ? 1 : 2;
+        int rowHeight = ui.dp(compact ? 28 : 34);
+        for (int i = 0; i < Math.min(previewItems, items.size()); i++)
+            target.addView(itemRow(items.get(i), rowHeight, () -> {}));
+        if (items.size() > previewItems) {
             NotebookButton more = ui.action(R.string.desktop_show_all, null, () -> showAll(items, scheduled));
-            target.addView(more, new LinearLayout.LayoutParams(-2, ui.dp(34)));
+            target.addView(more, new LinearLayout.LayoutParams(-2, ui.dp(compact ? 26 : 30)));
         }
     }
 
-    private View itemRow(Item item, Runnable beforeEdit) {
+    private View itemRow(Item item, int height, Runnable beforeEdit) {
         LinearLayout row = ui.row();
         TextView title = ui.text(item.title, 14);
         title.setSingleLine(true);
@@ -218,14 +230,14 @@ final class NotebookDesktopPlanner {
                 markTask(title, checked, item, done);
                 refresh();
             });
-            row.addView(checked, new LinearLayout.LayoutParams(ui.dp(34), ui.dp(40)));
+            row.addView(checked, new LinearLayout.LayoutParams(ui.dp(34), height));
         } else {
             TextView when = ui.text(timeLabel(item.minute), 12);
             when.setTextColor(NotebookDesktopUi.MUTED);
             when.setPaddingRelative(0, 0, ui.dp(9), 0);
-            row.addView(when, new LinearLayout.LayoutParams(-2, ui.dp(40)));
+            row.addView(when, new LinearLayout.LayoutParams(-2, height));
         }
-        row.addView(title, new LinearLayout.LayoutParams(0, ui.dp(40), 1));
+        row.addView(title, new LinearLayout.LayoutParams(0, height, 1));
         return row;
     }
 
@@ -249,7 +261,7 @@ final class NotebookDesktopPlanner {
         AlertDialog dialog = new AlertDialog.Builder(ui.context)
             .setTitle(scheduled ? shortDate.format(selected) : ui.context.getString(R.string.desktop_todo))
             .setView(scroll).setNegativeButton(android.R.string.cancel, null).create();
-        for (Item item : items) rows.addView(itemRow(item, dialog::dismiss));
+        for (Item item : items) rows.addView(itemRow(item, ui.dp(44), dialog::dismiss));
         NotebookUi.show(dialog);
     }
 

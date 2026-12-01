@@ -1,7 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -15,7 +15,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 import java.util.Comparator;
@@ -26,19 +25,18 @@ import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import org.eink.inkprobe.R;
 
-/** The e-ink Home dashboard. Tablet widths use two or three card columns. */
-final class NotebookDesktopDashboard extends ScrollView {
-    private static final int RECENT_LIMIT = 3;
+/** The e-ink Home dashboard. Every card stays on the same screen. */
+final class NotebookDesktopDashboard extends LinearLayout {
     private final NotebookDesktopActivity host;
     private final NotebookDesktopUi ui;
     private final NotebookDesktopApps apps;
     private final NotebookDesktopPlanner planner;
     private final NotebookSession session;
     private final NotebookEbookStore ebooks;
-    private final SharedPreferences stickers;
-    private final LinearLayout body;
     private final LinearLayout noteRows, ebookRows, recentAppRows;
     private final IntConsumer openNote;
+    private final boolean wide, compact;
+    private final int recentLimit;
     private int generation;
 
     NotebookDesktopDashboard(NotebookDesktopActivity host, NotebookDesktopApps apps, Runnable bookshelf,
@@ -48,16 +46,18 @@ final class NotebookDesktopDashboard extends ScrollView {
         this.apps = apps;
         this.openNote = openNote;
         ui = new NotebookDesktopUi(host);
-        planner = new NotebookDesktopPlanner(ui, saved);
+        Configuration size = getResources().getConfiguration();
+        wide = size.screenWidthDp >= 810;
+        compact = size.screenHeightDp < (wide ? 650 : 820) || size.screenWidthDp < 500;
+        recentLimit = compact ? 2 : 3;
+        planner = new NotebookDesktopPlanner(ui, saved, compact);
         session = NotebookSession.get(host);
         ebooks = new NotebookEbookStore(host.getFilesDir());
-        stickers = host.getSharedPreferences("desktop-stickers", android.content.Context.MODE_PRIVATE);
 
-        setOverScrollMode(View.OVER_SCROLL_NEVER);
+        setOrientation(VERTICAL);
         setBackgroundColor(NotebookDesktopUi.PAPER);
-        body = ui.column();
-        body.setPadding(ui.dp(22), ui.dp(16), ui.dp(22), ui.dp(16));
-        addView(body, new ScrollView.LayoutParams(-1, -2));
+        int inset = ui.dp(compact ? 12 : 22);
+        setPaddingRelative(inset, ui.dp(9), inset, ui.dp(10));
 
         LinearLayout notes = titledCard(R.string.desktop_recent_notes);
         noteRows = ui.column();
@@ -68,43 +68,26 @@ final class NotebookDesktopDashboard extends ScrollView {
         books.addView(ebookRows);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
         LinearLayout applications = titledCard(R.string.desktop_recent_apps);
-        recentAppRows = ui.column();
+        recentAppRows = wide ? ui.column() : ui.row();
         applications.addView(recentAppRows);
         empty(recentAppRows, R.string.desktop_recent_apps_empty);
 
         View clock = clock();
         View quickLaunch = shortcuts(bookshelf, launch);
-        View stickyNotes = stickyNotes();
-        int width = getResources().getConfiguration().screenWidthDp;
-        if (width >= 810) {
-            cardRow(clock, planner.calendar, planner.agenda);
-            cardRow(quickLaunch);
-            cardRow(notes, books, planner.tasks);
-            cardRow(applications, stickyNotes);
-        } else if (width >= 500) {
-            cardRow(clock, planner.calendar);
-            cardRow(quickLaunch);
-            cardRow(planner.agenda, planner.tasks);
-            cardRow(notes, books);
-            cardRow(applications, stickyNotes);
+        if (wide) {
+            cardRow(1.15f, clock, planner.calendar, planner.agenda);
+            addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
+            cardRow(1, notes, books, planner.tasks, applications);
         } else {
-            cardRow(clock);
-            cardRow(quickLaunch);
-            cardRow(planner.calendar);
-            cardRow(planner.agenda);
-            cardRow(planner.tasks);
-            cardRow(notes);
-            cardRow(books);
-            cardRow(applications);
-            cardRow(stickyNotes);
+            cardRow(compact ? 170 : 240, clock, planner.calendar);
+            addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
+            cardRow(compact ? 128 : 184, planner.agenda, planner.tasks);
+            cardRow(compact ? 105 : 157, notes, books);
+            addBand(applications, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 67 : 86)));
         }
-        if (saved != null) post(() -> scrollTo(0, saved.getInt("desktop-scroll")));
     }
 
-    void save(Bundle state) {
-        state.putInt("desktop-scroll", getScrollY());
-        planner.save(state);
-    }
+    void save(Bundle state) { planner.save(state); }
 
     void hide() { ++generation; }
 
@@ -117,7 +100,7 @@ final class NotebookDesktopDashboard extends ScrollView {
             List<NotebookCatalog.Entry> recent = session.entries().stream()
                 .filter(entry -> entry.status == NotebookCatalog.ACTIVE && session.lastOpened(entry.id) > 0)
                 .sorted(Comparator.comparingLong((NotebookCatalog.Entry entry) -> session.lastOpened(entry.id)).reversed())
-                .limit(RECENT_LIMIT).collect(Collectors.toList());
+                .limit(recentLimit).collect(Collectors.toList());
             noteRows.removeAllViews();
             if (recent.isEmpty()) empty(noteRows, R.string.desktop_recent_notes_empty);
             for (NotebookCatalog.Entry entry : recent)
@@ -131,7 +114,7 @@ final class NotebookDesktopDashboard extends ScrollView {
                 if (book.trashed || book.opened <= 0) continue;
                 documentRow(ebookRows, book.title, NotebookIconDrawable.Icon.READING, () ->
                     host.openWorkspace(new Intent(host, NotebookEbookActivity.class).putExtra("book", book.id)));
-                if (++shown == RECENT_LIMIT) break;
+                if (++shown == recentLimit) break;
             }
             if (shown == 0) empty(ebookRows, R.string.desktop_recent_ebooks_empty);
         });
@@ -139,7 +122,8 @@ final class NotebookDesktopDashboard extends ScrollView {
 
     private LinearLayout titledCard(int title) {
         LinearLayout card = ui.card();
-        card.addView(ui.title(title), new LinearLayout.LayoutParams(-1, ui.dp(34)));
+        if (compact) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        card.addView(ui.title(title), new LinearLayout.LayoutParams(-1, ui.dp(compact ? 25 : 28)));
         return card;
     }
 
@@ -160,21 +144,22 @@ final class NotebookDesktopDashboard extends ScrollView {
         row.setCompoundDrawablesRelative(ui.symbol(icon, 20), null, null, null);
         row.setCompoundDrawablePadding(ui.dp(10));
         row.setOnClickListener(view -> open.run());
-        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(39)));
+        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 30 : 36)));
     }
 
     private void renderRecentApps() {
         recentAppRows.removeAllViews();
         List<NotebookDesktopApps.Entry> recent = apps.recent();
         if (recent.isEmpty()) empty(recentAppRows, R.string.desktop_recent_apps_empty);
-        for (int i = 0; i < Math.min(RECENT_LIMIT, recent.size()); i++) {
+        for (int i = 0; i < Math.min(recentLimit, recent.size()); i++) {
             NotebookDesktopApps.Entry app = recent.get(i);
             LinearLayout row = ui.row();
             ImageView icon = new ImageView(host);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             apps.bindIcon(icon, app);
-            row.addView(icon, new LinearLayout.LayoutParams(ui.dp(27), ui.dp(27)));
+            int iconSize = ui.dp(compact ? 22 : 25);
+            row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
             TextView title = ui.text(app.title, 14);
             title.setSingleLine(true);
             title.setEllipsize(TextUtils.TruncateAt.END);
@@ -184,7 +169,11 @@ final class NotebookDesktopDashboard extends ScrollView {
             row.setContentDescription(app.title);
             row.setFocusable(true);
             row.setOnClickListener(view -> apps.open(app));
-            recentAppRows.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(42)));
+            int rowHeight = ui.dp(compact ? 27 : 34);
+            LinearLayout.LayoutParams entry = wide ? new LinearLayout.LayoutParams(-1, rowHeight)
+                : new LinearLayout.LayoutParams(0, rowHeight, 1);
+            if (!wide && i != 0) entry.setMarginStart(ui.dp(12));
+            recentAppRows.addView(row, entry);
         }
     }
 
@@ -192,7 +181,6 @@ final class NotebookDesktopDashboard extends ScrollView {
         LinearLayout card = ui.card();
         card.setBackground(ui.surface(0xffeeeeee, NotebookDesktopUi.RULE, 13));
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setMinimumHeight(ui.dp(215));
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         String format = DateFormat.getBestDateTimePattern(locale, "hma");
         SpannableString twelveHour = new SpannableString(format);
@@ -201,7 +189,7 @@ final class NotebookDesktopDashboard extends ScrollView {
         TextClock time = clockText(56, twelveHour, DateFormat.getBestDateTimePattern(locale, "Hm"));
         time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         time.setAutoSizeTextTypeUniformWithConfiguration(28, 59, 1, TypedValue.COMPLEX_UNIT_SP);
-        card.addView(time, new LinearLayout.LayoutParams(-1, ui.dp(88)));
+        card.addView(time, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 62 : 84)));
         View line = ui.rule();
         LinearLayout.LayoutParams underline = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(1));
         underline.topMargin = ui.dp(3);
@@ -253,14 +241,14 @@ final class NotebookDesktopDashboard extends ScrollView {
     private NotebookButton shortcut(int name, NotebookIconDrawable.Icon icon, Runnable open) {
         NotebookButton tile = new NotebookButton(host);
         tile.setText(name);
-        tile.setTextSize(13);
         tile.setGravity(Gravity.CENTER);
         tile.setMaxLines(2);
         tile.setEllipsize(TextUtils.TruncateAt.END);
-        tile.setPadding(ui.dp(4), ui.dp(7), ui.dp(4), ui.dp(6));
+        tile.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(3));
         tile.setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 11));
-        tile.setCompoundDrawablesRelative(null, ui.symbol(icon, 21), null, null);
-        tile.setCompoundDrawablePadding(ui.dp(4));
+        tile.setCompoundDrawablesRelative(null, ui.symbol(icon, 20), null, null);
+        tile.setCompoundDrawablePadding(ui.dp(3));
+        tile.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
         tile.setOnClickListener(view -> open.run());
         return tile;
     }
@@ -268,60 +256,26 @@ final class NotebookDesktopDashboard extends ScrollView {
     private View rowOfShortcuts(View... buttons) {
         LinearLayout row = ui.row();
         for (View button : buttons) {
-            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, ui.dp(66), 1);
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, ui.dp(compact ? 52 : 62), 1);
             if (row.getChildCount() != 0) cell.setMarginStart(ui.dp(8));
             row.addView(button, cell);
         }
         return row;
     }
 
-    private View stickyNotes() {
-        LinearLayout card = titledCard(R.string.desktop_sticky_notes);
-        addSticky(card, "today", R.string.desktop_sticky_today);
-        addSticky(card, "ideas", R.string.desktop_sticky_ideas);
-        return card;
-    }
-
-    private void addSticky(LinearLayout card, String key, int name) {
-        LinearLayout entry = ui.column();
-        entry.setPadding(0, ui.dp(5), 0, ui.dp(6));
-        TextView label = ui.text(host.getString(name), 14);
-        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        entry.addView(label);
-        TextView preview = ui.text(stickers.getString(key, ""), 13);
-        preview.setTextColor(NotebookDesktopUi.MUTED);
-        preview.setMaxLines(2);
-        preview.setEllipsize(TextUtils.TruncateAt.END);
-        entry.addView(preview);
-        updateSticky(entry, preview, key, name);
-        entry.setFocusable(true);
-        entry.setOnClickListener(view -> NotebookDesktopEditor.show(ui, name, 0, stickers.getString(key, ""), true,
-            null, text -> {
-                SharedPreferences.Editor change = stickers.edit();
-                if (text.trim().isEmpty()) change.remove(key);
-                else change.putString(key, text);
-                change.apply();
-                updateSticky(entry, preview, key, name);
-            }, null));
-        card.addView(entry, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private void updateSticky(View entry, TextView preview, String key, int name) {
-        String saved = stickers.getString(key, "");
-        preview.setText(saved.trim().isEmpty() ? host.getString(R.string.desktop_sticky_empty) : saved);
-        entry.setContentDescription(host.getString(R.string.desktop_sticky_edit, host.getString(name), preview.getText()));
-    }
-
-    private void cardRow(View... cards) {
+    private void cardRow(float weight, View... cards) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.TOP);
         for (View card : cards) {
             LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(0, -1, 1);
-            if (row.getChildCount() != 0) tile.setMarginStart(ui.dp(12));
+            if (row.getChildCount() != 0) tile.setMarginStart(ui.dp(compact ? 8 : 12));
             row.addView(card, tile);
         }
-        LinearLayout.LayoutParams lineup = new LinearLayout.LayoutParams(-1, -2);
-        if (body.getChildCount() != 0) lineup.topMargin = ui.dp(12);
-        body.addView(row, lineup);
+        addBand(row, new LinearLayout.LayoutParams(-1, 0, weight));
+    }
+
+    private void addBand(View view, LinearLayout.LayoutParams layout) {
+        if (getChildCount() != 0) layout.topMargin = ui.dp(compact ? 8 : 10);
+        addView(view, layout);
     }
 }

@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.3 — Shared Bookshelf header and fixed Home layout (2026-12-01)
+
+- Home, Apps, and Bookshelf share the Scriflow icon and name with the time,
+  battery, and Wi-Fi strip. The Home shortcut opens the regular Bookshelf.
+- Choose the default launcher in **Settings → Desktop → Default Home app**.
+- Fit the Home cards and shortcuts into one portrait or landscape view. Find
+  saved Today and Ideas text in **Settings → Desktop → Saved desktop stickers**.
+- Android versionCode 141. [Launcher alpha notes](docs/releases/0.51.0-alpha.3.md)
+
 ## 0.51.0-alpha.2 — Swipeable desktop and Home dashboard (2026-12-01)
 
 - Swipe left for Apps and right for Home. Open the existing Bookshelf from its Home shortcut.

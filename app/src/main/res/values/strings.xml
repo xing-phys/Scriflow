@@ -5,14 +5,12 @@
     <string name="desktop_home">Home</string>
     <string name="desktop_bookshelf">Bookshelf</string>
     <string name="desktop_apps">Apps</string>
-    <string name="desktop_default_home">Default Home</string>
+    <string name="desktop_default_home">Default Home app</string>
     <string name="desktop_home_settings">Open Home settings</string>
     <string name="desktop_home_unavailable">Home settings are unavailable on this device.</string>
-    <string name="desktop_home_restore">If Scriflow already shows as selected, choose Huawei Home first. Then open Scriflow’s Desktop button again and choose Scriflow.</string>
+    <string name="desktop_home_restore">If Scriflow already shows as selected, choose Huawei Home first. Then open Default Home app in Scriflow Settings again and choose Scriflow.</string>
     <string name="desktop_sticky_today">Today</string>
     <string name="desktop_sticky_ideas">Ideas</string>
-    <string name="desktop_sticky_empty">Tap to write</string>
-    <string name="desktop_sticky_edit">Edit %1$s note. %2$s</string>
     <string name="desktop_sticky_save">Save</string>
     <string name="desktop_browser">Browser</string>
     <string name="desktop_files">Files</string>
@@ -21,7 +19,7 @@
     <string name="desktop_app_unavailable">This app is unavailable.</string>
     <string name="desktop_show_page">Show %1$s page</string>
     <string name="desktop_ai_chats">AI chats</string>
-    <string name="desktop_app_settings">Scriflow settings</string>
+    <string name="desktop_app_settings">Settings</string>
     <string name="desktop_recent_notes">Recent notes</string>
     <string name="desktop_recent_ebooks">Recent ebooks</string>
     <string name="desktop_recent_apps">Recent apps</string>
@@ -48,6 +46,6 @@
     <string name="desktop_show_all">Show all</string>
     <string name="desktop_check_task">Mark %1$s complete</string>
     <string name="desktop_uncheck_task">Mark %1$s incomplete</string>
-    <string name="desktop_sticky_notes">Sticky notes</string>
+    <string name="desktop_sticky_notes">Saved desktop stickers</string>
     <string name="ink_diagnostics_title">%1$s · Ink diagnostics</string>
 </resources>

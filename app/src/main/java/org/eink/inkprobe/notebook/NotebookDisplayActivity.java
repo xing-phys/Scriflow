@@ -3,7 +3,10 @@ package org.eink.inkprobe.notebook;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Point;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,9 +16,11 @@ import android.view.OrientationEventListener;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.Gravity;
+import android.text.TextUtils;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.view.View;
+import org.eink.inkprobe.R;
 
 /** Foreground-only sensor rotation shared by all production notebook screens. */
 public abstract class NotebookDisplayActivity extends Activity implements NotebookDisplayState.Target {
@@ -114,6 +119,32 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         int height = Math.round(24 * getResources().getDisplayMetrics().density);
         island.addView(deviceSettingsButton(), new LinearLayout.LayoutParams(-2, height));
         return island;
+    }
+
+    protected final void addWorkspaceHeader(LinearLayout root) {
+        float density = getResources().getDisplayMetrics().density;
+        int inset = Math.round(22 * density);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPaddingRelative(inset, 0, inset, 0);
+
+        TextView brand = new TextView(this);
+        brand.setText(R.string.app_name);
+        brand.setTextColor(Color.BLACK);
+        brand.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        brand.setTextSize(23);
+        brand.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        brand.setSingleLine(true);
+        brand.setEllipsize(TextUtils.TruncateAt.END);
+        brand.setAccessibilityHeading(true);
+        Drawable icon = getDrawable(R.mipmap.ic_launcher);
+        int size = Math.round(32 * density);
+        icon.setBounds(0, 0, size, size);
+        brand.setCompoundDrawablesRelative(icon, null, null, null);
+        brand.setCompoundDrawablePadding(Math.round(9 * density));
+        header.addView(brand, new LinearLayout.LayoutParams(0, -1, 1));
+        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, Math.round(32 * density)));
+        root.addView(header, new LinearLayout.LayoutParams(-1, Math.round(52 * density)));
     }
 
     protected final void addScreenHeader(LinearLayout root, TextView title) {

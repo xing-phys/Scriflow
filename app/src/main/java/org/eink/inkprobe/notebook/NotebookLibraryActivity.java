@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.BooleanSupplier;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -33,10 +32,9 @@ import android.widget.TextView;
 import android.widget.CheckBox;
 import android.widget.Toast;
 import java.io.IOException;
-import org.eink.inkprobe.R;
 
 /** Notebook home. All file/catalog work goes through the process-wide serialized writer. */
-public class NotebookLibraryActivity extends NotebookDisplayActivity {
+public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private enum ShelfFolder { SAVED_WEBSITES }
     private final List<NotebookEbookStore.Book> ebooks=new ArrayList<>();
     private NotebookEbookStore ebookStore;
@@ -57,10 +55,9 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private final Runnable loadVisible = this::loadNextPreview;
     private TextView status;
     private AlertDialog shownDialog;
-    private NotebookAiHistoryDialog shelfHistory;
+    private final NotebookAiLaunchMenu chats = new NotebookAiLaunchMenu(this);
     private android.widget.PopupWindow actionBar;
     private boolean active, busy;
-    private boolean bookshelfVisible = true, resumed;
     private int generation;
     private Bundle dialogDraft;
     private String draftKind;
@@ -86,19 +83,14 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         if(saved!=null&&saved.getBoolean("selecting",false))selection.restoreBooks(saved.getStringArray("selectedEbooks"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setWindowAnimations(0);
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Color.WHITE);
+        addWorkspaceHeader(screen);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.WHITE);
-        root.setPadding(dp(18), dp(10), dp(18), dp(10));
-        if (!isDesktop()) {
-            LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView brand = label(getString(R.string.app_name), 21); brand.setTypeface(null, Typeface.BOLD);
-            header.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
-            NotebookButton desktop = button(getString(R.string.desktop_open), () -> NotebookDesktopActivity.chooseHome(this));
-            NotebookUi.action(desktop, NotebookIconDrawable.Icon.HOME);
-            header.addView(desktop, new LinearLayout.LayoutParams(-2, dp(36)));
-            header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32)));
-            root.addView(header);
-        }
+        root.setPadding(dp(18), 0, dp(18), dp(10));
+        screen.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
         shortcutBar = new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL);
         shortcutBar.setPadding(0, dp(4), 0, dp(6));
         addShortcut(shortcutBar, "Bookshelf", NotebookIconDrawable.Icon.LIBRARY, () -> navigate(0, false));
@@ -176,50 +168,24 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         });
         rows.setAdapter(adapter);
         root.addView(rows, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(withBookshelf(root, saved));
-    }
-
-    protected boolean isDesktop() { return false; }
-
-    protected View withBookshelf(View bookshelf, Bundle saved) { return bookshelf; }
-
-    protected final void setBookshelfVisible(boolean visible) {
-        bookshelfVisible = visible;
-        syncBookshelfActivity();
+        setContentView(screen);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        resumed = true;
-        syncBookshelfActivity();
+        active = true;
+        refresh();
+        if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
     }
     @Override protected void onPause() {
-        resumed = false;
-        if (!bookshelfVisible) closeShelfDialogs();
-        syncBookshelfActivity();
-        super.onPause();
-    }
-
-    private void syncBookshelfActivity() {
-        boolean shouldBeActive = resumed && bookshelfVisible;
-        if (active == shouldBeActive) return;
-        if (shouldBeActive) {
-            active = true;
-            refresh();
-            if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
-            return;
-        }
         captureDialogDraft();
         active = false; ++generation; clearPreviews();
         if (transfer != null) transfer.detach();
-        closeShelfDialogs();
-        clearDraftFields();
-    }
-
-    private void closeShelfDialogs() {
         if (shownDialog != null) { shownDialog.dismiss(); shownDialog = null; }
-        if (shelfHistory != null) { shelfHistory.close(); shelfHistory = null; }
+        chats.close();
         if (actionBar != null) { actionBar.dismiss(); actionBar = null; }
+        clearDraftFields();
+        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -821,37 +787,10 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void openAiChat() {
-        chooseAiChat(rows, this::canAct);
-    }
-
-    protected final void chooseAiChat(View anchor, BooleanSupplier available) {
-        if (!available.getAsBoolean()) return;
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("AI chat")
-            .setItems(new String[]{"New chat", "Open chat history"}, (choice, which) -> {
-                if (!available.getAsBoolean()) return;
-                if (which == 1) { showShelfChatHistory(anchor, available); return; }
-                if (active) busy = true;
-                openWorkspace(new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"));
-            }).setNegativeButton("Cancel", null).create();
-        showStaticDialog(dialog);
-    }
-
-    private void showShelfChatHistory(View anchor, BooleanSupplier available) {
-        if (!available.getAsBoolean() || shelfHistory != null) return;
-        shelfHistory = new NotebookAiHistoryDialog(this, anchor, NotebookAiSettings.publicConfigs(this), new NotebookAiHistoryDialog.Listener() {
-            public void open(NotebookAiConfig config, String id, boolean rebind) {
-                if (!available.getAsBoolean()) return;
-                if (active) busy = true;
-                Intent intent = new Intent(NotebookLibraryActivity.this, NotebookAiActivity.class)
-                    .putExtra("aiLaunch", "selected").putExtra("aiSession", id).putExtra("aiRebind", rebind)
-                    .putExtra("aiProvider", config.provider.name()).putExtra("aiProviderId", config.providerId)
-                    .putExtra("aiBaseUrl", config.baseUrl).putExtra("aiModel", config.model);
-                openWorkspace(intent);
-            }
-            public void deleted(String id) { }
-            public void closed() { shelfHistory = null; }
+        chats.show(rows, this::canAct, intent -> {
+            busy = true;
+            openWorkspace(intent);
         });
-        shelfHistory.show();
     }
 
     private void openBrowser() {
@@ -859,9 +798,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         openWorkspace(new Intent(this, NotebookBrowserActivity.class));
     }
 
-    protected final void openWorkspace(Intent intent) {
-        // Home stays at the root of its own task while users work in Scriflow.
-        if (isDesktop()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    private void openWorkspace(Intent intent) {
         startActivity(intent);
         overridePendingTransition(0, 0);
     }
@@ -1136,10 +1073,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             NotebookCatalog.Folder folder = NotebookFolders.find(session.folders(), currentFolder);
             navigate(folder == null ? 0 : folder.parentId, false); return;
         }
-        leaveBookshelf();
-    }
-
-    protected void leaveBookshelf() {
         super.onBackPressed(); overridePendingTransition(0, 0);
     }
 }

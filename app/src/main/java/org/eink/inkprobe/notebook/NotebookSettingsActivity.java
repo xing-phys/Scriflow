@@ -3,6 +3,7 @@ package org.eink.inkprobe.notebook;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -19,6 +20,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.util.EnumMap;
 import java.util.Map;
+import org.eink.inkprobe.R;
 
 /** Compact, immediately saved preferences shared by every notebook screen. */
 public final class NotebookSettingsActivity extends NotebookDisplayActivity {
@@ -47,6 +49,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body = column();
 
+        desktopSettings(body);
         about = new NotebookAboutSection(this, body);
 
         section(body, "Text size");
@@ -401,6 +404,39 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         heading.setTextSize(16);
         LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(-1, dp(32));
         space.setMargins(0, dp(20), 0, dp(8)); body.addView(heading, space);
+    }
+
+    private void desktopSettings(LinearLayout body) {
+        section(body, getString(R.string.desktop_open));
+        NotebookButton home = button(getString(R.string.desktop_default_home), () -> NotebookDesktopActivity.chooseHome(this));
+        NotebookUi.action(home, NotebookIconDrawable.Icon.HOME);
+        home.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        body.addView(home, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        SharedPreferences stickers = getSharedPreferences("desktop-stickers", MODE_PRIVATE);
+        if (!stickers.contains("today") && !stickers.contains("ideas")) return;
+        NotebookButton saved = button(getString(R.string.desktop_sticky_notes), () -> openSavedStickers(stickers));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(42));
+        layout.topMargin = dp(6);
+        body.addView(saved, layout);
+    }
+
+    private void openSavedStickers(SharedPreferences stickers) {
+        int[] titles = {R.string.desktop_sticky_today, R.string.desktop_sticky_ideas};
+        String[] keys = {"today", "ideas"};
+        String[] labels = {getString(titles[0]), getString(titles[1])};
+        AlertDialog menu = new AlertDialog.Builder(this).setTitle(R.string.desktop_sticky_notes)
+            .setItems(labels, (dialog, option) -> {
+                String key = keys[option];
+                NotebookDesktopEditor.show(new NotebookDesktopUi(this), titles[option], 0, stickers.getString(key, ""),
+                    true, null, text -> {
+                        SharedPreferences.Editor edit = stickers.edit();
+                        if (text.trim().isEmpty()) edit.remove(key);
+                        else edit.putString(key, text);
+                        edit.apply();
+                    }, null);
+            }).setNegativeButton(android.R.string.cancel, null).create();
+        NotebookUi.show(menu);
     }
     private void hint(LinearLayout body, String text) {
         TextView hint = label(text, 12); hint.setTextColor(0xff555555); hint.setPadding(0, dp(6), 0, dp(10)); body.addView(hint);
