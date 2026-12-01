@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -194,6 +195,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
     @Override protected void onPause() {
         resumed = false;
+        if (!bookshelfVisible) closeShelfDialogs();
         syncBookshelfActivity();
         super.onPause();
     }
@@ -210,10 +212,14 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         captureDialogDraft();
         active = false; ++generation; clearPreviews();
         if (transfer != null) transfer.detach();
+        closeShelfDialogs();
+        clearDraftFields();
+    }
+
+    private void closeShelfDialogs() {
         if (shownDialog != null) { shownDialog.dismiss(); shownDialog = null; }
         if (shelfHistory != null) { shelfHistory.close(); shelfHistory = null; }
         if (actionBar != null) { actionBar.dismiss(); actionBar = null; }
-        clearDraftFields();
     }
 
     @Override protected void onStop() {
@@ -815,23 +821,27 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void openAiChat() {
-        if (!canAct()) return;
+        chooseAiChat(rows, this::canAct);
+    }
+
+    protected final void chooseAiChat(View anchor, BooleanSupplier available) {
+        if (!available.getAsBoolean()) return;
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("AI chat")
             .setItems(new String[]{"New chat", "Open chat history"}, (choice, which) -> {
-                if (!canAct()) return;
-                if (which == 1) { showShelfChatHistory(); return; }
-                busy = true;
+                if (!available.getAsBoolean()) return;
+                if (which == 1) { showShelfChatHistory(anchor, available); return; }
+                if (active) busy = true;
                 openWorkspace(new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"));
             }).setNegativeButton("Cancel", null).create();
         showStaticDialog(dialog);
     }
 
-    private void showShelfChatHistory() {
-        if (!canAct() || shelfHistory != null) return;
-        shelfHistory = new NotebookAiHistoryDialog(this, rows, NotebookAiSettings.publicConfigs(this), new NotebookAiHistoryDialog.Listener() {
+    private void showShelfChatHistory(View anchor, BooleanSupplier available) {
+        if (!available.getAsBoolean() || shelfHistory != null) return;
+        shelfHistory = new NotebookAiHistoryDialog(this, anchor, NotebookAiSettings.publicConfigs(this), new NotebookAiHistoryDialog.Listener() {
             public void open(NotebookAiConfig config, String id, boolean rebind) {
-                if (!canAct()) return;
-                busy = true;
+                if (!available.getAsBoolean()) return;
+                if (active) busy = true;
                 Intent intent = new Intent(NotebookLibraryActivity.this, NotebookAiActivity.class)
                     .putExtra("aiLaunch", "selected").putExtra("aiSession", id).putExtra("aiRebind", rebind)
                     .putExtra("aiProvider", config.provider.name()).putExtra("aiProviderId", config.providerId)

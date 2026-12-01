@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.2 — Swipeable desktop and Home dashboard (2026-12-01)
+
+- Swipe left for Apps and right for Home. Open the existing Bookshelf from its Home shortcut.
+- Use a live clock, month calendar, daily agenda, checklist, and recent notes, ebooks, and external apps from Home.
+- Open AI chats, Browser, Files, Saved websites, and Scriflow settings from the shortcut row.
+- Android versionCode 140. [Launcher alpha notes](docs/releases/0.51.0-alpha.2.md)
+
 ## 0.51.0-alpha.1 — Scriflow desktop (2026-12-01)
 
 - Choose Scriflow from Android’s Home picker using **Desktop** on the Bookshelf.

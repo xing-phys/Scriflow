@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -24,6 +25,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -36,11 +38,16 @@ final class NotebookDesktopApps extends GridView {
     private final List<Entry> apps = new ArrayList<>();
     private final AppAdapter entries = new AppAdapter();
     private final ColorMatrixColorFilter grayIcons;
+    private final NotebookDesktopUi ui;
+    private final SharedPreferences history;
+    private boolean loaded;
 
     NotebookDesktopApps(Activity host) {
         super(host);
         this.host = host;
         packages = host.getPackageManager();
+        ui = new NotebookDesktopUi(host);
+        history = host.getSharedPreferences("desktop-apps", Activity.MODE_PRIVATE);
         ColorMatrix matrix = new ColorMatrix();
         matrix.setSaturation(0);
         grayIcons = new ColorMatrixColorFilter(matrix);
@@ -82,21 +89,52 @@ final class NotebookDesktopApps extends GridView {
             current.add(0, new Entry(settings, host.getString(R.string.desktop_system_settings), systemSettings));
         apps.clear();
         apps.addAll(current);
+        loaded = true;
         entries.notifyDataSetChanged();
     }
 
-    private void open(Entry app) {
+    List<Entry> recent() {
+        List<String> keys = recentKeys();
+        List<Entry> result = new ArrayList<>();
+        if (keys.isEmpty()) return result;
+        if (!loaded) refresh();
+        for (String key : keys) {
+            for (Entry app : apps) {
+                if (key.equals(app.key())) { result.add(app); break; }
+            }
+        }
+        return result;
+    }
+
+    private List<String> recentKeys() {
+        String saved = history.getString("recent", "");
+        return saved.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(saved.split("\n")));
+    }
+
+    void open(Entry app) {
         try {
             host.startActivity(new Intent(app.intent)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
             host.overridePendingTransition(0, 0);
+            List<String> keys = recentKeys();
+            keys.remove(app.key());
+            keys.add(0, app.key());
+            if (keys.size() > 8) keys.subList(8, keys.size()).clear();
+            history.edit().putString("recent", String.join("\n", keys)).apply();
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Toast.makeText(host, R.string.desktop_app_unavailable, Toast.LENGTH_SHORT).show();
             refresh();
         }
     }
 
-    private static final class Entry {
+    void bindIcon(ImageView view, Entry app) {
+        if (app.icon == null) app.icon = app.source.loadIcon(packages);
+        Drawable.ConstantState state = app.icon.getConstantState();
+        view.setImageDrawable(state == null ? app.source.loadIcon(packages) : state.newDrawable().mutate());
+        view.setColorFilter(grayIcons);
+    }
+
+    static final class Entry {
         final Intent intent;
         final String title;
         final ResolveInfo source;
@@ -106,6 +144,11 @@ final class NotebookDesktopApps extends GridView {
             this.intent = intent;
             this.title = title;
             this.source = source;
+        }
+
+        String key() {
+            ComponentName component = intent.getComponent();
+            return component == null ? intent.getAction() : component.flattenToShortString();
         }
     }
 
@@ -131,10 +174,9 @@ final class NotebookDesktopApps extends GridView {
             setGravity(Gravity.CENTER);
             setPadding(dp(6), dp(8), dp(6), dp(8));
             setLayoutParams(new GridView.LayoutParams(-1, dp(104)));
-            setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 8));
+            setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 12));
             icon = new ImageView(host);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            icon.setColorFilter(grayIcons);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
             title = new TextView(host);
@@ -149,8 +191,7 @@ final class NotebookDesktopApps extends GridView {
         }
 
         void bind(Entry entry) {
-            if (entry.icon == null) entry.icon = entry.source.loadIcon(packages);
-            icon.setImageDrawable(entry.icon);
+            bindIcon(icon, entry);
             title.setText(entry.title);
         }
     }

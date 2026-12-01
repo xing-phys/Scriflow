@@ -12,7 +12,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.50.0-rc.3">Get the release candidate</a></strong>
-  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.0-alpha.1">Desktop alpha</a>
+  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.0-alpha.2">Desktop alpha</a>
   &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/latest">Stable release</a>
   &nbsp; · &nbsp; <a href="docs/user-guide.md">User guide</a>
   &nbsp; · &nbsp; <a href="#build-and-contribute">Contribute</a>
@@ -68,7 +68,7 @@ Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W
 
 The current release candidate is **0.50.0-rc.3**. Physical tablet acceptance of this build is pending. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.50.0-rc.3.md) · [Changelog](CHANGELOG.md)
 
-The **0.51.0-alpha.1** desktop preview lets Scriflow handle the tablet’s Home gesture. Open **Scriflow → Desktop** to choose it in Android’s Home picker. [Desktop alpha notes](docs/releases/0.51.0-alpha.1.md)
+The **0.51.0-alpha.2** desktop preview lets Scriflow handle the tablet’s Home gesture. Open **Scriflow → Desktop** to choose it in Android’s Home picker, then swipe left from Home to open Apps. [Desktop alpha notes](docs/releases/0.51.0-alpha.2.md)
 
 ## Install and update
 
