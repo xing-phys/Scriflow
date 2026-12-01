@@ -35,7 +35,7 @@ import java.io.IOException;
 import org.eink.inkprobe.R;
 
 /** Notebook home. All file/catalog work goes through the process-wide serialized writer. */
-public final class NotebookLibraryActivity extends NotebookDisplayActivity {
+public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private enum ShelfFolder { SAVED_WEBSITES }
     private final List<NotebookEbookStore.Book> ebooks=new ArrayList<>();
     private NotebookEbookStore ebookStore;
@@ -59,6 +59,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
     private NotebookAiHistoryDialog shelfHistory;
     private android.widget.PopupWindow actionBar;
     private boolean active, busy;
+    private boolean bookshelfVisible = true, resumed;
     private int generation;
     private Bundle dialogDraft;
     private String draftKind;
@@ -87,11 +88,16 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.WHITE);
         root.setPadding(dp(18), dp(10), dp(18), dp(10));
-        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand = label(getString(R.string.app_name), 21); brand.setTypeface(null, Typeface.BOLD);
-        header.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32)));
-        root.addView(header);
+        if (!isDesktop()) {
+            LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView brand = label(getString(R.string.app_name), 21); brand.setTypeface(null, Typeface.BOLD);
+            header.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1));
+            NotebookButton desktop = button(getString(R.string.desktop_open), () -> NotebookDesktopActivity.chooseHome(this));
+            NotebookUi.action(desktop, NotebookIconDrawable.Icon.HOME);
+            header.addView(desktop, new LinearLayout.LayoutParams(-2, dp(36)));
+            header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32)));
+            root.addView(header);
+        }
         shortcutBar = new LinearLayout(this); shortcutBar.setGravity(Gravity.CENTER_VERTICAL);
         shortcutBar.setPadding(0, dp(4), 0, dp(6));
         addShortcut(shortcutBar, "Bookshelf", NotebookIconDrawable.Icon.LIBRARY, () -> navigate(0, false));
@@ -112,7 +118,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         addShortcut(shortcuts, "Browser", NotebookIconDrawable.Icon.BROWSER, this::openBrowser);
         addShortcut(shortcuts, "Files", NotebookIconDrawable.Icon.FOLDER, () -> {
             if (!canAct()) return;
-            startActivity(new Intent(this, NotebookFilesActivity.class)); overridePendingTransition(0, 0);
+            openWorkspace(new Intent(this, NotebookFilesActivity.class));
         });
         folderButton = new NotebookBrowserIconButton(this, NotebookIconDrawable.Icon.NEW_FOLDER, "+ Folder", this::createFolder);
         LinearLayout.LayoutParams folderSpace = new LinearLayout.LayoutParams(dp(34), dp(34)); folderSpace.leftMargin = dp(2);
@@ -169,14 +175,38 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         });
         rows.setAdapter(adapter);
         root.addView(rows, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        setContentView(withBookshelf(root, saved));
+    }
+
+    protected boolean isDesktop() { return false; }
+
+    protected View withBookshelf(View bookshelf, Bundle saved) { return bookshelf; }
+
+    protected final void setBookshelfVisible(boolean visible) {
+        bookshelfVisible = visible;
+        syncBookshelfActivity();
     }
 
     @Override protected void onResume() {
-        super.onResume(); active = true; refresh();
-        if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
+        super.onResume();
+        resumed = true;
+        syncBookshelfActivity();
     }
     @Override protected void onPause() {
+        resumed = false;
+        syncBookshelfActivity();
+        super.onPause();
+    }
+
+    private void syncBookshelfActivity() {
+        boolean shouldBeActive = resumed && bookshelfVisible;
+        if (active == shouldBeActive) return;
+        if (shouldBeActive) {
+            active = true;
+            refresh();
+            if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
+            return;
+        }
         captureDialogDraft();
         active = false; ++generation; clearPreviews();
         if (transfer != null) transfer.detach();
@@ -184,7 +214,6 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
         if (shelfHistory != null) { shelfHistory.close(); shelfHistory = null; }
         if (actionBar != null) { actionBar.dismiss(); actionBar = null; }
         clearDraftFields();
-        super.onPause();
     }
 
     @Override protected void onStop() {
@@ -503,10 +532,11 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
             return;
         }
         if (item == ShelfFolder.SAVED_WEBSITES) {
-            startActivity(new Intent(this, NotebookWebsitesActivity.class)); overridePendingTransition(0, 0);
+            openWorkspace(new Intent(this, NotebookWebsitesActivity.class));
         } else if(item instanceof NotebookEbookStore.Book){
             NotebookEbookStore.Book book=(NotebookEbookStore.Book)item;
-            if(book.trashed)ebookActions(book, shelfAnchor(item));else{startActivity(new Intent(this,NotebookEbookActivity.class).putExtra("book",book.id));overridePendingTransition(0,0);}
+            if (book.trashed) ebookActions(book, shelfAnchor(item));
+            else openWorkspace(new Intent(this, NotebookEbookActivity.class).putExtra("book", book.id));
         } else if (item instanceof NotebookCatalog.Folder) navigate(((NotebookCatalog.Folder) item).id, false);
         else if (item instanceof NotebookCatalog.Entry) {
             NotebookCatalog.Entry entry = (NotebookCatalog.Entry) item;
@@ -781,8 +811,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
 
     private void showEditor() {
         busy = true;
-        startActivity(new Intent(this, NotebookActivity.class));
-        overridePendingTransition(0, 0);
+        openWorkspace(new Intent(this, NotebookActivity.class));
     }
 
     private void openAiChat() {
@@ -792,8 +821,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
                 if (!canAct()) return;
                 if (which == 1) { showShelfChatHistory(); return; }
                 busy = true;
-                startActivity(new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"));
-                overridePendingTransition(0, 0);
+                openWorkspace(new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"));
             }).setNegativeButton("Cancel", null).create();
         showStaticDialog(dialog);
     }
@@ -808,7 +836,7 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
                     .putExtra("aiLaunch", "selected").putExtra("aiSession", id).putExtra("aiRebind", rebind)
                     .putExtra("aiProvider", config.provider.name()).putExtra("aiProviderId", config.providerId)
                     .putExtra("aiBaseUrl", config.baseUrl).putExtra("aiModel", config.model);
-                startActivity(intent); overridePendingTransition(0, 0);
+                openWorkspace(intent);
             }
             public void deleted(String id) { }
             public void closed() { shelfHistory = null; }
@@ -818,7 +846,14 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
 
     private void openBrowser() {
         if (!canAct()) return;
-        startActivity(new Intent(this, NotebookBrowserActivity.class)); overridePendingTransition(0, 0);
+        openWorkspace(new Intent(this, NotebookBrowserActivity.class));
+    }
+
+    protected final void openWorkspace(Intent intent) {
+        // Home stays at the root of its own task while users work in Scriflow.
+        if (isDesktop()) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(intent);
+        overridePendingTransition(0, 0);
     }
 
     private void createNotebook() {
@@ -1091,6 +1126,10 @@ public final class NotebookLibraryActivity extends NotebookDisplayActivity {
             NotebookCatalog.Folder folder = NotebookFolders.find(session.folders(), currentFolder);
             navigate(folder == null ? 0 : folder.parentId, false); return;
         }
+        leaveBookshelf();
+    }
+
+    protected void leaveBookshelf() {
         super.onBackPressed(); overridePendingTransition(0, 0);
     }
 }

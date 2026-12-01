@@ -24,10 +24,11 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = 'org.eink.inkprobe'
 LAUNCHER = PACKAGE + '.notebook.NotebookLibraryActivity'
+HOME = PACKAGE + '.notebook.NotebookDesktopActivity'
 PDF_IMPORT = PACKAGE + '.notebook.NotebookPdfImportActivity'
 EBOOK_IMPORT = PACKAGE + '.notebook.NotebookEbookImportActivity'
 NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
-    'NotebookLibraryActivity', 'NotebookActivity', 'NotebookAiActivity', 'NotebookSettingsActivity',
+    'NotebookLibraryActivity', 'NotebookDesktopActivity', 'NotebookActivity', 'NotebookAiActivity', 'NotebookSettingsActivity',
     'NotebookBrowserActivity', 'NotebookWebsitesActivity', 'NotebookBrowserBookmarksActivity',
     'NotebookBrowserHistoryActivity', 'NotebookBrowserDataActivity', 'NotebookFilesActivity',
     'NotebookEbookActivity', 'NotebookEbookLibraryActivity', 'NotebookEbookImportActivity',
@@ -200,13 +201,13 @@ def component_name(element):
     return PACKAGE + '.' + name if name and '.' not in name else name
 
 
-def launcher_filter(component):
+def main_activity_filter(component, *required_categories):
     for intent in component.children:
         if intent.tag != 'intent-filter':
             continue
         actions = {child.attributes.get('android:name') for child in intent.children if child.tag == 'action'}
         categories = {child.attributes.get('android:name') for child in intent.children if child.tag == 'category'}
-        if 'android.intent.action.MAIN' in actions and 'android.intent.category.LAUNCHER' in categories:
+        if 'android.intent.action.MAIN' in actions and categories.issuperset(required_categories):
             return True
     return False
 
@@ -300,10 +301,20 @@ def verify_manifest(manifest, badging, variant, version):
             # ActivityInfo.SCREEN_ORIENTATION_BEHIND is 3: preserve direction while launching.
             require(component.attributes.get('android:screenOrientation') == 3,
                     'Notebook screens must inherit orientation before the shared controller starts.')
-    launchers = [component_name(component) for component in components if launcher_filter(component)]
+    launchers = [component_name(component) for component in components
+                 if main_activity_filter(component, 'android.intent.category.LAUNCHER')]
     require(launchers == [LAUNCHER], f'Expected only the notebook library launcher; found {launchers}.')
     launcher = next(component for component in components if component_name(component) == LAUNCHER)
     require(bool(launcher.attributes.get('android:exported', 0)), 'Launcher must be explicitly exported.')
+    homes = [component for component in components if main_activity_filter(component, 'android.intent.category.HOME')]
+    require(len(homes) == 1 and component_name(homes[0]) == HOME, 'Expected a dedicated Scriflow Home activity.')
+    desktop = homes[0]
+    require(desktop.tag == 'activity' and bool(desktop.attributes.get('android:exported', 0))
+            and desktop.attributes.get('android:launchMode') == 2  # singleTask
+            and desktop.attributes.get('android:taskAffinity') == PACKAGE + '.desktop'
+            and bool(desktop.attributes.get('android:excludeFromRecents', 0))
+            and main_activity_filter(desktop, 'android.intent.category.HOME', 'android.intent.category.DEFAULT'),
+            'The Home activity must be exported and run in its own Home task.')
     if variant == 'debug':
         require(DIAGNOSTICS <= set(names), 'Debug APK is missing diagnostic activity declarations.')
     if variant == 'release':
@@ -315,7 +326,7 @@ def verify_manifest(manifest, badging, variant, version):
                 child.tag == 'intent-filter' for child in component.children)
             if bool(component.attributes.get('android:exported', default_exported)):
                 exported.add(component_name(component))
-        require(exported == {LAUNCHER, PDF_IMPORT, EBOOK_IMPORT}, f'Release APK exports unexpected components: {sorted(exported)}.')
+        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT}, f'Release APK exports unexpected components: {sorted(exported)}.')
     ebook_import = next(component for component in components if component_name(component) == EBOOK_IMPORT)
     ebook_types = {'application/epub+zip', 'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook',
                    'application/x-fictionbook+xml', 'image/vnd.djvu', 'image/x-djvu',

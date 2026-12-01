@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.1 — Scriflow desktop (2026-12-01)
+
+- Choose Scriflow from Android’s Home picker using **Desktop** on the Bookshelf.
+- **Home** has two editable sticky notes and shortcuts to the Bookshelf,
+  Browser, Files, and Saved websites.
+- Use the current **Bookshelf** from the desktop and open installed apps,
+  including System Settings, from **Apps**.
+- Android versionCode 139. [Launcher alpha notes](docs/releases/0.51.0-alpha.1.md)
+
 ## 0.50.0-rc.3 — Offline page previews and sharing refinements (2026-11-30)
 
 - Discover ebook font files in subfolders and label them by their relative paths.

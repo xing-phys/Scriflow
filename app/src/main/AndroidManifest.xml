@@ -13,6 +13,13 @@
          versions grant this through their dedicated All files access setting. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent><action android:name="android.settings.SETTINGS" /></intent>
+    </queries>
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/ScriflowTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:requestLegacyExternalStorage="true">
         <provider android:name=".notebook.NotebookTransferProvider" android:authorities="${applicationId}.transfers"
             android:exported="false" android:grantUriPermissions="false" />
@@ -93,6 +100,15 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".notebook.NotebookDesktopActivity" android:exported="true"
+            android:screenOrientation="behind" android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.desktop" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
     </application>
