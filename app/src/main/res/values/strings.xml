@@ -29,6 +29,11 @@
     <string name="desktop_note_unavailable">This notebook is unavailable.</string>
     <string name="desktop_calendar_previous">Previous month</string>
     <string name="desktop_calendar_next">Next month</string>
+    <string name="desktop_calendar_today">Today</string>
+    <plurals name="desktop_calendar_agenda_count">
+        <item quantity="one">%1$s agenda entry</item>
+        <item quantity="other">%1$s agenda entries</item>
+    </plurals>
     <string name="desktop_agenda">Agenda</string>
     <string name="desktop_todo">To-do list</string>
     <string name="desktop_add_agenda">Add agenda entry</string>

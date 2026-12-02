@@ -1,6 +1,9 @@
 package org.eink.inkprobe.notebook;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -17,6 +20,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +41,14 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final IntConsumer openNote;
     private final boolean wide, compact;
     private final int recentLimit;
+    private TextView lunarClockDate, lunarClockOccasions;
+    private LocalDate clockDay;
     private int generation;
+    private final BroadcastReceiver dateChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (isShown() && !LocalDate.now().equals(clockDay)) refreshPlanner();
+        }
+    };
 
     NotebookDesktopDashboard(NotebookDesktopActivity host, NotebookDesktopApps apps, Runnable bookshelf,
             Consumer<Intent> launch, IntConsumer openNote, Bundle saved) {
@@ -75,16 +86,31 @@ final class NotebookDesktopDashboard extends LinearLayout {
         View clock = clock();
         View quickLaunch = shortcuts(bookshelf, launch);
         if (wide) {
-            cardRow(1.15f, clock, planner.calendar, planner.agenda);
+            cardRow(1.32f, clock, planner.calendar, planner.agenda);
             addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
             cardRow(1, notes, books, planner.tasks, applications);
         } else {
-            cardRow(compact ? 170 : 240, clock, planner.calendar);
+            cardRow(compact ? 204 : 292, clock, planner.calendar);
             addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
             cardRow(compact ? 128 : 184, planner.agenda, planner.tasks);
             cardRow(compact ? 105 : 157, notes, books);
             addBand(applications, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 67 : 86)));
         }
+        refreshLunarClock();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_TIME_TICK);
+        host.registerReceiver(dateChanges, filter);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        host.unregisterReceiver(dateChanges);
+        super.onDetachedFromWindow();
     }
 
     void save(Bundle state) { planner.save(state); }
@@ -92,7 +118,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
     void hide() { ++generation; }
 
     void refresh() {
-        planner.refresh();
+        refreshPlanner();
         renderRecentApps();
         int request = ++generation;
         session.list((page, error) -> {
@@ -120,6 +146,23 @@ final class NotebookDesktopDashboard extends LinearLayout {
         });
     }
 
+    private void refreshPlanner() {
+        planner.refresh();
+        refreshLunarClock();
+    }
+
+    private void refreshLunarClock() {
+        LocalDate date = planner.today();
+        if (date.equals(clockDay)) return;
+        clockDay = date;
+        NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
+        lunarClockDate.setText(lunar.lunarDate.isEmpty() ? "" : "农历" + lunar.lunarDate);
+        lunarClockDate.setVisibility(lunar.lunarDate.isEmpty() ? GONE : VISIBLE);
+        String occasions = lunar.occasions();
+        lunarClockOccasions.setText(occasions);
+        lunarClockOccasions.setVisibility(occasions.isEmpty() ? GONE : VISIBLE);
+    }
+
     private LinearLayout titledCard(int title) {
         LinearLayout card = ui.card();
         if (compact) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
@@ -144,7 +187,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         row.setCompoundDrawablesRelative(ui.symbol(icon, 20), null, null, null);
         row.setCompoundDrawablePadding(ui.dp(10));
         row.setOnClickListener(view -> open.run());
-        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 30 : 36)));
+        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 30 : 34)));
     }
 
     private void renderRecentApps() {
@@ -202,6 +245,14 @@ final class NotebookDesktopDashboard extends LinearLayout {
         TextClock monthDay = clockText(14, date, date);
         monthDay.setTextColor(NotebookDesktopUi.MUTED);
         card.addView(monthDay, new LinearLayout.LayoutParams(-1, -2));
+        lunarClockDate = ui.text("", 14);
+        lunarClockDate.setTextColor(NotebookDesktopUi.MUTED);
+        LinearLayout.LayoutParams lunarLine = new LinearLayout.LayoutParams(-1, -2);
+        lunarLine.topMargin = ui.dp(8);
+        card.addView(lunarClockDate, lunarLine);
+        lunarClockOccasions = ui.text("", 14);
+        lunarClockOccasions.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        card.addView(lunarClockOccasions, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
 
@@ -267,7 +318,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.TOP);
         for (View card : cards) {
-            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(0, -1, 1);
+            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(0, -1, card == planner.calendar ? 1.20f : 1);
             if (row.getChildCount() != 0) tile.setMarginStart(ui.dp(compact ? 8 : 12));
             row.addView(card, tile);
         }

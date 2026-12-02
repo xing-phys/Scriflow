@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.5 — Lunar calendar on Home (2026-12-02)
+
+- Use larger calendar cells that fill the month card. Each date shows its
+  Chinese lunar date, applicable Chinese festivals and solar terms, and
+  a count of agenda entries. Tap **Today** to jump back to the current date.
+- The clock shows today's lunar date and any festivals or solar terms.
+- Android versionCode 143. [Launcher alpha notes](docs/releases/0.51.0-alpha.5.md)
+
 ## 0.51.0-alpha.4 — Handwritten agenda and to-dos (2026-12-02)
 
 - Write agenda entries and to-dos with the same MatePad pen input as notebooks.

@@ -8,9 +8,11 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -18,6 +20,8 @@ import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
+import java.text.NumberFormat;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -27,11 +31,10 @@ import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.StringJoiner;
 import org.eink.inkprobe.R;
 
 import org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.Item;
@@ -44,6 +47,7 @@ final class NotebookDesktopPlanner {
     private final boolean compact;
     private final Locale locale;
     private final DateTimeFormatter shortDate, fullDate;
+    private final NumberFormat number;
     final LinearLayout calendar, agenda, tasks;
     private final LinearLayout days, agendaRows, taskRows;
     private final TextView monthTitle, agendaDate;
@@ -57,16 +61,20 @@ final class NotebookDesktopPlanner {
         locale = ui.context.getResources().getConfiguration().getLocales().get(0);
         shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
         fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
+        number = NumberFormat.getIntegerInstance(locale);
+        number.setGroupingUsed(false);
         selected = saved == null ? today : LocalDate.ofEpochDay(saved.getLong("desktop-day", today.toEpochDay()));
 
         calendar = card();
+        calendar.setPaddingRelative(calendar.getPaddingStart(), ui.dp(compact ? 6 : 8),
+            calendar.getPaddingEnd(), ui.dp(compact ? 6 : 8));
         LinearLayout calendarHeader = ui.row();
         monthTitle = ui.text("", 17);
         monthTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         monthTitle.setAccessibilityHeading(true);
         monthTitle.setSingleLine(true);
         monthTitle.setEllipsize(TextUtils.TruncateAt.END);
-        int calendarHeaderHeight = ui.dp(compact ? 32 : 39);
+        int calendarHeaderHeight = ui.dp(compact ? 32 : 36);
         calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, calendarHeaderHeight, 1));
         calendarHeader.addView(ui.iconButton(NotebookIconDrawable.Icon.PREVIOUS, R.string.desktop_calendar_previous,
             () -> changeMonth(-1)), new LinearLayout.LayoutParams(calendarHeaderHeight, calendarHeaderHeight));
@@ -74,7 +82,16 @@ final class NotebookDesktopPlanner {
             () -> changeMonth(1)), new LinearLayout.LayoutParams(calendarHeaderHeight, calendarHeaderHeight));
         calendar.addView(calendarHeader);
         days = ui.column();
-        calendar.addView(days);
+        calendar.addView(days, new LinearLayout.LayoutParams(-1, 0, 1));
+        NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, () -> {
+            selected = LocalDate.now();
+            refresh();
+        });
+        jumpToday.setTextSize(12);
+        LinearLayout.LayoutParams todayPosition = new LinearLayout.LayoutParams(-2, ui.dp(compact ? 27 : 30));
+        todayPosition.gravity = Gravity.END;
+        todayPosition.topMargin = ui.dp(3);
+        calendar.addView(jumpToday, todayPosition);
 
         agenda = card();
         addHeading(agenda, R.string.desktop_agenda, R.string.desktop_add_agenda, () -> edit(null, selected));
@@ -93,16 +110,18 @@ final class NotebookDesktopPlanner {
 
     void save(Bundle state) { state.putLong("desktop-day", selected.toEpochDay()); }
 
+    LocalDate today() { return today; }
+
     void refresh() {
         LocalDate currentDay = LocalDate.now();
         if (selected.equals(today)) selected = currentDay;
         today = currentDay;
         List<Item> selectedItems = new ArrayList<>(), checklist = new ArrayList<>();
-        Set<LocalDate> agendaDays = new HashSet<>();
+        Map<LocalDate, Integer> agendaDays = new HashMap<>();
         for (Item item : store.items()) {
             if (item.day == null) checklist.add(item);
             else {
-                agendaDays.add(item.day);
+                agendaDays.merge(item.day, 1, Integer::sum);
                 if (selected.equals(item.day)) selectedItems.add(item);
             }
         }
@@ -135,58 +154,100 @@ final class NotebookDesktopPlanner {
         refresh();
     }
 
-    private void drawCalendar(Set<LocalDate> agendaDays) {
+    private void drawCalendar(Map<LocalDate, Integer> agendaDays) {
         YearMonth month = YearMonth.from(selected);
         String pattern = DateFormat.getBestDateTimePattern(locale, "yMMMM");
         monthTitle.setText(month.format(DateTimeFormatter.ofPattern(pattern, locale)));
         days.removeAllViews();
-        int first = WeekFields.of(locale).getFirstDayOfWeek().getValue();
+        DayOfWeek first = WeekFields.of(locale).getFirstDayOfWeek();
         LinearLayout headings = ui.row();
         for (int i = 0; i < 7; i++) {
-            TextView label = ui.text(WeekFields.of(locale).getFirstDayOfWeek().plus(i)
-                .getDisplayName(TextStyle.NARROW_STANDALONE, locale), 11);
-            label.setGravity(Gravity.CENTER);
+            TextView label = ui.text(first.plus(i).getDisplayName(TextStyle.NARROW_STANDALONE, locale), 11);
+            label.setPaddingRelative(ui.dp(3), 0, 0, 0);
             label.setTextColor(NotebookDesktopUi.MUTED);
-            headings.addView(label, daySize(compact ? 15 : 19));
+            headings.addView(label, daySize(compact ? 14 : 16));
         }
         days.addView(headings);
 
-        int offset = Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first, 7);
+        int offset = Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first.getValue(), 7);
         int count = month.lengthOfMonth();
-        int dayHeight = compact ? 18 : 26;
-        for (int i = 0; i < 42; i += 7) {
+        for (int i = 0; i < offset + count; i += 7) {
             LinearLayout week = ui.row();
             for (int column = 0; column < 7; column++) {
                 int day = i + column - offset + 1;
-                if (day < 1 || day > count) {
-                    week.addView(new View(ui.context), daySize(dayHeight));
-                    continue;
-                }
-                LocalDate date = month.atDay(day);
-                boolean chosen = selected.equals(date), current = today.equals(date), marked = agendaDays.contains(date);
-                NotebookButton button = new NotebookButton(ui.context);
-                button.setText(String.format(locale, "%d", day));
-                button.setTextSize(13);
-                button.setGravity(Gravity.CENTER);
-                button.setSelected(chosen);
-                button.setTextColor(chosen ? Color.WHITE : Color.BLACK);
-                button.setTypeface(Typeface.DEFAULT, chosen || current || marked ? Typeface.BOLD : Typeface.NORMAL);
-                button.setBackground(ui.surface(chosen ? Color.BLACK : marked ? 0xffe9e9e9 : Color.WHITE,
-                    !chosen && current ? Color.BLACK : Color.TRANSPARENT, 8));
-                button.setContentDescription(fullDate.format(date));
-                button.setOnClickListener(view -> {
-                    if (selected.equals(date)) return;
-                    selected = date;
-                    refresh();
-                });
-                week.addView(button, daySize(dayHeight));
+                LocalDate date = day < 1 || day > count ? null : month.atDay(day);
+                week.addView(date == null ? new View(ui.context) : dayTile(date, agendaDays.getOrDefault(date, 0)),
+                    daySize(-1));
             }
-            days.addView(week);
+            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, 0, 1);
+            row.topMargin = ui.dp(1);
+            days.addView(week, row);
         }
     }
 
+    private View dayTile(LocalDate date, int agendaCount) {
+        boolean chosen = selected.equals(date), current = today.equals(date);
+        NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
+        LinearLayout tile = ui.column();
+        tile.setPadding(ui.dp(3), ui.dp(1), ui.dp(3), ui.dp(1));
+        tile.setSelected(chosen);
+        tile.setFocusable(true);
+        tile.setBackground(ui.surface(chosen ? 0xffebebeb : Color.WHITE,
+            chosen ? Color.BLACK : current ? 0xff888888 : Color.TRANSPARENT, 6));
+        tile.setAccessibilityDelegate(DATE_BUTTON);
+
+        LinearLayout heading = ui.row();
+        TextView day = cellLabel(number.format(date.getDayOfMonth()), compact ? 16 : 18, true);
+        heading.addView(day, new LinearLayout.LayoutParams(0, -1, 1));
+        StringJoiner description = new StringJoiner(", ").add(fullDate.format(date));
+        if (!lunar.lunarDate.isEmpty()) description.add("农历" + lunar.lunarDate);
+        String occasions = lunar.occasions();
+        if (!occasions.isEmpty()) description.add(occasions);
+        if (agendaCount > 0) {
+            String count = number.format(agendaCount);
+            TextView badge = cellLabel(count, 10, true);
+            badge.setTextColor(Color.WHITE);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(ui.surface(0xff454545, Color.TRANSPARENT, 8));
+            heading.addView(badge, new LinearLayout.LayoutParams(ui.dp(9 + 5 * Math.min(3, count.length())), -1));
+            description.add(ui.context.getResources().getQuantityString(R.plurals.desktop_calendar_agenda_count,
+                agendaCount, count));
+        }
+        tile.addView(heading, new LinearLayout.LayoutParams(-1, 0, 1.3f));
+        TextView lunarDay = cellLabel(lunar.dayLabel, compact ? 10 : 11, false);
+        lunarDay.setTextColor(NotebookDesktopUi.MUTED);
+        tile.addView(lunarDay, new LinearLayout.LayoutParams(-1, 0, 1));
+        String cellOccasions = occasions.contains(" ") ? occasions.replace("节", "").replace(" · ", " ") : occasions;
+        tile.addView(cellLabel(cellOccasions, compact ? 10 : 11, true), new LinearLayout.LayoutParams(-1, 0, 1));
+
+        tile.setContentDescription(description.toString());
+        tile.setOnClickListener(view -> {
+            if (selected.equals(date)) return;
+            selected = date;
+            refresh();
+        });
+        return tile;
+    }
+
+    private TextView cellLabel(CharSequence text, int size, boolean bold) {
+        TextView label = ui.text(text, size);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        label.setIncludeFontPadding(false);
+        label.setMaxLines(1);
+        label.setAutoSizeTextTypeUniformWithConfiguration(6, size, 1, TypedValue.COMPLEX_UNIT_SP);
+        if (bold) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return label;
+    }
+
+    private static final View.AccessibilityDelegate DATE_BUTTON = new View.AccessibilityDelegate() {
+        @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.setClassName("android.widget.Button");
+        }
+    };
+
     private LinearLayout.LayoutParams daySize(int height) {
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, ui.dp(height), 1);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, height < 0 ? height : ui.dp(height), 1);
         size.setMarginEnd(ui.dp(2));
         return size;
     }
