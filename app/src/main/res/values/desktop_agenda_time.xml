@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_agenda_time_start">Start time</string>
+    <string name="desktop_agenda_time_end">End time</string>
+    <string name="desktop_agenda_time_hour">%1$s hour</string>
+    <string name="desktop_agenda_time_minute">%1$s minute</string>
+    <string name="desktop_agenda_time_am_pm">%1$s AM or PM</string>
+    <string name="desktop_agenda_time_order">End time must be later than start time.</string>
+</resources>

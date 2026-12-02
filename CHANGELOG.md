@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.4 — Handwritten agenda and to-dos (2026-12-02)
+
+- Write agenda entries and to-dos with the same MatePad pen input as notebooks.
+  The Home cards show saved handwriting previews and retain earlier typed entries.
+- Set an all-day entry, a start time, or a same-day time range using scrollable
+  numbers in a light dialog. The background stays visible and the keyboard stays closed.
+- Android versionCode 142. [Launcher alpha notes](docs/releases/0.51.0-alpha.4.md)
+
 ## 0.51.0-alpha.3 — Shared Bookshelf header and fixed Home layout (2026-12-01)
 
 - Home, Apps, and Bookshelf share the Scriflow icon and name with the time,

@@ -2,56 +2,96 @@ package org.eink.inkprobe.notebook;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Local checklist and agenda entries. Task and date edits share one atomic preference value. */
+/** Atomically publishes planner metadata after the editor has written any new ink revision. */
 final class NotebookDesktopPlannerStore {
     static final int ALL_DAY = -1;
+    static final int NO_END = -1;
     private static final long NO_DATE = Long.MIN_VALUE;
-    private final SharedPreferences preferences;
+    private static final int MINUTES_PER_DAY = 24 * 60;
+    private static final Object LOCK = new Object();
+    private final SharedPreferences legacy;
+    private final File metadata;
 
     static final class Item {
-        final String id, title;
+        final String id, title, inkId;
         final LocalDate day;
-        final int minute;
-        final boolean done;
+        final int minute, endMinute;
+        final boolean done, hasInk;
 
-        Item(String id, String title, LocalDate day, int minute, boolean done) {
+        private Item(String id, String title, LocalDate day, int minute, int endMinute,
+                     boolean done, String inkId) {
             this.id = id;
             this.title = title;
             this.day = day;
             this.minute = minute;
+            this.endMinute = endMinute;
             this.done = done;
+            this.inkId = inkId;
+            hasInk = inkId != null;
         }
     }
 
     NotebookDesktopPlannerStore(Context context) {
-        preferences = context.getSharedPreferences("desktop-planner", Context.MODE_PRIVATE);
+        legacy = context.getSharedPreferences("desktop-planner", Context.MODE_PRIVATE);
+        metadata = new File(context.getFilesDir(), "desktop-planner/items.json");
     }
 
     List<Item> items() {
+        synchronized (LOCK) {
+            try { return read(); }
+            catch (IOException unreadable) { return Collections.emptyList(); }
+        }
+    }
+
+    Item find(String id) throws IOException {
+        synchronized (LOCK) {
+            for (Item item : read()) if (item.id.equals(id)) return item;
+            return null;
+        }
+    }
+
+    private List<Item> read() throws IOException {
+        // Older releases stored the same metadata in a single preference value. Leave it intact
+        // until a full replacement has been published, and always prefer the new file thereafter.
+        String encoded = metadata.exists()
+            ? new String(Files.readAllBytes(metadata.toPath()), StandardCharsets.UTF_8)
+            : legacy.getString("items", "[]");
         List<Item> result = new ArrayList<>();
         final JSONArray rows;
-        try { rows = new JSONArray(preferences.getString("items", "[]")); }
-        catch (JSONException malformed) { return result; }
+        try { rows = new JSONArray(encoded); }
+        catch (JSONException malformed) { throw new IOException("Cannot read saved planner entries", malformed); }
         for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.optJSONObject(i);
             if (row == null) continue;
             String id = row.optString("id"), title = row.optString("title");
-            if (id.isEmpty() || title.isEmpty()) continue;
+            String inkId = row.optString("inkId");
+            if (!isRevisionId(inkId)) inkId = null;
+            if (id.isEmpty() || (title.isEmpty() && inkId == null)) continue;
             long epochDay = row.optLong("date", NO_DATE);
-            int minute = row.optInt("minute", ALL_DAY);
-            if (minute < ALL_DAY || minute >= 24 * 60) minute = ALL_DAY;
             try {
                 LocalDate day = epochDay == NO_DATE ? null : LocalDate.ofEpochDay(epochDay);
-                result.add(new Item(id, title, day, minute, row.optBoolean("done")));
+                int minute = day == null ? ALL_DAY : row.optInt("minute", ALL_DAY);
+                if (minute < ALL_DAY || minute >= MINUTES_PER_DAY) minute = ALL_DAY;
+                int endMinute = row.optInt("endMinute", NO_END);
+                if (!validRange(day, minute, endMinute)) endMinute = NO_END;
+                result.add(new Item(id, title, day, minute, endMinute, row.optBoolean("done"), inkId));
             } catch (DateTimeException malformed) {
                 // Ignore an individual record with an invalid date.
             }
@@ -59,39 +99,80 @@ final class NotebookDesktopPlannerStore {
         return result;
     }
 
-    void save(Item previous, String title, LocalDate day, int minute) {
-        List<Item> items = items();
-        if (previous == null) items.add(new Item(UUID.randomUUID().toString(), title, day, minute, false));
-        else {
+    /** Returns the superseded metadata only after publishing its replacement. */
+    Item save(String id, boolean creating, String title, LocalDate day, int minute, int endMinute,
+              String expectedInkId, String inkId) throws IOException {
+        if (id == null || id.isEmpty() || title == null
+                || (title.isEmpty() && inkId == null) || (inkId != null && !isRevisionId(inkId))) {
+            throw new IOException("Invalid planner entry content");
+        }
+        if (!validRange(day, minute, endMinute)) throw new IOException("Invalid agenda time");
+        synchronized (LOCK) {
+            List<Item> items = read();
             for (int i = 0; i < items.size(); i++) {
                 Item current = items.get(i);
-                if (current.id.equals(previous.id)) {
-                    items.set(i, new Item(current.id, title, day, minute, current.done));
-                    break;
+                if (current.id.equals(id)) {
+                    if (creating) throw new IOException("This planner entry already exists");
+                    if (!Objects.equals(expectedInkId, current.inkId)) {
+                        throw new IOException("The saved handwriting changed while this entry was open");
+                    }
+                    items.set(i, new Item(id, title, day, minute, endMinute, current.done, inkId));
+                    write(items);
+                    return current;
+                }
+            }
+            if (!creating) throw new IOException("This planner entry was deleted");
+            items.add(new Item(id, title, day, minute, endMinute, false, inkId));
+            write(items);
+            return null;
+        }
+    }
+
+    void check(Item item, boolean done) throws IOException {
+        synchronized (LOCK) {
+            List<Item> items = read();
+            for (int i = 0; i < items.size(); i++) {
+                Item current = items.get(i);
+                if (current.id.equals(item.id)) {
+                    if (current.done != done) {
+                        items.set(i, new Item(current.id, current.title, current.day, current.minute,
+                            current.endMinute, done, current.inkId));
+                        write(items);
+                    }
+                    return;
                 }
             }
         }
-        write(items);
     }
 
-    void check(Item item, boolean done) {
-        List<Item> items = items();
-        for (int i = 0; i < items.size(); i++) {
-            Item current = items.get(i);
-            if (current.id.equals(item.id)) {
-                items.set(i, new Item(current.id, current.title, current.day, current.minute, done));
-                write(items);
-                return;
+    Item remove(Item item) throws IOException {
+        synchronized (LOCK) {
+            List<Item> items = read();
+            for (int i = 0; i < items.size(); i++) {
+                Item current = items.get(i);
+                if (current.id.equals(item.id)) {
+                    items.remove(i);
+                    write(items);
+                    return current;
+                }
             }
+            return null;
         }
     }
 
-    void remove(Item item) {
-        List<Item> items = items();
-        if (items.removeIf(current -> current.id.equals(item.id))) write(items);
+    private static boolean validRange(LocalDate day, int minute, int endMinute) {
+        if (minute == ALL_DAY) return endMinute == NO_END;
+        return day != null && minute >= 0 && minute < MINUTES_PER_DAY
+            && (endMinute == NO_END || (endMinute > minute && endMinute < MINUTES_PER_DAY));
     }
 
-    private void write(List<Item> items) {
+    private static boolean isRevisionId(String id) {
+        if (id.length() != 36) return false;
+        try { return UUID.fromString(id).toString().equals(id); }
+        catch (IllegalArgumentException malformed) { return false; }
+    }
+
+    private void write(List<Item> items) throws IOException {
         JSONArray rows = new JSONArray();
         for (Item item : items) {
             JSONObject row = new JSONObject();
@@ -100,12 +181,26 @@ final class NotebookDesktopPlannerStore {
                 row.put("title", item.title);
                 if (item.day != null) row.put("date", item.day.toEpochDay());
                 if (item.minute != ALL_DAY) row.put("minute", item.minute);
+                if (item.endMinute != NO_END) row.put("endMinute", item.endMinute);
                 if (item.done) row.put("done", true);
+                if (item.hasInk) row.put("inkId", item.inkId);
             } catch (JSONException invalid) {
-                throw new IllegalStateException("Invalid launcher planner item", invalid);
+                throw new IOException("Cannot encode planner entries", invalid);
             }
             rows.put(row);
         }
-        preferences.edit().putString("items", rows.toString()).apply();
+        File directory = metadata.getParentFile();
+        Files.createDirectories(directory.toPath());
+        File pending = new File(directory, "items.tmp");
+        try {
+            try (FileOutputStream output = new FileOutputStream(pending)) {
+                output.write(rows.toString().getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            Files.move(pending.toPath(), metadata.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            if (pending.exists()) pending.delete();
+        }
     }
 }

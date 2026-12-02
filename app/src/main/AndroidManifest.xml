@@ -43,6 +43,8 @@
              is applied before content creation. Existing screens are synchronized in the
              back stack. Normal recreation rebuilds the native writing surface. -->
         <activity android:name=".notebook.NotebookActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookDesktopInkActivity" android:exported="false" android:screenOrientation="behind"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind" />
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->
         <activity android:name=".notebook.NotebookBrowserActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />

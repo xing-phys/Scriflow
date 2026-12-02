@@ -1,7 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.AlertDialog;
-import android.app.TimePickerDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -11,12 +10,15 @@ import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
+import java.io.IOException;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -24,36 +26,37 @@ import java.time.format.TextStyle;
 import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.eink.inkprobe.R;
 
-import static org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.ALL_DAY;
 import org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.Item;
 
 /** Calendar selection, daily agenda, and the checklist shown on Home. */
 final class NotebookDesktopPlanner {
+    private final NotebookDesktopActivity host;
     private final NotebookDesktopUi ui;
     private final NotebookDesktopPlannerStore store;
     private final boolean compact;
     private final Locale locale;
-    private final DateTimeFormatter shortDate, fullDate, time;
+    private final DateTimeFormatter shortDate, fullDate;
     final LinearLayout calendar, agenda, tasks;
     private final LinearLayout days, agendaRows, taskRows;
     private final TextView monthTitle, agendaDate;
     private LocalDate today = LocalDate.now(), selected;
 
-    NotebookDesktopPlanner(NotebookDesktopUi ui, Bundle saved, boolean compact) {
+    NotebookDesktopPlanner(NotebookDesktopActivity host, NotebookDesktopUi ui, Bundle saved, boolean compact) {
+        this.host = host;
         this.ui = ui;
         this.compact = compact;
         store = new NotebookDesktopPlannerStore(ui.context);
         locale = ui.context.getResources().getConfiguration().getLocales().get(0);
         shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
         fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
-        time = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale,
-            DateFormat.is24HourFormat(ui.context) ? "Hm" : "hm"), locale);
         selected = saved == null ? today : LocalDate.ofEpochDay(saved.getLong("desktop-day", today.toEpochDay()));
 
         calendar = card();
@@ -200,22 +203,24 @@ final class NotebookDesktopPlanner {
         int previewItems = compact ? 1 : 2;
         int rowHeight = ui.dp(compact ? 28 : 34);
         for (int i = 0; i < Math.min(previewItems, items.size()); i++)
-            target.addView(itemRow(items.get(i), rowHeight, () -> {}));
+            target.addView(itemRow(items.get(i), rowHeight, null, () -> {}));
         if (items.size() > previewItems) {
             NotebookButton more = ui.action(R.string.desktop_show_all, null, () -> showAll(items, scheduled));
             target.addView(more, new LinearLayout.LayoutParams(-2, ui.dp(compact ? 26 : 30)));
         }
     }
 
-    private View itemRow(Item item, int height, Runnable beforeEdit) {
+    private View itemRow(Item item, int height, Map<String, Boolean> dialogChecks, Runnable beforeEdit) {
         LinearLayout row = ui.row();
-        TextView title = ui.text(item.title, 14);
+        String label = item.title.isEmpty() ? ui.context.getString(R.string.desktop_handwritten_entry) : item.title;
+        TextView title = item.hasInk ? new NotebookDesktopInkPreview(ui, item.inkId, label) : ui.text(label, 14);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setOnClickListener(view -> {
+        View.OnClickListener open = view -> {
             beforeEdit.run();
             edit(item, item.day);
-        });
+        };
+        title.setOnClickListener(open);
         title.setFocusable(true);
         if (item.day == null) {
             CheckBox checked = new CheckBox(ui.context);
@@ -223,86 +228,62 @@ final class NotebookDesktopPlanner {
             checked.setMinimumWidth(0);
             checked.setMinWidth(0);
             checked.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
-            checked.setChecked(item.done);
-            markTask(title, checked, item, item.done);
-            checked.setOnCheckedChangeListener((button, done) -> {
-                store.check(item, done);
-                markTask(title, checked, item, done);
+            boolean initiallyDone = dialogChecks == null ? item.done : dialogChecks.getOrDefault(item.id, item.done);
+            checked.setChecked(initiallyDone);
+            markTask(title, checked, label, initiallyDone);
+            checked.setOnClickListener(view -> {
+                boolean done = checked.isChecked();
+                try {
+                    store.check(item, done);
+                } catch (IOException failure) {
+                    checked.setChecked(!done);
+                    Toast.makeText(ui.context, R.string.desktop_planner_update_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (dialogChecks != null) dialogChecks.put(item.id, done);
+                markTask(title, checked, label, done);
                 refresh();
             });
             row.addView(checked, new LinearLayout.LayoutParams(ui.dp(34), height));
         } else {
-            TextView when = ui.text(timeLabel(item.minute), 12);
+            TextView when = ui.text(NotebookDesktopAgendaTimePicker.label(ui, item.minute, item.endMinute), 12);
             when.setTextColor(NotebookDesktopUi.MUTED);
             when.setPaddingRelative(0, 0, ui.dp(9), 0);
+            when.setMaxWidth(ui.dp(compact ? 112 : 132));
+            when.setMaxLines(2);
+            when.setOnClickListener(open);
             row.addView(when, new LinearLayout.LayoutParams(-2, height));
         }
         row.addView(title, new LinearLayout.LayoutParams(0, height, 1));
         return row;
     }
 
-    private void markTask(TextView title, CheckBox check, Item item, boolean done) {
+    private void markTask(TextView title, CheckBox check, String label, boolean done) {
         title.setPaintFlags(done ? title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
             : title.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
         check.setContentDescription(ui.context.getString(
-            done ? R.string.desktop_uncheck_task : R.string.desktop_check_task, item.title));
-    }
-
-    private String timeLabel(int minute) {
-        return minute == ALL_DAY ? ui.context.getString(R.string.desktop_agenda_all_day)
-            : time.format(LocalTime.of(minute / 60, minute % 60));
+            done ? R.string.desktop_uncheck_task : R.string.desktop_check_task, label));
     }
 
     private void showAll(List<Item> items, boolean scheduled) {
-        ScrollView scroll = new ScrollView(ui.context);
-        LinearLayout rows = ui.column();
+        ListView rows = new ListView(ui.context);
         rows.setPadding(ui.dp(18), 0, ui.dp(18), 0);
-        scroll.addView(rows);
         AlertDialog dialog = new AlertDialog.Builder(ui.context)
             .setTitle(scheduled ? shortDate.format(selected) : ui.context.getString(R.string.desktop_todo))
-            .setView(scroll).setNegativeButton(android.R.string.cancel, null).create();
-        for (Item item : items) rows.addView(itemRow(item, ui.dp(44), dialog::dismiss));
+            .setView(rows).setNegativeButton(android.R.string.cancel, null).create();
+        Map<String, Boolean> dialogChecks = new HashMap<>();
+        rows.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return items.size(); }
+            @Override public Item getItem(int position) { return items.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                return itemRow(getItem(position), ui.dp(52), dialogChecks, dialog::dismiss);
+            }
+        });
         NotebookUi.show(dialog);
     }
 
     private void edit(Item item, LocalDate day) {
-        boolean scheduled = day != null;
-        int label;
-        if (scheduled) label = item == null ? R.string.desktop_add_agenda : R.string.desktop_edit_agenda;
-        else label = item == null ? R.string.desktop_add_task : R.string.desktop_edit_task;
-        int[] minute = {item == null ? ALL_DAY : item.minute};
-        NotebookButton timeChoice = scheduled ? timeChoice(minute) : null;
-        NotebookDesktopEditor.show(ui, label, scheduled ? R.string.desktop_agenda_hint : R.string.desktop_task_hint,
-            item == null ? "" : item.title, false, timeChoice, title -> {
-                store.save(item, title, day, minute[0]);
-                refresh();
-            }, item == null ? null : () -> {
-                store.remove(item);
-                refresh();
-            });
-    }
-
-    private NotebookButton timeChoice(int[] minute) {
-        NotebookButton choice = ui.action(R.string.desktop_agenda_all_day, NotebookIconDrawable.Icon.HISTORY, () -> {});
-        choice.setText(timeLabel(minute[0]));
-        choice.setOnClickListener(view -> {
-            String[] options = {ui.context.getString(R.string.desktop_agenda_set_time),
-                ui.context.getString(R.string.desktop_agenda_clear_time)};
-            AlertDialog menu = new AlertDialog.Builder(ui.context).setItems(options, (dialog, selected) -> {
-                if (selected == 1) {
-                    minute[0] = ALL_DAY;
-                    choice.setText(timeLabel(minute[0]));
-                } else {
-                    LocalTime start = minute[0] == ALL_DAY ? LocalTime.now()
-                        : LocalTime.of(minute[0] / 60, minute[0] % 60);
-                    new TimePickerDialog(ui.context, (picker, hour, min) -> {
-                        minute[0] = hour * 60 + min;
-                        choice.setText(timeLabel(minute[0]));
-                    }, start.getHour(), start.getMinute(), DateFormat.is24HourFormat(ui.context)).show();
-                }
-            }).create();
-            NotebookUi.show(menu);
-        });
-        return choice;
+        NotebookDesktopInkActivity.edit(host, item, day);
     }
 }

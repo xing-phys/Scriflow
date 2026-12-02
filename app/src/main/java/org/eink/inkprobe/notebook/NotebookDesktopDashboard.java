@@ -50,7 +50,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         wide = size.screenWidthDp >= 810;
         compact = size.screenHeightDp < (wide ? 650 : 820) || size.screenWidthDp < 500;
         recentLimit = compact ? 2 : 3;
-        planner = new NotebookDesktopPlanner(ui, saved, compact);
+        planner = new NotebookDesktopPlanner(host, ui, saved, compact);
         session = NotebookSession.get(host);
         ebooks = new NotebookEbookStore(host.getFilesDir());
 

@@ -37,11 +37,10 @@
     <string name="desktop_edit_task">Edit task</string>
     <string name="desktop_agenda_empty">Nothing planned for this day.</string>
     <string name="desktop_todo_empty">No tasks yet.</string>
-    <string name="desktop_task_hint">Task</string>
-    <string name="desktop_agenda_hint">Event</string>
+    <string name="desktop_handwritten_entry">Handwritten entry</string>
+    <string name="desktop_planner_update_failed">Couldn’t update the to-do.</string>
     <string name="desktop_agenda_all_day">All day</string>
     <string name="desktop_agenda_set_time">Set time</string>
-    <string name="desktop_agenda_clear_time">All day</string>
     <string name="desktop_delete_item">Delete</string>
     <string name="desktop_show_all">Show all</string>
     <string name="desktop_check_task">Mark %1$s complete</string>
