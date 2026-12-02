@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
@@ -27,6 +28,7 @@ import android.widget.Toast;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -131,16 +133,80 @@ final class NotebookDesktopApps extends GridView {
     }
 
     private void showWindowChoices(Entry app) {
-        CharSequence[] choices = {host.getText(R.string.desktop_float_open_normal), host.getText(R.string.desktop_float_open)};
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        List<CharSequence> choices = new ArrayList<>();
+        choices.add(host.getText(R.string.desktop_float_open_normal));
+        choices.add(host.getText(R.string.desktop_float_open));
+        if (landscape && supportsPortrait(app)) choices.add(host.getText(R.string.desktop_float_open_side_by_side));
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle(app.title)
-            .setItems(choices, (ignored, index) -> {
+            .setItems(choices.toArray(new CharSequence[0]), (ignored, index) -> {
                 if (index == 0) open(app);
-                else openFloating(app);
+                else if (index == 1) openFloating(Collections.singletonList(app));
+                else selectFloatingApps(app);
             }).setNegativeButton(android.R.string.cancel, null).create();
         NotebookUi.show(dialog);
     }
 
-    private void openFloating(Entry app) {
+    private void selectFloatingApps(Entry first) {
+        List<Entry> entries = new ArrayList<>();
+        Set<String> packages = new HashSet<>();
+        entries.add(first);
+        packages.add(first.source.activityInfo.packageName);
+        for (Entry app : apps) {
+            if (supportsPortrait(app) && packages.add(app.source.activityInfo.packageName)) entries.add(app);
+        }
+        CharSequence[] titles = entries.stream().map(app -> app.title).toArray(CharSequence[]::new);
+        boolean[] checked = new boolean[titles.length];
+        checked[0] = true;
+        AlertDialog picker = new AlertDialog.Builder(host).setTitle(R.string.desktop_float_choose_apps)
+            .setMultiChoiceItems(titles, checked, (dialog, index, selected) -> {
+                checked[index] = selected;
+                int count = 0;
+                for (boolean choice : checked) if (choice) count++;
+                AlertDialog list = (AlertDialog) dialog;
+                if (count > NotebookDesktopFloatingService.WINDOW_LIMIT) {
+                    checked[index] = false;
+                    list.getListView().setItemChecked(index, false);
+                    Toast.makeText(host, R.string.desktop_float_choose_limit, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                list.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(count > 0);
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.desktop_float_open_windows, (dialog, which) -> {
+                List<Entry> selected = new ArrayList<>();
+                for (int i = 0; i < checked.length; i++) if (checked[i]) selected.add(entries.get(i));
+                openFloating(selected);
+            }).create();
+        NotebookUi.show(picker);
+    }
+
+    private static boolean supportsPortrait(Entry app) {
+        int orientation = app.source.activityInfo.screenOrientation;
+        return orientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            && orientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            && orientation != ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            && orientation != ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+    }
+
+    private void openFloating(List<Entry> selected) {
+        List<NotebookDesktopFloatingService.App> destinations = new ArrayList<>();
+        for (Entry app : selected) {
+            if (!supportsPortrait(app)) {
+                Toast.makeText(host, R.string.desktop_float_portrait_unavailable, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Intent destination = new Intent(app.intent);
+            if (destination.getComponent() == null) {
+                ActivityInfo info = app.source.activityInfo;
+                if (!info.exported) {
+                    Toast.makeText(host, R.string.desktop_float_unavailable, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                destination.setClassName(info.packageName, info.name);
+            }
+            destinations.add(new NotebookDesktopFloatingService.App(destination, app.title));
+        }
         NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
         if (service == null) {
             AlertDialog setup = new AlertDialog.Builder(host).setTitle(R.string.desktop_float_service_title)
@@ -154,16 +220,7 @@ final class NotebookDesktopApps extends GridView {
             NotebookUi.show(setup);
             return;
         }
-        Intent destination = new Intent(app.intent);
-        if (destination.getComponent() == null) {
-            ActivityInfo resolved = app.source.activityInfo;
-            if (resolved == null || !resolved.exported) {
-                Toast.makeText(host, R.string.desktop_float_unavailable, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            destination.setClassName(resolved.packageName, resolved.name);
-        }
-        if (service.open(host, destination, app.title)) remember(app);
+        if (service.openTogether(destinations)) for (Entry app : selected) remember(app);
     }
 
     private void remember(Entry app) {

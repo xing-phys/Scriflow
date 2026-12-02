@@ -8,9 +8,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
@@ -20,7 +17,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.Collections;
@@ -36,7 +32,7 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     private NotebookDesktopDashboard dashboard;
     private NotebookDesktopApps apps;
     private NotebookButton homeDot, appsDot;
-    private ImageButton floatingBubble;
+    private NotebookIconButton floatingBubble;
     private Page page;
     private boolean foreground, openingNote;
     private int noteRequest;
@@ -70,19 +66,15 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         if (NotebookDesktopFloatingService.supported(this)) {
             FrameLayout desktop = new FrameLayout(this);
             desktop.addView(root, new FrameLayout.LayoutParams(-1, -1));
-            int size = ui.dp(46);
+            int size = ui.dp(38);
+            boolean landscape = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
             FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(size, size,
-                Gravity.END | Gravity.CENTER_VERTICAL);
-            dock.setMarginEnd(ui.dp(2));
-            floatingBubble = new ImageButton(this);
-            floatingBubble.setBackground(ui.surface(Color.WHITE, Color.BLACK, 23));
-            floatingBubble.setStateListAnimator(null);
-            ColorMatrix gray = new ColorMatrix();
-            gray.setSaturation(0);
-            floatingBubble.setColorFilter(new ColorMatrixColorFilter(gray));
-            int padding = ui.dp(9);
-            floatingBubble.setPadding(padding, padding, padding, padding);
-            floatingBubble.setOnClickListener(view -> showMinimizedApps());
+                Gravity.END | (landscape ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL));
+            dock.setMarginEnd(ui.dp(5));
+            if (landscape) dock.bottomMargin = ui.dp(17);
+            floatingBubble = ui.iconButton(NotebookIconDrawable.Icon.TABS,
+                R.string.desktop_float_minimized, this::showMinimizedApps);
             floatingBubble.setVisibility(View.GONE);
             desktop.addView(floatingBubble, dock);
             setContentView(desktop);
@@ -212,10 +204,6 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         floatingBubble.setVisibility(minimized.isEmpty() ? View.GONE : View.VISIBLE);
         if (minimized.isEmpty()) return;
         NotebookDesktopFloatingService.App top = minimized.get(minimized.size() - 1);
-        Drawable icon;
-        try { icon = getPackageManager().getActivityIcon(top.intent.getComponent()); }
-        catch (PackageManager.NameNotFoundException unavailable) { icon = getDrawable(R.mipmap.ic_launcher); }
-        floatingBubble.setImageDrawable(icon);
         floatingBubble.setContentDescription(minimized.size() == 1
             ? getString(R.string.desktop_float_restore, top.title) : getString(R.string.desktop_float_minimized));
     }
@@ -226,13 +214,13 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         List<NotebookDesktopFloatingService.App> minimized = service.minimizedApps();
         if (minimized.size() == 1) {
             NotebookDesktopFloatingService.App app = minimized.get(0);
-            service.open(this, app.intent, app.title);
+            service.open(app.intent, app.title);
         } else if (minimized.size() > 1) {
             String[] titles = minimized.stream().map(app -> app.title).toArray(String[]::new);
             AlertDialog picker = new AlertDialog.Builder(this).setTitle(R.string.desktop_float_minimized)
                 .setItems(titles, (ignored, index) -> {
                     NotebookDesktopFloatingService.App app = minimized.get(index);
-                    service.open(this, app.intent, app.title);
+                    service.open(app.intent, app.title);
                 }).setNegativeButton(android.R.string.cancel, null).create();
             NotebookUi.show(picker);
         }

@@ -13,39 +13,54 @@ import android.content.res.Configuration;
 import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.graphics.Region;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.eink.inkprobe.R;
 
-/** Window actions are scoped to the native caption of an app opened by Scriflow. */
+/** Tracks the native windows opened from Scriflow and keeps their controls attached. */
 public final class NotebookDesktopFloatingService extends AccessibilityService {
+    static final int WINDOW_LIMIT = 3;
     private static final int ANDROID_FREEFORM = 5;
     private static final String WINDOW_MODE_OPTION = "android.activity.windowingMode";
     private static final String CAPTION_ID = "androidhwext:id/caption";
     private static final String MAXIMIZE_ID = "androidhwext:id/maximize_window";
     private static final String CLOSE_ID = "androidhwext:id/close_window";
     private static final long LAUNCH_TIMEOUT_MS = 4_000;
+    private static final long ACTION_TIMEOUT_MS = 1_600;
+    private static final int[] SLOT_ORDER = {1, 0, 2};
 
     private enum State { OPENING, OPEN, MINIMIZED }
+    private enum Control { FULL_SCREEN, MINIMIZE, CLOSE, REFLOW }
 
     static final class App {
         final Intent intent;
         final String packageName, title;
         private State state;
+        private NotebookDesktopFloatingBar bar;
+        private int slot = -1, windowId = -1;
+        private boolean seenHidden, launched, reflow;
+        private Rect launchBounds;
+        private long keepCaptionUntil;
 
         App(Intent intent, String title) {
             this.intent = new Intent(intent);
@@ -55,16 +70,40 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     private static final class Caption {
-        final App app;
-        final int windowId;
-        final Rect bounds, maximize, close;
+        final int id;
+        final boolean focused;
+        final Rect frame, strip, maximize, close;
+        final Region exposed;
 
-        Caption(App app, int windowId, Rect bounds, Rect maximize, Rect close) {
-            this.app = app;
-            this.windowId = windowId;
-            this.bounds = bounds;
+        Caption(int id, boolean focused, Rect frame, Rect strip, Rect maximize, Rect close, Region exposed) {
+            this.id = id;
+            this.focused = focused;
+            this.frame = frame;
+            this.strip = strip;
             this.maximize = maximize;
             this.close = close;
+            this.exposed = exposed;
+        }
+    }
+
+    private static final class WindowState {
+        final Map<App, Caption> captions = new LinkedHashMap<>();
+        final Set<App> fullscreen = new HashSet<>();
+        App focused;
+    }
+
+    private static final class Action {
+        final App app;
+        final Control control;
+        final int windowId;
+        final Rect reflowBounds;
+        List<App> peers = Collections.emptyList();
+
+        Action(App app, Control control, int windowId, Rect reflowBounds) {
+            this.app = app;
+            this.control = control;
+            this.windowId = windowId;
+            this.reflowBounds = reflowBounds;
         }
     }
 
@@ -72,16 +111,16 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     private static WeakReference<NotebookDesktopActivity> desktop = new WeakReference<>(null);
 
     private final Map<String, App> apps = new LinkedHashMap<>();
+    private final ArrayDeque<App> waiting = new ArrayDeque<>();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable reconcile = this::updateCaption;
-    private NotebookDesktopFloatingBar bar;
-    private App opening;
-    private long deadline;
-    private Caption current, pendingAction;
+    private final Runnable reconcile = this::updateWindows;
+    private final Point display = new Point();
+    private App launching, lastFocused;
+    private long launchDeadline, reflowAt;
+    private Action pending;
 
     static boolean supported(Context context) {
-        // This firmware exposes the standard freeform caption with stable, actionable
-        // Huawei IDs. Its e-ink Huawei-specific freeform mode omits the caption.
+        // The standard freeform mode supplies native controls on the e-ink MatePad.
         return Build.VERSION.SDK_INT == Build.VERSION_CODES.Q
             && "HUAWEI".equalsIgnoreCase(Build.MANUFACTURER)
             && Build.MODEL.toUpperCase(Locale.ROOT).matches("HMW[-_].+")
@@ -106,57 +145,146 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         if (!supported(this)) return;
-        bar = new NotebookDesktopFloatingBar(this, () -> invokeCaptionAction(true),
-            this::minimize, () -> invokeCaptionAction(false));
+        Point size = readDisplay();
+        display.set(size.x, size.y);
         connected = this;
         refreshDesktop();
     }
 
-    boolean open(Activity host, Intent resolved, String title) {
+    boolean open(Intent resolved, String title) {
         ComponentName component = resolved.getComponent();
         if (component == null || getPackageName().equals(component.getPackageName())) return false;
-        App previous = apps.get(component.getPackageName());
-        boolean fresh = previous == null || !previous.intent.filterEquals(resolved);
-        App next = fresh ? new App(resolved, title) : previous;
-        Intent intent = new Intent(next.intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (fresh) intent.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
-        try {
-            host.startActivity(intent, phoneWindowOptions(host));
-            host.overridePendingTransition(0, 0);
-        } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
-            if (!fresh && unavailable instanceof ActivityNotFoundException) apps.remove(next.packageName);
-            refreshDesktop();
-            report(R.string.desktop_float_unavailable);
+        return openTogether(Collections.singletonList(new App(resolved, title)));
+    }
+
+    boolean openTogether(List<App> selected) {
+        removeUnavailableApps();
+        int occupied = 0;
+        for (App app : apps.values()) if (app.state != State.MINIMIZED) occupied++;
+        for (App app : selected) {
+            App existing = apps.get(app.packageName);
+            if (existing == null || existing.state == State.MINIMIZED) occupied++;
+        }
+        if (occupied > WINDOW_LIMIT) {
+            report(R.string.desktop_float_window_limit);
             return false;
         }
-
-        // A second choice supersedes a launch that never furnished a caption.
-        if (opening != null && opening != next) apps.remove(opening.packageName, opening);
-        apps.put(next.packageName, next);
-        opening = next;
-        next.state = State.OPENING;
-        deadline = SystemClock.uptimeMillis() + LAUNCH_TIMEOUT_MS;
+        for (App choice : selected) {
+            App app = apps.get(choice.packageName);
+            if (app == null) {
+                app = choice;
+                final App target = app;
+                app.bar = new NotebookDesktopFloatingBar(this,
+                    () -> startAction(target, Control.FULL_SCREEN), () -> startAction(target, Control.MINIMIZE),
+                    () -> startAction(target, Control.CLOSE));
+                apps.put(app.packageName, app);
+            }
+            app.slot = assignSlot(app);
+            queue(app, null);
+        }
         refreshDesktop();
-        schedule(80);
+        schedule(0);
         return true;
     }
 
-    private static Bundle phoneWindowOptions(Activity host) {
-        Point display = new Point();
-        host.getWindowManager().getDefaultDisplay().getRealSize(display);
-        NotebookDesktopUi ui = new NotebookDesktopUi(host);
-        int gap = ui.dp(32);
-        int width = Math.max(1, Math.min(ui.dp(360),
-            Math.min(display.x - 2 * gap, (display.y - 2 * gap) / 2)));
-        int height = width * 2;
-        int left = (display.x - width) / 2;
-        int top = (display.y - height) / 2;
+    private void removeUnavailableApps() {
+        for (App app : new ArrayList<>(apps.values())) {
+            try { getPackageManager().getActivityInfo(app.intent.getComponent(), 0); }
+            catch (PackageManager.NameNotFoundException unavailable) {
+                if (launching == app) launching = null;
+                forget(app);
+            }
+        }
+    }
+
+    private int assignSlot(App target) {
+        boolean[] used = new boolean[WINDOW_LIMIT];
+        for (App app : apps.values()) {
+            if (app != target && app.state != State.MINIMIZED && app.slot >= 0) used[app.slot] = true;
+        }
+        if (target.slot >= 0 && !used[target.slot]) return target.slot;
+        for (int slot : SLOT_ORDER) if (!used[slot]) return slot;
+        throw new IllegalStateException("No floating window slot");
+    }
+
+    private void queue(App app, Rect bounds) {
+        app.reflow = false;
+        app.launchBounds = bounds;
+        app.state = State.OPENING;
+        app.seenHidden = false;
+        if (launching != app && !waiting.contains(app)) waiting.addLast(app);
+    }
+
+    private void launchNext() {
+        if (pending != null || launching != null || waiting.isEmpty()) return;
+        App app = waiting.peekFirst();
+        NotebookDesktopActivity host = desktop.get();
+        if (app.launchBounds == null && (host == null || host.isDestroyed())) return;
+        waiting.removeFirst();
+        launching = app;
+        launchDeadline = SystemClock.uptimeMillis() + LAUNCH_TIMEOUT_MS;
+
+        if (app.launchBounds == null) {
+            startQueuedApp(host, app);
+            return;
+        }
+        // Huawei only applies new bounds to the foreground task when another
+        // Activity launches it. This host finishes before drawing a window.
+        try {
+            startActivity(new Intent(this, NotebookDesktopFloatingLaunchActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
+            failLaunch(app);
+        }
+    }
+
+    void launchAfterRotation(Activity host) {
+        if (launching != null && launching.launchBounds != null) startQueuedApp(host, launching);
+    }
+
+    private void startQueuedApp(Activity host, App app) {
+        Intent intent = new Intent(app.intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (!app.launched) intent.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         ActivityOptions options = ActivityOptions.makeBasic();
-        options.setLaunchBounds(new Rect(left, top, left + width, top + height));
-        Bundle bundle = options.toBundle();
-        // Android 10's launch options carry this mode separately from the bounds.
-        bundle.putInt(WINDOW_MODE_OPTION, ANDROID_FREEFORM);
-        return bundle;
+        options.setLaunchBounds(app.launchBounds == null ? phoneBounds(app.slot) : app.launchBounds);
+        Bundle args = options.toBundle();
+        args.putInt(WINDOW_MODE_OPTION, ANDROID_FREEFORM);
+        try {
+            host.startActivity(intent, args);
+            host.overridePendingTransition(0, 0);
+            app.launched = true;
+            app.launchBounds = null;
+        } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
+            failLaunch(app);
+        }
+    }
+
+    private void failLaunch(App app) {
+        launching = null;
+        forget(app);
+        report(R.string.desktop_float_unavailable);
+    }
+
+    private Point readDisplay() {
+        Point size = new Point();
+        getSystemService(WindowManager.class).getDefaultDisplay().getRealSize(size);
+        return size;
+    }
+
+    private Rect phoneBounds(int slot) {
+        NotebookDesktopUi ui = new NotebookDesktopUi(this);
+        int padding = ui.dp(24);
+        int gutter = ui.dp(12);
+        boolean landscape = display.x > display.y;
+        int available = display.x - 2 * padding;
+        int width = Math.max(1, Math.min(ui.dp(360), Math.min((display.y - 2 * padding) / 2,
+            landscape ? (available - 2 * gutter) / WINDOW_LIMIT : available)));
+        int left = landscape
+            ? (display.x - (WINDOW_LIMIT * width + 2 * gutter)) / 2 + slot * (width + gutter)
+            : padding + slot * Math.max(0, (available - width) / 2);
+        int height = width * 2;
+        int top = (display.y - height) / 2;
+        return new Rect(left, top, left + width, top + height);
     }
 
     List<App> minimizedApps() {
@@ -166,174 +294,295 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     void homeShown() {
-        boolean changed = false;
-        for (App app : apps.values()) {
-            if (app.state == State.OPEN) {
-                app.state = State.MINIMIZED;
-                changed = true;
-            }
+        // Home backgrounds the focused freeform stack on MatePad. Other visible
+        // windows keep their bars and remain available.
+        if (pending == null && lastFocused != null) {
+            List<App> peers = holdPeerCaptions(lastFocused);
+            markMinimized(lastFocused);
+            main.postDelayed(() -> resumePeers(peers), 220);
         }
-        hideCaption();
-        if (changed) refreshDesktop();
+        schedule(0);
     }
 
-    private void minimize() {
-        if (current == null || activeCaption(current) == null || !performGlobalAction(GLOBAL_ACTION_HOME)) {
-            report(R.string.desktop_float_action_unavailable);
-            return;
+    private List<App> holdPeerCaptions(App selected) {
+        List<App> peers = new ArrayList<>();
+        long until = SystemClock.uptimeMillis() + ACTION_TIMEOUT_MS;
+        for (App peer : readWindows().captions.keySet()) {
+            if (peer == selected || peer.state != State.OPEN) continue;
+            peer.keepCaptionUntil = until;
+            peers.add(peer);
         }
-        // On this firmware Home sends the freeform workspace to the background as a
-        // group. Remember each managed window so its existing task can be reopened.
-        homeShown();
+        return peers;
     }
 
-    private static boolean ready(AccessibilityWindowInfo window) {
-        return window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
-            && (window.isActive() || window.isFocused());
-    }
-
-    private void invokeCaptionAction(boolean maximize) {
-        if (pendingAction != null) return;
-        Caption target = current;
-        if (target == null) {
-            report(R.string.desktop_float_action_unavailable);
-            return;
+    private void resumePeers(List<App> peers) {
+        WindowState snapshot = readWindows();
+        for (App peer : peers) {
+            if (apps.get(peer.packageName) != peer || peer.state != State.OPEN || peer.reflow) continue;
+            // Huawei can leave a peer drawn above Home while its window drops
+            // out of the interactive list. Bring its existing task forward.
+            if (!snapshot.captions.containsKey(peer)) queue(peer, null);
         }
-        pendingAction = target;
-        hideCaption();
-        // Huawei handles these buttons in the caption's touch listener. Wait
-        // for the overlay to detach and disappear from the window list.
-        main.postDelayed(() -> tapCaptionButton(target, maximize), 180);
+        schedule(0);
     }
 
-    private Caption activeCaption(Caption target) {
-        Caption active = focusedCaption();
-        return active != null && active.windowId == target.windowId && active.app == target.app ? active : null;
-    }
-
-    private void tapCaptionButton(Caption target, boolean maximize) {
-        if (pendingAction != target) return;
-        Caption active = activeCaption(target);
-        if (active == null) {
-            finishCaptionAction(target, false);
-            return;
-        }
-        Rect button = maximize ? active.maximize : active.close;
-        if (!active.bounds.contains(button) || !unobstructed(active.windowId, button.centerX(), button.centerY())) {
-            finishCaptionAction(target, false);
-            return;
-        }
-        Path point = new Path();
-        point.moveTo(button.exactCenterX(), button.exactCenterY());
-        GestureDescription gesture = new GestureDescription.Builder()
-            .addStroke(new GestureDescription.StrokeDescription(point, 0, 45))
-            .build();
-        boolean accepted = dispatchGesture(gesture, new GestureResultCallback() {
-            @Override public void onCompleted(GestureDescription gesture) {
-                main.postDelayed(() -> finishCaptionAction(target, true), 300);
-            }
-            @Override public void onCancelled(GestureDescription gesture) {
-                finishCaptionAction(target, false);
-            }
-        }, main);
-        if (!accepted) finishCaptionAction(target, false);
-    }
-
-    private boolean unobstructed(int windowId, int x, int y) {
-        List<AccessibilityWindowInfo> windows = getWindows();
-        Rect bounds = new Rect();
-        try {
-            // Accessibility lists higher layers first. A floating overlay from
-            // another app can cover a point without hiding the underlying node.
-            for (AccessibilityWindowInfo window : windows) {
-                if (window.getId() == windowId) return ready(window);
-                window.getBoundsInScreen(bounds);
-                if (bounds.contains(x, y)) return false;
-            }
-            return false;
-        } finally { for (AccessibilityWindowInfo window : windows) window.recycle(); }
-    }
-
-    private void finishCaptionAction(Caption target, boolean delivered) {
-        if (pendingAction != target) return;
-        pendingAction = null;
-        if (delivered && activeCaption(target) == null) apps.remove(target.app.packageName, target.app);
-        else report(R.string.desktop_float_action_unavailable);
+    private void markMinimized(App app) {
+        app.state = State.MINIMIZED;
+        app.reflow = false;
+        app.seenHidden = false;
+        app.keepCaptionUntil = 0;
         refreshDesktop();
+    }
+
+    private void startAction(App app, Control control) {
+        if (pending != null || app.state != State.OPEN) return;
+        Caption caption = readWindows().captions.get(app);
+        if (caption == null) return;
+        Action action = new Action(app, control, caption.id, control == Control.REFLOW ? phoneBounds(app.slot) : null);
+        pending = action;
+        if (caption.focused) {
+            useControl(action);
+            return;
+        }
+        // The cover is touch-transparent at the native drag handle. Focus the
+        // exact window before invoking any window-management action.
+        if (!tap(action, caption, caption.strip.centerX(), caption.strip.centerY(),
+                () -> main.postDelayed(() -> useControl(action), 125))) finishAction(action, false);
+    }
+
+    private Caption activeCaption(Action action) {
+        Caption caption = readWindows().captions.get(action.app);
+        return caption != null && caption.id == action.windowId && caption.focused ? caption : null;
+    }
+
+    private void useControl(Action action) {
+        if (pending != action) return;
+        Caption caption = activeCaption(action);
+        if (caption == null) {
+            finishAction(action, false);
+            return;
+        }
+        if (action.control == Control.MINIMIZE) {
+            action.peers = holdPeerCaptions(action.app);
+            if (!performGlobalAction(GLOBAL_ACTION_HOME)) finishAction(action, false);
+            else verifyAction(action, SystemClock.uptimeMillis() + ACTION_TIMEOUT_MS);
+            return;
+        }
+        action.app.bar.makeNativeButtonsTouchable(true);
+        main.postDelayed(() -> tapNativeButton(action), 90);
+    }
+
+    private void tapNativeButton(Action action) {
+        if (pending != action) return;
+        Caption caption = activeCaption(action);
+        if (caption == null) {
+            finishAction(action, false);
+            return;
+        }
+        Rect button = action.control == Control.CLOSE ? caption.close : caption.maximize;
+        if (!caption.strip.contains(button)
+                || !tap(action, caption, button.centerX(), button.centerY(), () -> {
+                    action.app.bar.makeNativeButtonsTouchable(false);
+                    main.postDelayed(() -> verifyAction(action, SystemClock.uptimeMillis() + ACTION_TIMEOUT_MS), 120);
+                })) {
+            finishAction(action, false);
+        }
+    }
+
+    private boolean tap(Action action, Caption caption, int x, int y, Runnable completed) {
+        if (!caption.exposed.contains(x, y)) return false;
+        Path point = new Path();
+        point.moveTo(x, y);
+        GestureDescription gesture = new GestureDescription.Builder()
+            .addStroke(new GestureDescription.StrokeDescription(point, 0, 45)).build();
+        return dispatchGesture(gesture, new GestureResultCallback() {
+            @Override public void onCompleted(GestureDescription gesture) {
+                if (pending == action) completed.run();
+            }
+            @Override public void onCancelled(GestureDescription gesture) { finishAction(action, false); }
+        }, main);
+    }
+
+    private void verifyAction(Action action, long deadline) {
+        if (pending != action) return;
+        WindowState snapshot = readWindows();
+        Caption caption = snapshot.captions.get(action.app);
+        boolean done;
+        switch (action.control) {
+            case MINIMIZE:
+            case CLOSE:
+                done = caption == null;
+                break;
+            default:
+                done = snapshot.fullscreen.contains(action.app);
+                break;
+        }
+        if (done || SystemClock.uptimeMillis() >= deadline) finishAction(action, done);
+        else main.postDelayed(() -> verifyAction(action, deadline), 115);
+    }
+
+    private void finishAction(Action action, boolean done) {
+        if (pending != action) return;
+        pending = null;
+        action.app.bar.makeNativeButtonsTouchable(false);
+        if (!done) report(R.string.desktop_float_action_unavailable);
+        else if (action.control == Control.MINIMIZE) {
+            markMinimized(action.app);
+            action.app.seenHidden = true;
+            main.postDelayed(() -> resumePeers(action.peers), 220);
+        } else if (action.control == Control.REFLOW) queue(action.app, action.reflowBounds);
+        else forget(action.app);
         schedule(0);
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (bar != null && hasActiveApps()) schedule(35);
+        if (connected == this && !apps.isEmpty()) schedule(18);
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
-        if (bar != null && hasActiveApps()) schedule(35);
-    }
-
-    private boolean hasActiveApps() {
-        for (App app : apps.values()) if (app.state != State.MINIMIZED) return true;
-        return false;
+        if (connected == this && !apps.isEmpty()) schedule(0);
     }
 
     private void schedule(long delay) {
-        main.removeCallbacks(reconcile);
-        main.postDelayed(reconcile, delay);
+        if (delay == 0) main.removeCallbacks(reconcile);
+        if (!main.hasCallbacks(reconcile)) main.postDelayed(reconcile, delay);
     }
 
-    private void updateCaption() {
-        if (pendingAction != null) return;
-        if (bar == null || !hasActiveApps()) {
-            hideCaption();
-            return;
-        }
-        current = focusedCaption();
-        if (current != null) {
-            current.app.state = State.OPEN;
-            if (opening == current.app) opening = null;
-            bar.show(current.bounds, current.maximize, current.close);
-        } else bar.hide();
-
-        if (opening == null) return;
-        if (SystemClock.uptimeMillis() < deadline) {
-            schedule(200);
-        } else {
-            apps.remove(opening.packageName, opening);
-            opening = null;
-            refreshDesktop();
-            report(R.string.desktop_float_unavailable);
-        }
-    }
-
-    private Caption focusedCaption() {
-        List<AccessibilityWindowInfo> windows = getWindows();
-        try {
-            for (AccessibilityWindowInfo window : windows) {
-                if (!ready(window)) continue;
-                AccessibilityNodeInfo root = window.getRoot();
-                if (root == null) continue;
-                try {
-                    CharSequence name = root.getPackageName();
-                    App app = name == null ? null : apps.get(name.toString());
-                    if (app == null || app.state == State.MINIMIZED) continue;
-                    Rect caption = visibleBounds(root, CAPTION_ID, false);
-                    if (caption == null) continue;
-                    Rect maximize = visibleBounds(root, MAXIMIZE_ID, true);
-                    Rect close = visibleBounds(root, CLOSE_ID, true);
-                    if (maximize != null && close != null)
-                        return new Caption(app, window.getId(), caption, maximize, close);
-                } finally { root.recycle(); }
+    private void updateWindows() {
+        if (apps.isEmpty()) return;
+        Point size = readDisplay();
+        if (!display.equals(size)) {
+            display.set(size.x, size.y);
+            for (App app : apps.values()) app.keepCaptionUntil = 0;
+            // A native fullscreen transition can itself rotate the display briefly.
+            if (pending == null || pending.control != Control.REFLOW) {
+                for (App app : apps.values()) app.reflow = app.state == State.OPEN;
+                reflowAt = SystemClock.uptimeMillis() + 350;
             }
-            return null;
+        }
+
+        WindowState state = readWindows();
+        lastFocused = state.focused;
+        boolean changed = false;
+        long now = SystemClock.uptimeMillis();
+        for (App app : apps.values()) {
+            Caption caption = state.captions.get(app);
+            if (caption == null) {
+                if (now >= app.keepCaptionUntil) app.bar.hide();
+                else schedule(95);
+                if (app.state == State.MINIMIZED) app.seenHidden = true;
+                continue;
+            }
+            app.windowId = caption.id;
+            if (now >= app.keepCaptionUntil || app.state == State.OPENING) app.keepCaptionUntil = 0;
+            app.bar.show(caption.strip, caption.maximize, caption.close, caption.exposed);
+            if (app.state == State.MINIMIZED && app.seenHidden) {
+                app.state = State.OPEN;
+                changed = true;
+            }
+        }
+        if (changed) refreshDesktop();
+
+        if (launching != null) {
+            Caption caption = state.captions.get(launching);
+            if (caption != null) {
+                App ready = launching;
+                launching = null;
+                ready.state = State.OPEN;
+            } else if (SystemClock.uptimeMillis() >= launchDeadline) {
+                failLaunch(launching);
+            }
+        }
+        if (pending == null && launching == null && waiting.isEmpty()) reflowOne(state);
+        launchNext();
+        if (pending != null || launching != null || !waiting.isEmpty()
+                || SystemClock.uptimeMillis() < reflowAt) schedule(95);
+    }
+
+    private void reflowOne(WindowState state) {
+        if (SystemClock.uptimeMillis() < reflowAt) return;
+        NotebookDesktopActivity host = desktop.get();
+        for (App app : apps.values()) {
+            if (!app.reflow) continue;
+            Caption caption = state.captions.get(app);
+            if (caption == null) {
+                if (host != null && host.hasWindowFocus()) {
+                    queue(app, null);
+                    return;
+                }
+                continue;
+            }
+            app.reflow = false;
+            Rect bounds = phoneBounds(app.slot);
+            if (Math.abs(caption.frame.width() - bounds.width()) > 16
+                    || Math.abs(caption.frame.height() - bounds.height()) > 16
+                    || Math.abs(caption.frame.centerX() - bounds.centerX()) > 32) {
+                startAction(app, Control.REFLOW);
+                return;
+            }
+        }
+    }
+
+    private WindowState readWindows() {
+        WindowState state = new WindowState();
+        List<AccessibilityWindowInfo> windows = getWindows();
+        Set<Integer> ids = new HashSet<>();
+        for (AccessibilityWindowInfo window : windows) ids.add(window.getId());
+        Region available = new Region(0, 0, display.x, display.y);
+        String overlayTitle = getString(R.string.desktop_float_service_title);
+        Rect frame = new Rect();
+        try {
+            // Layers are returned from top to bottom. Clip our drawing and hit
+            // targets wherever an app or system window covers this caption.
+            for (AccessibilityWindowInfo window : windows) {
+                if (window.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY
+                        && TextUtils.equals(overlayTitle, window.getTitle())) continue;
+                window.getBoundsInScreen(frame);
+                if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    readApplication(state, window, frame, available, ids);
+                }
+                available.op(frame, Region.Op.DIFFERENCE);
+                if (available.isEmpty()) break;
+            }
+            return state;
         } finally { for (AccessibilityWindowInfo window : windows) window.recycle(); }
     }
 
-    private static Rect visibleBounds(AccessibilityNodeInfo root, String viewId, boolean button) {
+    private void readApplication(WindowState state, AccessibilityWindowInfo window, Rect frame,
+            Region available, Set<Integer> visibleIds) {
+        AccessibilityNodeInfo root = window.getRoot();
+        if (root == null) return;
+        try {
+            CharSequence name = root.getPackageName();
+            App app = name == null ? null : apps.get(name.toString());
+            if (app == null || state.captions.containsKey(app)) return;
+            Rect strip = visibleBounds(root, CAPTION_ID);
+            boolean focused = window.isFocused() || window.isActive();
+            if (strip == null) {
+                if (focused && frame.width() >= display.x - 32 && frame.height() >= display.y - 80)
+                    state.fullscreen.add(app);
+                return;
+            }
+            if (app.windowId >= 0 && app.windowId != window.getId() && visibleIds.contains(app.windowId)) return;
+            Rect maximize = visibleBounds(root, MAXIMIZE_ID);
+            Rect close = visibleBounds(root, CLOSE_ID);
+            if (maximize == null || close == null) return;
+            Region exposed = new Region(available);
+            if (!exposed.op(strip, Region.Op.INTERSECT)) return;
+            Rect appFrame = new Rect();
+            root.getBoundsInScreen(appFrame);
+            if (appFrame.isEmpty()) appFrame.set(frame);
+            state.captions.put(app, new Caption(window.getId(), focused, appFrame, strip, maximize, close, exposed));
+            if (focused) state.focused = app;
+        } finally { root.recycle(); }
+    }
+
+    private static Rect visibleBounds(AccessibilityNodeInfo root, String viewId) {
         List<AccessibilityNodeInfo> matches = root.findAccessibilityNodeInfosByViewId(viewId);
         try {
             for (AccessibilityNodeInfo node : matches) {
-                if (!node.isVisibleToUser() || (button && !node.isClickable())) continue;
+                if (!node.isVisibleToUser()) continue;
                 Rect bounds = new Rect();
                 node.getBoundsInScreen(bounds);
                 if (!bounds.isEmpty()) return bounds;
@@ -342,14 +591,20 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         } finally { for (AccessibilityNodeInfo node : matches) node.recycle(); }
     }
 
-    private void report(int message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
-
-    private void hideCaption() {
-        current = null;
-        if (bar != null) bar.hide();
+    private void forget(App app) {
+        apps.remove(app.packageName, app);
+        waiting.remove(app);
+        app.bar.hide();
+        if (lastFocused == app) lastFocused = null;
+        refreshDesktop();
     }
 
-    @Override public void onInterrupt() { hideCaption(); }
+    private void report(int message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
+
+    @Override public void onInterrupt() {
+        // Window visibility remains authoritative if Android interrupts feedback.
+        schedule(0);
+    }
 
     @Override public boolean onUnbind(Intent intent) {
         release();
@@ -363,11 +618,12 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
 
     private void release() {
         main.removeCallbacksAndMessages(null);
-        hideCaption();
-        bar = null;
+        for (App app : apps.values()) app.bar.hide();
         apps.clear();
-        opening = null;
-        pendingAction = null;
+        waiting.clear();
+        launching = null;
+        lastFocused = null;
+        pending = null;
         if (connected == this) {
             connected = null;
             refreshDesktop();

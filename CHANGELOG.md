@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.7 — Three floating apps in landscape (2026-12-02)
+
+- Keep Scriflow’s title bar attached to each floating app during focus changes and
+  native window actions. The controls and restore bubble use circular buttons.
+- In landscape, open up to three compatible apps side by side in narrow,
+  portrait-shaped windows. Use **Open apps side by side** from the Apps page.
+- Check the Android window before completing Full screen, Minimize, and Close.
+- Android versionCode 145. [Launcher alpha notes](docs/releases/0.51.0-alpha.7.md)
+
 ## 0.51.0-alpha.6 — Phone-shaped floating apps (2026-12-02)
 
 - Press and hold an icon on the MatePad Paper Apps page to open an app in a

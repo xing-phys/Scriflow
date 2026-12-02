@@ -110,6 +110,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".notebook.NotebookDesktopFloatingLaunchActivity" android:exported="false"
+            android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="${applicationId}.floating.launch" android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".notebook.NotebookDesktopActivity" android:exported="true"
             android:screenOrientation="behind" android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.desktop" android:excludeFromRecents="true">

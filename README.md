@@ -12,7 +12,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.50.0-rc.3">Get the release candidate</a></strong>
-  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.0-alpha.6">Desktop alpha</a>
+  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.0-alpha.7">Desktop alpha</a>
   &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/latest">Stable release</a>
   &nbsp; · &nbsp; <a href="docs/user-guide.md">User guide</a>
   &nbsp; · &nbsp; <a href="#build-and-contribute">Contribute</a>
@@ -68,7 +68,7 @@ Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W
 
 The current release candidate is **0.50.0-rc.3**. Physical tablet acceptance of this build is pending. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.50.0-rc.3.md) · [Changelog](CHANGELOG.md)
 
-The **0.51.0-alpha.6** desktop preview opens apps in phone-shaped windows on MatePad Paper. Swipe left from Home to open Apps, then press and hold an icon and choose **Open in floating window**. Android asks you to enable Scriflow’s floating app controls once. Tap the status strip and open **Settings → Desktop → Default Home app** to choose Scriflow as your launcher. [Desktop alpha notes](docs/releases/0.51.0-alpha.6.md)
+The **0.51.0-alpha.7** desktop preview fits up to three phone-shaped app windows side by side in landscape on MatePad Paper. Swipe left from Home, then press and hold an app icon on the Apps page. Choose **Open apps side by side** to open a group. Android asks you to enable Scriflow’s floating app controls once. Tap the status strip and open **Settings → Desktop → Default Home app** to choose Scriflow as your launcher. [Desktop alpha notes](docs/releases/0.51.0-alpha.7.md)
 
 ## Install and update
 
