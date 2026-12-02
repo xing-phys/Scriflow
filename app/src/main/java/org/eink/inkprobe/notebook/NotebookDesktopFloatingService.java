@@ -40,6 +40,7 @@ import org.eink.inkprobe.R;
 /** Tracks the native windows opened from Scriflow and keeps their controls attached. */
 public final class NotebookDesktopFloatingService extends AccessibilityService {
     static final int WINDOW_LIMIT = 3;
+    private static final int ANDROID_FULLSCREEN = 1;
     private static final int ANDROID_FREEFORM = 5;
     private static final String WINDOW_MODE_OPTION = "android.activity.windowingMode";
     private static final String CAPTION_ID = "androidhwext:id/caption";
@@ -98,6 +99,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         final int windowId;
         final Rect reflowBounds;
         List<App> peers = Collections.emptyList();
+        boolean redrawRequested, redrawStarted;
 
         Action(App app, Control control, int windowId, Rect reflowBounds) {
             this.app = app;
@@ -230,16 +232,22 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         }
         // Huawei only applies new bounds to the foreground task when another
         // Activity launches it. This host finishes before drawing a window.
-        try {
-            startActivity(new Intent(this, NotebookDesktopFloatingLaunchActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
+        try { openLaunchActivity(); }
+        catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
             failLaunch(app);
         }
     }
 
-    void launchAfterRotation(Activity host) {
-        if (launching != null && launching.launchBounds != null) startQueuedApp(host, launching);
+    private void openLaunchActivity() {
+        startActivity(new Intent(this, NotebookDesktopFloatingLaunchActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+    }
+
+    void launchFromWindowHost(Activity host) {
+        Action action = pending;
+        if (action != null && action.redrawRequested && !action.redrawStarted) {
+            resumeFullscreen(host, action);
+        } else if (launching != null && launching.launchBounds != null) startQueuedApp(host, launching);
     }
 
     private void startQueuedApp(Activity host, App app) {
@@ -417,8 +425,39 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
                 done = snapshot.fullscreen.contains(action.app);
                 break;
         }
-        if (done || SystemClock.uptimeMillis() >= deadline) finishAction(action, done);
+        if (done && action.control == Control.FULL_SCREEN && !action.redrawRequested) {
+            requestFullscreenRedraw(action);
+        } else if (done || SystemClock.uptimeMillis() >= deadline) finishAction(action, done);
         else main.postDelayed(() -> verifyAction(action, deadline), 115);
+    }
+
+    private void requestFullscreenRedraw(Action action) {
+        // MatePad can finish the resize but keep displaying the frozen thumbnail
+        // of the old window. Bringing the same fullscreen task to the front
+        // from an invisible activity makes the system replace that surface.
+        action.redrawRequested = true;
+        try { openLaunchActivity(); }
+        catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
+            finishAction(action, false);
+            return;
+        }
+        main.postDelayed(() -> {
+            if (pending == action && !action.redrawStarted) finishAction(action, false);
+        }, ACTION_TIMEOUT_MS);
+    }
+
+    private void resumeFullscreen(Activity host, Action action) {
+        action.redrawStarted = true;
+        Intent intent = new Intent(action.app.intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Bundle options = ActivityOptions.makeBasic().toBundle();
+        options.putInt(WINDOW_MODE_OPTION, ANDROID_FULLSCREEN);
+        try { host.startActivity(intent, options); }
+        catch (ActivityNotFoundException | SecurityException | IllegalArgumentException unavailable) {
+            finishAction(action, false);
+            return;
+        }
+        long deadline = SystemClock.uptimeMillis() + ACTION_TIMEOUT_MS;
+        main.postDelayed(() -> verifyAction(action, deadline), 120);
     }
 
     private void finishAction(Action action, boolean done) {
@@ -457,7 +496,10 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
             for (App app : apps.values()) app.keepCaptionUntil = 0;
             // A native fullscreen transition can itself rotate the display briefly.
             if (pending == null || pending.control != Control.REFLOW) {
-                for (App app : apps.values()) app.reflow = app.state == State.OPEN;
+                for (App app : apps.values()) {
+                    boolean expanding = pending != null && pending.control == Control.FULL_SCREEN && pending.app == app;
+                    app.reflow = app.state == State.OPEN && !expanding;
+                }
                 reflowAt = SystemClock.uptimeMillis() + 350;
             }
         }

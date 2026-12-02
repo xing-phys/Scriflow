@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.8 — Fullscreen rendering on MatePad Paper (2026-12-02)
+
+- Replace the frozen floating-window image that Huawei could leave over a black
+  background when switching to fullscreen. Bring the same running task forward
+  so it draws at fullscreen size.
+- Android versionCode 146. [Launcher alpha notes](docs/releases/0.51.0-alpha.8.md)
+
 ## 0.51.0-alpha.7 — Three floating apps in landscape (2026-12-02)
 
 - Keep Scriflow’s title bar attached to each floating app during focus changes and
