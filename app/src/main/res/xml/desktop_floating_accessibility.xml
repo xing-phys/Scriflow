@@ -6,4 +6,4 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/desktop_float_service_description"
-    android:notificationTimeout="35" />
+    android:notificationTimeout="0" />

@@ -25,11 +25,8 @@
     <string name="desktop_float_choose_limit">Choose up to three apps.</string>
     <string name="desktop_float_window_limit">Minimize or close a window to open another.</string>
     <string name="desktop_float_portrait_unavailable">This app opens full screen on MatePad Paper.</string>
-    <string name="desktop_float_full_screen">Full screen</string>
-    <string name="desktop_float_minimize">Minimize</string>
-    <string name="desktop_float_close">Close window</string>
     <string name="desktop_float_service_title">Scriflow floating app controls</string>
-    <string name="desktop_float_service_description">Find the title bars of floating apps you open from Scriflow and operate their native window controls.</string>
+    <string name="desktop_float_service_description">Track floating apps opened from Scriflow, restore minimized apps, and help Huawei’s Full screen control finish drawing.</string>
     <string name="desktop_float_setup">Enable Scriflow floating app controls in Android Accessibility settings. Return to Apps and choose Open in floating window again.</string>
     <string name="desktop_float_open_settings">Open Accessibility settings</string>
     <string name="desktop_float_unavailable">Floating window controls are unavailable for this app.</string>
