@@ -137,7 +137,7 @@ final class NotebookDesktopApps extends GridView {
         List<CharSequence> choices = new ArrayList<>();
         choices.add(host.getText(R.string.desktop_float_open_normal));
         choices.add(host.getText(R.string.desktop_float_open));
-        if (landscape && supportsPortrait(app)) choices.add(host.getText(R.string.desktop_float_open_side_by_side));
+        if (landscape && supportsFloating(app)) choices.add(host.getText(R.string.desktop_float_open_side_by_side));
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle(app.title)
             .setItems(choices.toArray(new CharSequence[0]), (ignored, index) -> {
                 if (index == 0) open(app);
@@ -153,7 +153,7 @@ final class NotebookDesktopApps extends GridView {
         entries.add(first);
         packages.add(first.source.activityInfo.packageName);
         for (Entry app : apps) {
-            if (supportsPortrait(app) && packages.add(app.source.activityInfo.packageName)) entries.add(app);
+            if (supportsFloating(app) && packages.add(app.source.activityInfo.packageName)) entries.add(app);
         }
         CharSequence[] titles = entries.stream().map(app -> app.title).toArray(CharSequence[]::new);
         boolean[] checked = new boolean[titles.length];
@@ -181,8 +181,13 @@ final class NotebookDesktopApps extends GridView {
         NotebookUi.show(picker);
     }
 
-    private static boolean supportsPortrait(Entry app) {
-        int orientation = app.source.activityInfo.screenOrientation;
+    private static boolean supportsFloating(Entry app) {
+        ActivityInfo info = app.source.activityInfo;
+        // Android Files launches a separate document task and discards the
+        // floating window options. Huawei Files has a separate launcher entry.
+        if (info.packageName.equals("com.android.documentsui") || info.packageName.equals("com.google.android.documentsui"))
+            return false;
+        int orientation = info.screenOrientation;
         return orientation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             && orientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             && orientation != ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
@@ -192,7 +197,7 @@ final class NotebookDesktopApps extends GridView {
     private void openFloating(List<Entry> selected) {
         List<NotebookDesktopFloatingService.App> destinations = new ArrayList<>();
         for (Entry app : selected) {
-            if (!supportsPortrait(app)) {
+            if (!supportsFloating(app)) {
                 Toast.makeText(host, R.string.desktop_float_portrait_unavailable, Toast.LENGTH_SHORT).show();
                 return;
             }

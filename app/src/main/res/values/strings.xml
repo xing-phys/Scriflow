@@ -24,7 +24,7 @@
     <string name="desktop_float_open_windows">Open windows</string>
     <string name="desktop_float_choose_limit">Choose up to three apps.</string>
     <string name="desktop_float_window_limit">Minimize or close a window to open another.</string>
-    <string name="desktop_float_portrait_unavailable">This app requires landscape. Open it full screen.</string>
+    <string name="desktop_float_portrait_unavailable">This app opens full screen on MatePad Paper.</string>
     <string name="desktop_float_full_screen">Full screen</string>
     <string name="desktop_float_minimize">Minimize</string>
     <string name="desktop_float_close">Close window</string>
