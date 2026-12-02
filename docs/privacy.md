@@ -245,6 +245,12 @@ scheme. Eudic handles its own permissions, storage and any network use. Text
 extraction stays on the tablet; Scriflow does not upload PDFs or run cloud OCR.
 The clipboard changes only when you explicitly tap Copy.
 
+On MatePad Paper, floating apps can use the optional **Scriflow floating app
+controls** Accessibility service. You enable it in Android Accessibility
+settings. Scriflow checks the focused app's package and locates its native
+title-bar buttons by identifier before tapping them. Window-control checks and
+floating sessions stay in memory on the tablet.
+
 Development builds include diagnostic screens and checks. Diagnostics can
 export firmware metadata and captured diagnostic handwriting when explicitly
 used. These tools are excluded from release entry points. Before sharing a bug

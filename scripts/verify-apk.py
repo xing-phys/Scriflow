@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = 'org.eink.inkprobe'
 LAUNCHER = PACKAGE + '.notebook.NotebookLibraryActivity'
 HOME = PACKAGE + '.notebook.NotebookDesktopActivity'
+FLOATING_SERVICE = PACKAGE + '.notebook.NotebookDesktopFloatingService'
 PDF_IMPORT = PACKAGE + '.notebook.NotebookPdfImportActivity'
 EBOOK_IMPORT = PACKAGE + '.notebook.NotebookEbookImportActivity'
 NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
@@ -259,6 +260,15 @@ def verify_manifest(manifest, badging, variant, version):
             and download_service.attributes.get('android:exported') == 0
             and download_service.attributes.get('android:foregroundServiceType') == 1,
             'Downloads require an unexported dataSync foreground service.')
+    floating_service = next((item for item in components if component_name(item) == FLOATING_SERVICE), None)
+    require(floating_service is not None and floating_service.tag == 'service'
+            and bool(floating_service.attributes.get('android:exported'))
+            and floating_service.attributes.get('android:permission') == 'android.permission.BIND_ACCESSIBILITY_SERVICE'
+            and {element.attributes.get('android:name') for element in floating_service.walk() if element.tag == 'action'}
+                == {'android.accessibilityservice.AccessibilityService'}
+            and any(element.tag == 'meta-data' and element.attributes.get('android:name') == 'android.accessibilityservice'
+                    and 'android:resource' in element.attributes for element in floating_service.children),
+            'Floating app controls must be bindable only by Android Accessibility.')
     update_service = next((item for item in components if component_name(item) == PACKAGE + '.notebook.NotebookUpdateService'), None)
     require(update_service is not None and update_service.tag == 'service'
             and update_service.attributes.get('android:exported') == 0
@@ -326,7 +336,8 @@ def verify_manifest(manifest, badging, variant, version):
                 child.tag == 'intent-filter' for child in component.children)
             if bool(component.attributes.get('android:exported', default_exported)):
                 exported.add(component_name(component))
-        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT}, f'Release APK exports unexpected components: {sorted(exported)}.')
+        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT, FLOATING_SERVICE},
+                f'Release APK exports unexpected components: {sorted(exported)}.')
     ebook_import = next(component for component in components if component_name(component) == EBOOK_IMPORT)
     ebook_types = {'application/epub+zip', 'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook',
                    'application/x-fictionbook+xml', 'image/vnd.djvu', 'image/x-djvu',

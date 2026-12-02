@@ -98,6 +98,12 @@
         <service android:name=".notebook.NotebookShareService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="true" />
         <service android:name=".notebook.NotebookDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".notebook.NotebookUpdateService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".notebook.NotebookDesktopFloatingService" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/desktop_float_service_title">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/desktop_floating_accessibility" />
+        </service>
         <activity android:name=".notebook.NotebookLibraryActivity" android:exported="true" android:screenOrientation="behind">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

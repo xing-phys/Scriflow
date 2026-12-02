@@ -1,6 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -60,6 +61,12 @@ final class NotebookDesktopApps extends GridView {
         setOverScrollMode(OVER_SCROLL_NEVER);
         setAdapter(entries);
         setOnItemClickListener((parent, view, position, id) -> open(entries.getItem(position)));
+        if (NotebookDesktopFloatingService.supported(host)) {
+            setOnItemLongClickListener((parent, view, position, id) -> {
+                showWindowChoices(entries.getItem(position));
+                return true;
+            });
+        }
     }
 
     void refresh() {
@@ -116,15 +123,55 @@ final class NotebookDesktopApps extends GridView {
             host.startActivity(new Intent(app.intent)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
             host.overridePendingTransition(0, 0);
-            List<String> keys = recentKeys();
-            keys.remove(app.key());
-            keys.add(0, app.key());
-            if (keys.size() > 8) keys.subList(8, keys.size()).clear();
-            history.edit().putString("recent", String.join("\n", keys)).apply();
+            remember(app);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Toast.makeText(host, R.string.desktop_app_unavailable, Toast.LENGTH_SHORT).show();
             refresh();
         }
+    }
+
+    private void showWindowChoices(Entry app) {
+        CharSequence[] choices = {host.getText(R.string.desktop_float_open_normal), host.getText(R.string.desktop_float_open)};
+        AlertDialog dialog = new AlertDialog.Builder(host).setTitle(app.title)
+            .setItems(choices, (ignored, index) -> {
+                if (index == 0) open(app);
+                else openFloating(app);
+            }).setNegativeButton(android.R.string.cancel, null).create();
+        NotebookUi.show(dialog);
+    }
+
+    private void openFloating(Entry app) {
+        NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
+        if (service == null) {
+            AlertDialog setup = new AlertDialog.Builder(host).setTitle(R.string.desktop_float_service_title)
+                .setMessage(R.string.desktop_float_setup).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.desktop_float_open_settings, (ignored, which) -> {
+                    try { host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                    catch (ActivityNotFoundException unavailable) {
+                        Toast.makeText(host, R.string.desktop_float_unavailable, Toast.LENGTH_SHORT).show();
+                    }
+                }).create();
+            NotebookUi.show(setup);
+            return;
+        }
+        Intent destination = new Intent(app.intent);
+        if (destination.getComponent() == null) {
+            ActivityInfo resolved = app.source.activityInfo;
+            if (resolved == null || !resolved.exported) {
+                Toast.makeText(host, R.string.desktop_float_unavailable, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            destination.setClassName(resolved.packageName, resolved.name);
+        }
+        if (service.open(host, destination, app.title)) remember(app);
+    }
+
+    private void remember(Entry app) {
+        List<String> keys = recentKeys();
+        keys.remove(app.key());
+        keys.add(0, app.key());
+        if (keys.size() > 8) keys.subList(8, keys.size()).clear();
+        history.edit().putString("recent", String.join("\n", keys)).apply();
     }
 
     void bindIcon(ImageView view, Entry app) {

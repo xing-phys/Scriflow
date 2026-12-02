@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-alpha.6 — Phone-shaped floating apps (2026-12-02)
+
+- Press and hold an icon on the MatePad Paper Apps page to open an app in a
+  narrow, portrait-shaped window. The app lays out its content at phone width.
+- The title bar places full screen on the left and minimize and close on the
+  right. Restore minimized apps from the ball on the desktop edge.
+- Android versionCode 144. [Launcher alpha notes](docs/releases/0.51.0-alpha.6.md)
+
 ## 0.51.0-alpha.5 — Lunar calendar on Home (2026-12-02)
 
 - Use larger calendar cells that fill the month card. Each date shows its
