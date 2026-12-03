@@ -111,6 +111,7 @@ final class NotebookPageOverview extends Dialog {
         });
         header.addView(manageButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         closeButton = icon(NotebookIconDrawable.Icon.CLOSE, "Close pages", () -> { if (!busy) dismiss(); });
+        header.addView(closeButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         deviceStatus = new NotebookDeviceStatus(getContext(), () -> true);
         deviceStatus.setOnClickListener(v -> {
             if (busy) return;
@@ -120,7 +121,6 @@ final class NotebookPageOverview extends Dialog {
         LinearLayout deviceIsland = NotebookUi.statusIsland(getContext());
         deviceIsland.addView(deviceStatus, new LinearLayout.LayoutParams(-2, dp(24)));
         header.addView(deviceIsland, new LinearLayout.LayoutParams(-2, dp(32)));
-        header.addView(closeButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         root.addView(header, new LinearLayout.LayoutParams(-1, dp(54)));
 
         LinearLayout jump = new LinearLayout(getContext());

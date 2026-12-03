@@ -74,7 +74,8 @@ try:
     assert any('/.notebook.NotebookEbookActivity' in line for line in activity.splitlines() if 'mResumedActivity' in line)
     (ROOT/'build/ebook-reader-home-open.png').write_bytes(adb('exec-out','screencap','-p').stdout)
     print('PASS: An ebook on the homepage opens directly in the floating reader.',flush=True)
-    desktop();ebook_root();find(label('Import ebook'))
+    adb('shell','input','keyevent','KEYCODE_BACK')
+    desktop();tap(label('Ebooks'));find(label('Import ebook'))
     state_path='files/ebooks/'+report['book']+'/state';before=frame(state_path)[0]
     source=adb('exec-out','run-as',PACKAGE,'cat','files/ebooks/'+report['book']+'/source').stdout
     original_hash=hashlib.sha256(source).hexdigest()
