@@ -36,7 +36,7 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     private Page page;
     private boolean foreground, openingNote;
     private int noteRequest;
-    private boolean trackingSwipe, consumedSwipe;
+    private boolean trackingSwipe, consumedSwipe, swipeOpensApps;
     private float touchX, touchY;
 
     @Override public void onCreate(Bundle saved) {
@@ -48,7 +48,7 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         root.setBackgroundColor(NotebookDesktopUi.PAPER);
         addWorkspaceHeader(root);
 
-        apps = new NotebookDesktopApps(this);
+        apps = new NotebookDesktopApps(this, () -> { });
         dashboard = new NotebookDesktopDashboard(this, apps, this::openBookshelf,
             this::openWorkspace, this::openRecentNote, saved);
         FrameLayout content = new FrameLayout(this);
@@ -90,7 +90,10 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         dot.setTextSize(14);
         dot.setGravity(Gravity.CENTER);
         dot.setContentDescription(getString(R.string.desktop_show_page, getString(label)));
-        dot.setOnClickListener(view -> showPage(destination));
+        dot.setOnClickListener(view -> {
+            if (destination == Page.APPS) openApps();
+            else showPage(destination);
+        });
         return dot;
     }
 
@@ -144,6 +147,8 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
                 || tool == MotionEvent.TOOL_TYPE_UNKNOWN && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
             touchX = event.getX();
             touchY = event.getY();
+            NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
+            swipeOpensApps = page == Page.HOME || service != null && service.hasFloatingWindows();
         } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) {
             trackingSwipe = false;
         }
@@ -152,7 +157,7 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
             float dy = Math.abs(event.getY() - touchY);
             float slop = Math.max(ui.dp(14), ViewConfiguration.get(this).getScaledTouchSlop());
             if (Math.abs(dx) > slop && Math.abs(dx) > 1.35f * dy) {
-                boolean towardOtherPage = page == Page.HOME ? dx < 0 : dx > 0;
+                boolean towardOtherPage = dx < 0 ? swipeOpensApps : page == Page.APPS;
                 if (towardOtherPage) {
                     MotionEvent cancel = MotionEvent.obtain(event);
                     cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -167,13 +172,19 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         if (!consumedSwipe) return super.dispatchTouchEvent(event);
         if (action == MotionEvent.ACTION_UP) {
             if (trackingSwipe && Math.abs(dx) >= ui.dp(52)) {
-                if (page == Page.HOME && dx < 0) showPage(Page.APPS);
+                if (swipeOpensApps && dx < 0) openApps();
                 else if (page == Page.APPS && dx > 0) showPage(Page.HOME);
             }
             trackingSwipe = false;
             consumedSwipe = false;
         } else if (action == MotionEvent.ACTION_CANCEL) consumedSwipe = false;
         return true;
+    }
+
+    private void openApps() {
+        showPage(Page.APPS);
+        NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
+        if (service != null) service.showApps(this);
     }
 
     private void showPage(Page destination) {
@@ -195,6 +206,10 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     private void refreshPage() {
         if (page == Page.HOME) dashboard.refresh();
         if (page == Page.APPS) apps.refresh();
+    }
+
+    boolean isDesktopShowing() {
+        return foreground && !isFinishing() && !isDestroyed();
     }
 
     void refreshFloatingBubble() {

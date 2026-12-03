@@ -85,6 +85,10 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         NotebookCastController.focusChanged(this);
+        if (focused && (this instanceof NotebookActivity || this instanceof NotebookLibraryActivity)) {
+            NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
+            if (service != null) service.workspaceFocused(this);
+        }
     }
 
     protected boolean allowScreenCast() { return true; }

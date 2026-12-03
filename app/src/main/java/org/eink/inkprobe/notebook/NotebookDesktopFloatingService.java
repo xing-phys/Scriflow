@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,15 +40,13 @@ import org.eink.inkprobe.R;
 
 /** Tracks Huawei’s own floating windows opened from Scriflow. */
 public final class NotebookDesktopFloatingService extends AccessibilityService {
-    static final int WINDOW_LIMIT = 3;
     private static final int ANDROID_FREEFORM = 5;
     private static final String WINDOW_MODE_OPTION = "android.activity.windowingMode";
     private static final String CAPTION_ID = "androidhwext:id/caption";
-    private static final String MAXIMIZE_ID = "androidhwext:id/maximize_window";
     private static final long LAUNCH_TIMEOUT_MS = 6_000;
     private static final long ACTION_TIMEOUT_MS = 1_600;
     private static final long CLOSE_GRACE_MS = 400;
-    private static final int[] SLOT_ORDER = {1, 0, 2};
+    private static final long REFLOW_GRACE_MS = 5_000;
 
     private enum State { OPENING, OPEN, MINIMIZED }
 
@@ -55,12 +54,13 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         final Intent intent;
         final String packageName, title;
         private State state;
-        private int slot = -1, windowId = -1;
-        private boolean seenHidden, launched, reflow;
-        private Rect launchBounds, expectedBounds;
+        private int windowId = -1;
+        private final Point boundsDisplay = new Point();
+        private boolean seenHidden, launched, triedCornerResize, triedCaptionMove;
+        private Rect bounds, launchBounds, expectedBounds, rotationBounds;
         private long missingSince = -1;
 
-        App(Intent intent, String title) {
+        private App(Intent intent, String title) {
             this.intent = new Intent(intent);
             this.packageName = intent.getComponent().getPackageName();
             this.title = title;
@@ -83,20 +83,16 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
 
     private static final class WindowState {
         final Map<App, FloatingWindow> floating = new LinkedHashMap<>();
+        final Map<Integer, Rect> windowFrames = new LinkedHashMap<>();
         App focused, fullscreen;
         boolean desktopFocused, otherAppFocused;
     }
 
     private static final class Reflow {
         final App app;
-        final int windowId;
-        final Rect bounds;
-        boolean pressed;
 
-        Reflow(App app, int windowId, Rect bounds) {
+        Reflow(App app) {
             this.app = app;
-            this.windowId = windowId;
-            this.bounds = bounds;
         }
     }
 
@@ -112,10 +108,14 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         updateWindows();
     };
     private final Point display = new Point();
+    private final Point layoutDisplay = new Point();
     private App launching, lastFocused, redrawing;
     private List<App> lastVisible = Collections.emptyList();
-    private long launchDeadline, reflowAt;
+    private long launchDeadline, reflowAt, reflowDeadline;
+    private int layoutRotation;
     private Reflow reflowing;
+    private NotebookDesktopAppDrawer drawer;
+    private WeakReference<Activity> workspace = new WeakReference<>(null);
 
     static boolean supported(Context context) {
         // The standard freeform mode supplies native controls on the e-ink MatePad.
@@ -133,7 +133,9 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     static void detachDesktop(NotebookDesktopActivity host) {
-        if (desktop.get() == host) desktop.clear();
+        if (desktop.get() != host) return;
+        desktop.clear();
+        if (connected != null) connected.drawer.dismiss();
     }
 
     private static void refreshDesktop() {
@@ -151,37 +153,32 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         }
         Point size = readDisplay();
         display.set(size.x, size.y);
+        layoutDisplay.set(size.x, size.y);
+        layoutRotation = readRotation();
+        drawer = new NotebookDesktopAppDrawer(getSystemService(WindowManager.class));
         connected = this;
         refreshDesktop();
+    }
+
+    boolean hasFloatingWindows() {
+        for (App app : apps.values()) if (app.state == State.OPEN) return true;
+        return false;
+    }
+
+    void showApps(NotebookDesktopActivity host) {
+        if (!readWindows().floating.isEmpty()) drawer.show(host, readDisplay());
     }
 
     boolean open(Intent resolved, String title) {
         ComponentName component = resolved.getComponent();
         if (component == null || getPackageName().equals(component.getPackageName())) return false;
-        return openTogether(Collections.singletonList(new App(resolved, title)));
-    }
-
-    boolean openTogether(List<App> selected) {
         removeUnavailableApps();
-        int occupied = 0;
-        for (App app : apps.values()) if (app.state != State.MINIMIZED) occupied++;
-        for (App app : selected) {
-            App existing = apps.get(app.packageName);
-            if (existing == null || existing.state == State.MINIMIZED) occupied++;
+        App app = apps.get(component.getPackageName());
+        if (app == null) {
+            app = new App(resolved, title);
+            apps.put(app.packageName, app);
         }
-        if (occupied > WINDOW_LIMIT) {
-            report(R.string.desktop_float_window_limit);
-            return false;
-        }
-        for (App choice : selected) {
-            App app = apps.get(choice.packageName);
-            if (app == null) {
-                app = choice;
-                apps.put(app.packageName, app);
-            }
-            app.slot = assignSlot(app);
-            queue(app, null);
-        }
+        queue(app, null);
         refreshDesktop();
         schedule(0);
         return true;
@@ -194,18 +191,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         }
     }
 
-    private int assignSlot(App target) {
-        boolean[] used = new boolean[WINDOW_LIMIT];
-        for (App app : apps.values()) {
-            if (app != target && app.state != State.MINIMIZED && app.slot >= 0) used[app.slot] = true;
-        }
-        if (target.slot >= 0 && !used[target.slot]) return target.slot;
-        for (int slot : SLOT_ORDER) if (!used[slot]) return slot;
-        throw new IllegalStateException("No floating window slot");
-    }
-
     private void queue(App app, Rect bounds) {
-        app.reflow = false;
         app.launchBounds = bounds;
         app.state = State.OPENING;
         app.seenHidden = false;
@@ -251,7 +237,17 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         Intent intent = new Intent(app.intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (!app.launched) intent.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         ActivityOptions options = ActivityOptions.makeBasic();
-        app.expectedBounds = app.launchBounds == null ? phoneBounds(app.slot) : app.launchBounds;
+        if (app.launchBounds != null) app.expectedBounds = app.launchBounds;
+        else if (app.rotationBounds != null) app.expectedBounds = app.rotationBounds;
+        else if (app.bounds != null && app.boundsDisplay.equals(display)) app.expectedBounds = app.bounds;
+        else {
+            app.expectedBounds = placeNewWindow(app);
+            if (app.bounds != null) {
+                // A minimized task can return after the display has turned.
+                app.rotationBounds = app.expectedBounds;
+                reflowDeadline = SystemClock.uptimeMillis() + REFLOW_GRACE_MS;
+            }
+        }
         options.setLaunchBounds(app.expectedBounds);
         Bundle args = options.toBundle();
         args.putInt(WINDOW_MODE_OPTION, ANDROID_FREEFORM);
@@ -276,20 +272,116 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         return size;
     }
 
-    private Rect phoneBounds(int slot) {
+    private int readRotation() {
+        return getSystemService(WindowManager.class).getDefaultDisplay().getRotation();
+    }
+
+    private Rect workArea() {
         NotebookDesktopUi ui = new NotebookDesktopUi(this);
-        int padding = ui.dp(24);
-        int gutter = ui.dp(12);
-        boolean landscape = display.x > display.y;
-        int available = display.x - 2 * padding;
-        int width = Math.max(1, Math.min(ui.dp(360), Math.min((display.y - 2 * padding) / 2,
-            landscape ? (available - 2 * gutter) / WINDOW_LIMIT : available)));
-        int left = landscape
-            ? (display.x - (WINDOW_LIMIT * width + 2 * gutter)) / 2 + slot * (width + gutter)
-            : padding + slot * Math.max(0, (available - width) / 2);
-        int height = width * 2;
-        int top = (display.y - height) / 2;
-        return new Rect(left, top, left + width, top + height);
+        return new Rect(ui.dp(24), ui.dp(60), display.x - ui.dp(24), display.y - ui.dp(64));
+    }
+
+    private Rect placeNewWindow(App opening) {
+        Rect area = workArea();
+        NotebookDesktopUi ui = new NotebookDesktopUi(this);
+        int width = Math.min(ui.dp(360), area.height() / 2);
+        if (display.x < display.y) width = Math.min(width, (area.width() - ui.dp(12)) / 2);
+        Point size = opening.bounds == null ? new Point(width, width * 2) : portraitSize(opening.bounds, area);
+        List<Rect> occupied = new ArrayList<>();
+        for (App app : apps.values()) {
+            if (app != opening && app.state == State.OPEN && app.bounds != null) occupied.add(app.bounds);
+        }
+        return placeWindow(area, size.x, size.y, occupied);
+    }
+
+    private Rect placeWindow(Rect area, int width, int height, List<Rect> occupied) {
+        NotebookDesktopUi ui = new NotebookDesktopUi(this);
+        int step = ui.dp(76);
+        Set<Integer> xs = new LinkedHashSet<>();
+        Set<Integer> ys = new LinkedHashSet<>();
+        // Keep the center of the launcher reachable when opening the first app.
+        xs.add(area.right - width);
+        xs.add(area.left);
+        xs.add(area.centerX() - width / 2);
+        ys.add(area.centerY() - height / 2);
+        ys.add(area.top);
+        ys.add(area.bottom - height);
+        for (Rect window : occupied) {
+            xs.add(window.right + ui.dp(12));
+            xs.add(window.left - width - ui.dp(12));
+            xs.add(window.left + step);
+            xs.add(window.left - step);
+            ys.add(window.top + step);
+            ys.add(window.top - step);
+        }
+        Rect candidate = new Rect();
+        Rect best = new Rect();
+        long lowest = Long.MAX_VALUE;
+        for (int rawX : xs) {
+            int x = Math.max(area.left, Math.min(rawX, area.right - width));
+            for (int rawY : ys) {
+                int y = Math.max(area.top, Math.min(rawY, area.bottom - height));
+                candidate.set(x, y, x + width, y + height);
+                long overlap = 0;
+                for (Rect window : occupied) {
+                    int left = Math.max(candidate.left, window.left);
+                    int right = Math.min(candidate.right, window.right);
+                    int top = Math.max(candidate.top, window.top);
+                    int bottom = Math.min(candidate.bottom, window.bottom);
+                    if (right <= left || bottom <= top) continue;
+                    overlap += (long) (right - left) * (bottom - top);
+                    // Keep an exposed strip wide enough to tap past the neighboring resize edge.
+                    int exposedWidth = Math.max(left - window.left, window.right - right);
+                    int exposedHeight = Math.max(top - window.top, window.bottom - bottom);
+                    if (exposedWidth < step && exposedHeight < step) {
+                        overlap += (long) window.width() * window.height();
+                    }
+                }
+                if (overlap == 0) return new Rect(candidate);
+                if (overlap < lowest) {
+                    lowest = overlap;
+                    best.set(candidate);
+                }
+            }
+        }
+        return best;
+    }
+
+    private void planRotation(App fullscreen, long now) {
+        Rect area = workArea();
+        List<Rect> occupied = new ArrayList<>();
+        for (App app : apps.values()) {
+            Rect previous = app.bounds != null ? app.bounds : app.expectedBounds;
+            if (app == fullscreen || previous == null || app.state == State.MINIMIZED) continue;
+            // Android rotates the container’s rectangle along with the display.
+            // Use the last upright dimensions, clamped to the new work area.
+            Point size = portraitSize(previous, area);
+            app.rotationBounds = placeWindow(area, size.x, size.y, occupied);
+            app.triedCornerResize = false;
+            app.triedCaptionMove = false;
+            occupied.add(app.rotationBounds);
+        }
+        reflowAt = now + 350;
+        reflowDeadline = 0;
+    }
+
+    private static Point portraitSize(Rect previous, Rect area) {
+        int width = Math.min(previous.width(), previous.height());
+        int height = Math.max(previous.width(), previous.height());
+        if (width == height) height++;
+        float scale = Math.min(1f, Math.min((float) area.width() / width, (float) area.height() / height));
+        width = Math.max(1, (int) (width * scale));
+        height = Math.max(width + 1, (int) (height * scale));
+        return new Point(width, height);
+    }
+
+    private boolean matches(Rect frame, Rect requested, boolean resizedInPlace) {
+        return frame.width() < frame.height()
+            && frame.left >= 0 && frame.top >= 0 && frame.right <= display.x && frame.bottom <= display.y
+            && (resizedInPlace || Math.abs(frame.left - requested.left) <= 16
+                && Math.abs(frame.top - requested.top) <= 16
+                && Math.abs(frame.right - requested.right) <= 16
+                && Math.abs(frame.bottom - requested.bottom) <= 16);
     }
 
     List<App> minimizedApps() {
@@ -298,7 +390,27 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         return minimized;
     }
 
+    void workspaceFocused(Activity host) {
+        if (workspace.get() == host || apps.isEmpty()) return;
+        workspace = new WeakReference<>(host);
+        main.postDelayed(() -> {
+            if (workspace.get() != host || host.isFinishing() || host.isDestroyed() || !host.hasWindowFocus()) return;
+            WindowState visible = readWindows();
+            // A newly opened Scriflow workspace can cover the freeform stacks.
+            // Android keeps them visible once they are raised above that workspace.
+            for (App app : apps.values()) {
+                if (app.state == State.OPEN && app.bounds != null
+                        && !visible.floating.containsKey(app) && !covered(app, visible)) {
+                    queue(app, app.rotationBounds == null ? new Rect(app.bounds) : app.rotationBounds);
+                }
+            }
+            schedule(0);
+        }, 200);
+    }
+
     void homeShown() {
+        workspace.clear();
+        drawer.dismiss();
         // Huawei’s caption has no Minimize button. Home backgrounds the focused
         // floating app so Scriflow can offer to restore it from the desktop.
         App app = lastFocused;
@@ -308,7 +420,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
                 List<App> peers = new ArrayList<>(lastVisible);
                 peers.remove(app);
                 app.state = State.MINIMIZED;
-                app.reflow = false;
+                app.rotationBounds = null;
                 app.missingSince = -1;
                 app.seenHidden = !state.floating.containsKey(app);
                 lastFocused = null;
@@ -322,7 +434,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     private void resumePeers(List<App> peers) {
         WindowState snapshot = readWindows();
         for (App peer : peers) {
-            if (apps.get(peer.packageName) != peer || peer.state != State.OPEN || peer.reflow) continue;
+            if (apps.get(peer.packageName) != peer || peer.state != State.OPEN || peer.rotationBounds != null) continue;
             // Huawei can leave a peer drawn above Home while its window drops
             // out of the interactive list. Bring its existing task forward.
             if (!snapshot.floating.containsKey(peer)) queue(peer, null);
@@ -379,17 +491,13 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         long now = SystemClock.uptimeMillis();
         WindowState state = readWindows();
         App full = state.fullscreen;
-        if (rotated && reflowing == null) {
-            for (App app : apps.values()) app.reflow = app.state == State.OPEN && app != full;
-            reflowAt = now + 350;
+        if (rotated) drawer.dismiss();
+        if (reflowing == null && !layoutDisplay.equals(display)) {
+            layoutDisplay.set(display.x, display.y);
+            layoutRotation = readRotation();
+            planRotation(full, now);
         }
-        if (full != null && full != redrawing) {
-            if (reflowing != null && reflowing.app == full && reflowing.pressed) {
-                Rect bounds = reflowing.bounds;
-                reflowing = null;
-                queue(full, bounds);
-            } else if (redrawing == null) requestFullscreenRedraw(full);
-        }
+        if (full != null && redrawing == null) requestFullscreenRedraw(full);
 
         if (state.focused != null && state.focused.state != State.MINIMIZED) {
             lastFocused = state.focused;
@@ -404,8 +512,9 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
             FloatingWindow window = state.floating.get(app);
             if (window == null) {
                 if (app.state == State.MINIMIZED) app.seenHidden = true;
-                else if (app != full && app != redrawing && !app.reflow && app.state == State.OPEN
-                        && (state.desktopFocused || state.focused != null) && now >= reflowAt) {
+                else if (app != full && app != redrawing && app.rotationBounds == null && app.state == State.OPEN
+                        && (state.desktopFocused || state.focused != null) && !covered(app, state)
+                        && now >= reflowAt) {
                     // A new activity in the same task can briefly replace the window.
                     if (app.missingSince < 0) app.missingSince = now;
                     if (now - app.missingSince >= CLOSE_GRACE_MS) forget(app);
@@ -415,6 +524,15 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
             }
             app.windowId = window.id;
             app.missingSince = -1;
+            // Accessibility may still report the old portrait frame just after the display turns.
+            boolean stableBounds = app.rotationBounds != null && now >= reflowAt && layoutDisplay.equals(display)
+                && (reflowing == null || reflowing.app != app)
+                && matches(window.frame, app.rotationBounds, app.triedCornerResize);
+            if (app.rotationBounds == null || stableBounds) {
+                app.bounds = window.frame;
+                app.boundsDisplay.set(display.x, display.y);
+                app.rotationBounds = null;
+            }
             if (app.state == State.MINIMIZED && app.seenHidden) {
                 app.state = State.OPEN;
                 changed = true;
@@ -431,67 +549,179 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         }
         if (redrawing == null && reflowing == null && launching == null && waiting.isEmpty()) reflowOne(state, now);
         launchNext();
-        if (redrawing != null || reflowing != null || launching != null || !waiting.isEmpty() || now < reflowAt) {
+        if (redrawing != null || reflowing != null || launching != null || !waiting.isEmpty()
+                || now < reflowAt || now < reflowDeadline && hasRotationWork()) {
             schedule(90);
         }
     }
 
+    private boolean covered(App app, WindowState state) {
+        if (app.bounds == null) return false;
+        Region remaining = new Region(app.bounds);
+        for (FloatingWindow window : state.floating.values()) remaining.op(window.frame, Region.Op.DIFFERENCE);
+        return remaining.isEmpty();
+    }
+
+    private boolean hasRotationWork() {
+        for (App app : apps.values()) if (app.rotationBounds != null) return true;
+        return false;
+    }
+
     private void reflowOne(WindowState state, long now) {
-        if (now < reflowAt) return;
-        for (App app : apps.values()) {
-            if (!app.reflow) continue;
-            FloatingWindow window = state.floating.get(app);
-            if (window == null) {
-                if (state.desktopFocused) {
-                    queue(app, null);
-                    return;
+        if (now < reflowAt || !hasRotationWork()) return;
+        if (state.floating.isEmpty() && !state.desktopFocused) {
+            // The Settings screen or another full-screen task can temporarily
+            // hide all floating windows. Resume the plan once they can be seen.
+            reflowDeadline = 0;
+            return;
+        }
+        if (reflowDeadline == 0) reflowDeadline = now + REFLOW_GRACE_MS + 900L * apps.size();
+        if (now >= reflowDeadline) {
+            for (App app : apps.values()) app.rotationBounds = null;
+            return;
+        }
+        for (Map.Entry<App, FloatingWindow> entry : state.floating.entrySet()) {
+            App app = entry.getKey();
+            if (app.state == State.OPEN && app.rotationBounds != null && !app.triedCornerResize
+                    && resizeInPlace(state, app, entry.getValue())) return;
+        }
+
+        // Starting a replacement to resize a covered task can close another
+        // freeform app. Reflow uses the existing windows and native gestures.
+    }
+
+    private boolean resizeInPlace(WindowState state, App app, FloatingWindow window) {
+        NotebookDesktopActivity host = desktop.get();
+        if (host == null || !host.isDesktopShowing()) return false;
+        Rect caption = nativeControl(window.id, CAPTION_ID);
+        if (caption == null) return false;
+
+        AccessibilityNodeInfo desktopRoot = host.getWindow().getDecorView().createAccessibilityNodeInfo();
+        int desktopId;
+        try { desktopId = desktopRoot.getWindowId(); }
+        finally { desktopRoot.recycle(); }
+        if (desktopId < 0 || readRotation() != layoutRotation) return false;
+
+        NotebookDesktopUi ui = new NotebookDesktopUi(this);
+        Rect gesture = resizeGesture(state, window.id, desktopId, window.frame, app.rotationBounds, ui, false);
+        boolean moving = false;
+        if (gesture == null && !app.triedCaptionMove) {
+            gesture = captionMove(state, window, desktopId, caption, app.rotationBounds, ui);
+            moving = gesture != null;
+            if (moving) app.triedCaptionMove = true;
+        }
+        // A reachable corner may have room for a smaller upright window.
+        if (gesture == null) gesture = resizeGesture(state, window.id, desktopId, window.frame, app.rotationBounds, ui, true);
+        if (gesture == null) return false;
+        if (!moving) app.triedCornerResize = true;
+        Reflow action = new Reflow(app);
+        reflowing = action;
+        Path path = new Path();
+        path.moveTo(gesture.left, gesture.top);
+        path.lineTo(gesture.right, gesture.bottom);
+        dispatchReflow(action, path, 540);
+        main.postDelayed(() -> finishReflow(action), ACTION_TIMEOUT_MS);
+        return true;
+    }
+
+    private Rect resizeGesture(WindowState state, int windowId, int desktopId, Rect frame,
+            Rect desired, NotebookDesktopUi ui, boolean fitCorner) {
+        int handleOffset = ui.dp(4);
+        int neighborHandle = ui.dp(30);
+        Rect gesture = null;
+        long best = Long.MAX_VALUE;
+        for (boolean left : new boolean[]{false, true}) {
+            for (boolean top : new boolean[]{false, true}) {
+                int width = desired.width();
+                int height = desired.height();
+                if (fitCorner) {
+                    int margin = ui.dp(24);
+                    height = Math.min(height, (top ? frame.bottom : display.y - frame.top) - margin);
+                    width = Math.min(Math.min(width, (left ? frame.right : display.x - frame.left) - margin),
+                        height - ui.dp(28));
+                    if (width < ui.dp(220) || height < ui.dp(280)) continue;
                 }
-                continue;
+                int x = left ? frame.left - handleOffset : frame.right + handleOffset;
+                int y = top ? frame.top - handleOffset : frame.bottom + handleOffset;
+                int toX = left ? frame.right - width - handleOffset : frame.left + width + handleOffset;
+                int toY = top ? frame.bottom - height - handleOffset : frame.top + height + handleOffset;
+                if ((x == toX && y == toY) || !onDisplay(x, y) || !onDisplay(toX, toY)
+                        || !cornerAvailable(state, windowId, desktopId, x, y, neighborHandle)) continue;
+                long score = Math.abs((left ? toX + handleOffset : frame.left) - desired.left)
+                    + Math.abs((top ? toY + handleOffset : frame.top) - desired.top);
+                if (score < best) {
+                    best = score;
+                    gesture = new Rect(x, y, toX, toY);
+                }
             }
-            app.reflow = false;
-            Rect bounds = phoneBounds(app.slot);
-            Rect frame = window.frame;
-            if (Math.abs(frame.width() - bounds.width()) <= 16 && Math.abs(frame.height() - bounds.height()) <= 16
-                    && Math.abs(frame.centerX() - bounds.centerX()) <= 32) continue;
-            Reflow action = new Reflow(app, window.id, bounds);
-            reflowing = action;
-            if (window.focused) pressMaximize(action, window);
-            else {
-                Rect caption = nativeControl(window.id, CAPTION_ID);
-                if (caption == null) finishReflow(action);
-                else tap(action, window, caption.centerX(), caption.centerY(), () -> {
-                    FloatingWindow front = readWindows().floating.get(app);
-                    if (front == null || !front.focused || front.id != action.windowId) finishReflow(action);
-                    else pressMaximize(action, front);
-                });
-            }
-            main.postDelayed(() -> finishReflow(action), ACTION_TIMEOUT_MS);
-            return;
         }
+        return gesture;
     }
 
-    private void pressMaximize(Reflow action, FloatingWindow window) {
-        Rect maximize = nativeControl(window.id, MAXIMIZE_ID);
-        if (maximize == null) {
-            finishReflow(action);
-            return;
+    private Rect captionMove(WindowState state, FloatingWindow window, int desktopId, Rect caption,
+            Rect desired, NotebookDesktopUi ui) {
+        int y = caption.centerY();
+        int x = caption.left + ui.dp(14);
+        int last = Math.min(caption.right - ui.dp(8), window.frame.right - ui.dp(84));
+        while (x < last && (!window.exposed.contains(x, y) || !canTouchCaption(state, window.id, x, y, ui.dp(30)))) {
+            x += ui.dp(8);
         }
-        action.pressed = true;
-        tap(action, window, maximize.centerX(), maximize.centerY(), () -> schedule(0));
+        if (x >= last) return null;
+
+        Rect frame = window.frame;
+        int margin = ui.dp(24);
+        int right = display.x - frame.width() - margin;
+        int bottom = display.y - frame.height() - margin;
+        if (right < margin || bottom < margin) return null;
+        for (int left : new int[]{right, margin, (right + margin) / 2}) {
+            for (int top : new int[]{Math.max(margin, Math.min(frame.top, bottom)), margin, bottom}) {
+                int dx = left - frame.left;
+                int dy = top - frame.top;
+                if (!onDisplay(x + dx, y + dy) || Math.abs(dx) + Math.abs(dy) < ui.dp(30)) continue;
+                Rect moved = new Rect(frame);
+                moved.offset(dx, dy);
+                if (resizeGesture(state, window.id, desktopId, moved, desired, ui, false) != null) {
+                    return new Rect(x, y, x + dx, y + dy);
+                }
+            }
+        }
+        return null;
     }
 
-    private void tap(Reflow action, FloatingWindow window, int x, int y, Runnable completed) {
-        if (!window.exposed.contains(x, y)) {
-            finishReflow(action);
-            return;
+    private static boolean canTouchCaption(WindowState state, int targetId, int x, int y, int handle) {
+        for (Map.Entry<Integer, Rect> entry : state.windowFrames.entrySet()) {
+            if (entry.getKey() == targetId) return true;
+            if (nearWindow(entry.getValue(), x, y, handle)) return false;
         }
-        Path point = new Path();
-        point.moveTo(x, y);
+        return false;
+    }
+
+    private boolean onDisplay(int x, int y) {
+        return x >= 0 && x < display.x && y >= 0 && y < display.y;
+    }
+
+    private static boolean cornerAvailable(WindowState state, int windowId, int desktopId, int x, int y, int handle) {
+        for (Map.Entry<Integer, Rect> entry : state.windowFrames.entrySet()) {
+            int id = entry.getKey();
+            Rect frame = entry.getValue();
+            // The launcher must receive the touch if Android declines to resize.
+            if (id == desktopId) return frame.contains(x, y);
+            if (id != windowId && nearWindow(frame, x, y, handle)) return false;
+        }
+        return false;
+    }
+
+    private static boolean nearWindow(Rect frame, int x, int y, int padding) {
+        return x >= frame.left - padding && x < frame.right + padding
+            && y >= frame.top - padding && y < frame.bottom + padding;
+    }
+
+    private void dispatchReflow(Reflow action, Path path, int duration) {
         GestureDescription gesture = new GestureDescription.Builder()
-            .addStroke(new GestureDescription.StrokeDescription(point, 0, 45)).build();
+            .addStroke(new GestureDescription.StrokeDescription(path, 0, duration)).build();
         boolean started = dispatchGesture(gesture, new GestureResultCallback() {
             @Override public void onCompleted(GestureDescription gesture) {
-                if (reflowing == action) completed.run();
+                finishReflow(action);
             }
             @Override public void onCancelled(GestureDescription gesture) { finishReflow(action); }
         }, main);
@@ -501,7 +731,8 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     private void finishReflow(Reflow action) {
         if (reflowing != action) return;
         reflowing = null;
-        schedule(0);
+        reflowAt = SystemClock.uptimeMillis() + 120;
+        schedule(120);
     }
 
     private WindowState readWindows() {
@@ -517,6 +748,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
                 if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) {
                     readApplication(state, window, frame, available, ids);
                 }
+                if (!frame.isEmpty()) state.windowFrames.put(window.getId(), new Rect(frame));
                 available.op(frame, Region.Op.DIFFERENCE);
             }
             return state;
@@ -548,7 +780,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
             boolean letterboxed = focused && display.x > display.y
                 && Math.abs(frame.centerX() - display.x / 2) <= 32;
             boolean fullscreen = frame.height() >= display.y - 80
-                && (frame.width() >= display.x - 32 || letterboxed && visibleBounds(root, CAPTION_ID) == null);
+                && (frame.width() >= display.x - 32 || letterboxed) && visibleBounds(root, CAPTION_ID) == null;
             if (fullscreen) {
                 if (focused) {
                     if (app.windowId >= 0 && app.state == State.OPEN) state.fullscreen = app;
@@ -558,8 +790,9 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
             }
             // Match the launched window, even when an app omits Huawei’s title
             // buttons from its accessibility tree. Ignore small app dialogs.
-            if (id != app.windowId && (frame.width() < app.expectedBounds.width() / 2
-                    || frame.height() < app.expectedBounds.height() / 2)) return;
+            Rect reference = app.bounds == null ? app.expectedBounds : app.bounds;
+            if (id != app.windowId && (frame.width() < reference.width() / 2
+                    || frame.height() < reference.height() / 2) && visibleBounds(root, CAPTION_ID) == null) return;
             Region exposed = new Region(available);
             exposed.op(frame, Region.Op.INTERSECT);
             state.floating.put(app, new FloatingWindow(id, focused, frame, exposed));
@@ -624,6 +857,8 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     private void release() {
         main.removeCallbacksAndMessages(null);
         reconcileAt = Long.MAX_VALUE;
+        if (drawer != null) drawer.dismiss();
+        workspace.clear();
         apps.clear();
         waiting.clear();
         launching = null;
