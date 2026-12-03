@@ -6,6 +6,17 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-rc.1 — Scriflow desktop and floating apps (2026-12-03)
+
+- Use Scriflow as the Home launcher, swipe between Home and Apps, and open the
+  regular Bookshelf from Home. The dashboard fits portrait and landscape and
+  includes handwritten agenda and to-dos, a Chinese lunar calendar, and shortcuts.
+- Open multiple floating apps individually in either orientation. Use Huawei’s
+  title bar for Full screen and Close, and drag the lower-right corner to resize.
+- Keep floating apps above the Bookshelf, notes, and PDFs. Huawei controls the
+  window shape during rotation and the limits of manual resizing.
+- Android versionCode 150. [Release notes](docs/releases/0.51.0-rc.1.md)
+
 ## 0.51.0-alpha.8 — Fullscreen rendering on MatePad Paper (2026-12-02)
 
 - Replace the frozen floating-window image that Huawei could leave over a black
