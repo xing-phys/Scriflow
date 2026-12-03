@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -41,7 +42,8 @@ import static org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.NO_END;
 public class NotebookDesktopInkActivity extends NotebookDisplayActivity implements NotebookInkBackend.Listener {
     private static final String TAG = "NotebookDesktopInk";
     private static final long NO_DATE = Long.MIN_VALUE;
-    private static final int PADDING_Y = 12, BAR = 42, MESSAGE = 26;
+    private static final int PADDING_Y = 10, BAR = 38, MESSAGE = 32;
+    private static final String PEN_THICKNESS = "penThickness";
     // A replacement Activity reads state after the previous instance's last queued snapshot.
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
@@ -53,12 +55,14 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
     private ScrollView previewScroll;
     private LinearLayout previewLines, entryNavigation, metadata;
     private NotebookIconButton pen, eraser, undo, redo, delete, previous, next;
-    private NotebookButton save, time, addEntry, addLine;
+    private NotebookButton save, time, addEntry, addLine, removeLine;
     private TextView detail, instruction, entryPosition;
     private AlertDialog overlay;
+    private NotebookWidthPopup widthPopup;
     private String itemId, draftId;
     private LocalDate day;
     private int activeEntry;
+    private float penThickness;
     private boolean resumed, busy = true, penContact, inkError, loadError;
     private NotebookInkBackend ink;
     private NotebookInkBackend.Tool tool = NotebookInkBackend.Tool.PEN;
@@ -82,6 +86,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         setFinishOnTouchOutside(false);
         ui = new NotebookDesktopUi(this);
         plannerLayout = new NotebookDesktopPlannerLayout(getResources().getConfiguration());
+        penThickness = NotebookWidthRange.PLANNER_PEN.restore(
+            getPreferences(MODE_PRIVATE).getFloat(PEN_THICKNESS, NotebookWidthRange.PLANNER_PEN.defaultWidth));
         store = new NotebookDesktopPlannerStore(this);
         itemId = getIntent().getStringExtra("item");
         draftId = state == null ? newId() : state.getString("draftId", newId());
@@ -111,7 +117,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         header.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
         if (!creating()) delete = addIcon(header, NotebookIconDrawable.Icon.DELETE, R.string.desktop_delete_item, this::confirmDelete);
         save = ui.action(R.string.desktop_sticky_save, NotebookIconDrawable.Icon.CHECK, this::saveEntries);
-        header.addView(save, new LinearLayout.LayoutParams(-2, ui.dp(38)));
+        header.addView(save, new LinearLayout.LayoutParams(-2, ui.dp(34)));
         root.addView(header, new LinearLayout.LayoutParams(-1, ui.dp(BAR)));
 
         if (creating()) {
@@ -129,7 +135,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
                 R.string.desktop_ink_next_entry, () -> selectEntry(activeEntry + 1));
             addEntry = ui.action(day == null ? R.string.desktop_ink_another_task : R.string.desktop_ink_another_agenda,
                 NotebookIconDrawable.Icon.PLUS, this::appendEntry);
-            entriesBar.addView(addEntry, new LinearLayout.LayoutParams(-2, ui.dp(36)));
+            entriesBar.addView(addEntry, new LinearLayout.LayoutParams(-2, ui.dp(34)));
             root.addView(entriesBar, new LinearLayout.LayoutParams(-1, ui.dp(BAR)));
         }
 
@@ -143,7 +149,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
             time.setSingleLine(true);
             time.setMaxWidth(ui.dp(205));
             time.setEllipsize(TextUtils.TruncateAt.END);
-            metadata.addView(time, new LinearLayout.LayoutParams(-2, ui.dp(36)));
+            metadata.addView(time, new LinearLayout.LayoutParams(-2, ui.dp(34)));
         }
         root.addView(metadata, new LinearLayout.LayoutParams(-1, ui.dp(BAR)));
 
@@ -156,15 +162,19 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         redo = addIcon(tools, NotebookIconDrawable.Icon.REDO, R.string.desktop_ink_redo, () -> history(true));
         tools.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         addLine = ui.action(R.string.desktop_ink_add_line, NotebookIconDrawable.Icon.PLUS, this::appendLine);
-        tools.addView(addLine, new LinearLayout.LayoutParams(-2, ui.dp(36)));
+        tools.addView(addLine, new LinearLayout.LayoutParams(-2, ui.dp(34)));
         root.addView(tools, new LinearLayout.LayoutParams(-1, ui.dp(BAR)));
 
+        LinearLayout lineBar = ui.row();
         instruction = ui.text("", 13);
         instruction.setTextColor(NotebookDesktopUi.MUTED);
         instruction.setSingleLine(true);
         instruction.setEllipsize(TextUtils.TruncateAt.END);
         instruction.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        root.addView(instruction, new LinearLayout.LayoutParams(-1, ui.dp(MESSAGE)));
+        lineBar.addView(instruction, new LinearLayout.LayoutParams(0, -1, 1));
+        removeLine = ui.action(R.string.desktop_ink_remove_line, NotebookIconDrawable.Icon.DELETE, this::removeLine);
+        lineBar.addView(removeLine, new LinearLayout.LayoutParams(-2, ui.dp(28)));
+        root.addView(lineBar, new LinearLayout.LayoutParams(-1, ui.dp(MESSAGE)));
 
         paperSlot = new FrameLayout(this);
         root.addView(paperSlot, new LinearLayout.LayoutParams(-1, -2));
@@ -199,14 +209,15 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
     }
 
     private void sizeWindow() {
-        Configuration configuration = getResources().getConfiguration();
-        int width = Math.min(ui.dp(820), ui.dp(configuration.screenWidthDp) - ui.dp(24));
-        getWindow().setLayout(Math.max(ui.dp(240), width), WindowManager.LayoutParams.WRAP_CONTENT);
+        int width = Math.max(1, Math.min(590, plannerLayout.shortSide - 36));
+        getWindow().setLayout(ui.dp(width), WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
         releaseInk();
+        if (widthPopup != null) widthPopup.dismiss();
+        plannerLayout = new NotebookDesktopPlannerLayout(configuration);
         sizeWindow();
         paperSlot.post(this::placePaper);
     }
@@ -297,8 +308,24 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
 
     private void appendLine() {
         if (blocked()) return;
-        current().lines.add(new NotebookEdits(plannerLayout.newLine()));
+        current().lines.add(new NotebookEdits(plannerLayout.newLine(day != null)));
         selectLine(current().lines.size() - 1);
+    }
+
+    private void removeLine() {
+        if (blocked() || current().lines.size() <= 1) return;
+        if (ink != null) ink.pauseForEdit();
+        if (edits().current().strokes.isEmpty()) deleteActiveLine();
+        else confirm(R.string.desktop_ink_remove_line_confirm, R.string.desktop_ink_remove_line, this::deleteActiveLine);
+    }
+
+    private void deleteActiveLine() {
+        releaseInk();
+        Draft draft = current();
+        if (draft.activeLine == 0) draft.legacyFirst = false;
+        draft.lines.remove(draft.activeLine);
+        draft.activeLine = Math.min(draft.activeLine, draft.lines.size() - 1);
+        showDraft();
     }
 
     private void showDraft() {
@@ -334,11 +361,11 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         if (maxWidth <= 0) return;
         NotebookPage page = edits().current();
         int previewCount = previewLines.getChildCount() == 0 ? 0 : current().lines.size() - 1;
-        int available = ui.dp(getResources().getConfiguration().screenHeightDp - 32 - 2 * PADDING_Y - 2 * BAR - MESSAGE);
+        int available = ui.dp(plannerLayout.shortSide - 56 - 2 * PADDING_Y - 2 * BAR - MESSAGE);
         if (creating()) available -= ui.dp(BAR);
         if (metadata.getVisibility() == View.VISIBLE) available -= ui.dp(BAR);
         int maxHeight = Math.max(ui.dp(34), available - (previewCount > 0 ? ui.dp(46) : 0));
-        int limit = current().legacyFirst && current().activeLine == 0 ? 210 : 132;
+        int limit = current().legacyFirst && current().activeLine == 0 ? 175 : 120;
         int height = Math.min(Math.min(maxHeight, ui.dp(limit)), Math.max(1, Math.round((float) maxWidth * page.height / page.width)));
         int width = Math.min(maxWidth, Math.max(1, Math.round((float) height * page.width / page.height)));
         FrameLayout.LayoutParams sheet = (FrameLayout.LayoutParams) paperSheet.getLayoutParams();
@@ -385,21 +412,21 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
 
     @Override public void onGeometryReady(int width, int height) {
         if (ink == null || inkError || width <= 0 || height <= 0) return;
-        NotebookPage page = edits().current();
         ink.pauseForEdit();
         ink.setPage(edits().current());
-        float penWidth = NotebookToolSettings.penWidth(this);
-        if (current().legacyFirst && current().activeLine == 0) {
-            if (NotebookSettings.penWidthMode(this) == NotebookPenConfig.WidthMode.SCREEN)
-                penWidth /= (float) Math.sqrt((double) width / page.width * height / page.height);
-        } else {
-            // Default to a 2.2 dp nominal stroke at the sticker's line height.
-            float displayed = Math.max(1.7f, 2.2f * penWidth / NotebookWidthRange.PEN.defaultWidth);
-            penWidth = displayed * page.height / NotebookDesktopPlannerLayout.LINE_HEIGHT;
-        }
-        ink.setPenWidth(Math.min(1024f, penWidth));
+        applyPenThickness();
         ink.setEraserWidth(NotebookToolSettings.eraserWidth(this));
         resumeInk();
+    }
+
+    private float penUnitsPerDp(NotebookPage page) {
+        if (current().legacyFirst && current().activeLine == 0)
+            return page.width / (float) plannerLayout.lineWidth(day != null);
+        return page.height / (float) NotebookDesktopPlannerLayout.LINE_HEIGHT;
+    }
+
+    private void applyPenThickness() {
+        ink.setPenWidth(Math.min(1024, penThickness * penUnitsPerDp(edits().current())));
     }
 
     @Override public void onStrokeComplete(NotebookPage.Stroke stroke) {
@@ -447,10 +474,41 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
     }
 
     private void chooseTool(NotebookInkBackend.Tool nextTool) {
-        if (blocked() || ink == null || inkError || nextTool == tool) return;
+        if (blocked() || ink == null || inkError) return;
+        if (nextTool == tool) {
+            if (tool == NotebookInkBackend.Tool.PEN) showPenThickness();
+            return;
+        }
         tool = nextTool;
         ink.setTool(inputTool());
         refreshControls();
+    }
+
+    private void showPenThickness() {
+        if (!ink.isReady()) return;
+        ink.pauseForEdit();
+        NotebookPage page = edits().current();
+        float previewScale = penUnitsPerDp(page) * ink.view().getWidth() / page.width;
+        View toolbar = (View) pen.getParent();
+        int[] where = new int[2];
+        toolbar.getLocationOnScreen(where);
+        Rect bounds = new Rect(where[0], where[1], where[0] + toolbar.getWidth(), where[1] + toolbar.getHeight());
+        widthPopup = new NotebookWidthPopup(this, NotebookWidthRange.PLANNER_PEN, penThickness, previewScale,
+            new NotebookWidthPopup.Listener() {
+                @Override public boolean onContactStart() { return resumed && !busy && ink != null && !inkError; }
+                @Override public void onWidthChanged(float width) {
+                    penThickness = width;
+                    getPreferences(MODE_PRIVATE).edit().putFloat(PEN_THICKNESS, width).apply();
+                    if (ink != null && !inkError) applyPenThickness();
+                }
+                @Override public void onContactEnd() { }
+                @Override public void onClosed() {
+                    widthPopup = null;
+                    resumeInk();
+                }
+                @Override public void onBoundsChanged(Rect bounds) { }
+            });
+        widthPopup.show((View) paperSlot.getParent(), pen, bounds, false);
     }
 
     private NotebookInkBackend.Tool inputTool() {
@@ -473,6 +531,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
 
     @Override protected void onPause() {
         resumed = false;
+        if (widthPopup != null) widthPopup.dismiss();
         if (ink != null) ink.stop();
         super.onPause();
     }
@@ -521,14 +580,16 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
     }
 
     private void resumeInk() {
-        if (resumed && !isFinishing() && ink != null && !inkError && !busy && overlay == null) ink.start();
+        if (resumed && !blocked() && ink != null && !inkError) ink.start();
     }
 
     private boolean hasActiveGesture() {
         return penContact || tool == NotebookInkBackend.Tool.ERASER && ink != null && ink.hasPendingInput();
     }
 
-    private boolean blocked() { return busy || entries.isEmpty() || hasActiveGesture() || overlay != null || isFinishing(); }
+    private boolean blocked() {
+        return busy || entries.isEmpty() || hasActiveGesture() || overlay != null || widthPopup != null || isFinishing();
+    }
 
     private void refreshMetadata() {
         Draft draft = entries.isEmpty() ? null : current();
@@ -550,6 +611,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         boolean loaded = !entries.isEmpty() && !busy;
         boolean writing = loaded && ink != null && !inkError;
         pen.setAvailable(writing);
+        pen.setTooltipText(getString(tool == NotebookInkBackend.Tool.PEN ? R.string.desktop_ink_pen_width
+            : R.string.desktop_ink_pen));
         eraser.setAvailable(writing);
         pen.setToolSelected(tool == NotebookInkBackend.Tool.PEN);
         eraser.setToolSelected(tool == NotebookInkBackend.Tool.ERASER);
@@ -557,6 +620,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         redo.setAvailable(writing && edits().canRedo());
         save.setEnabled(loaded);
         addLine.setEnabled(loaded);
+        removeLine.setVisibility(!entries.isEmpty() && current().lines.size() > 1 ? View.VISIBLE : View.GONE);
+        removeLine.setEnabled(loaded);
         if (delete != null) delete.setAvailable(loaded);
         if (time != null) time.setEnabled(loaded);
         if (addEntry != null) {
@@ -672,6 +737,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
     }
 
     @Override public void onBackPressed() {
+        if (widthPopup != null) { widthPopup.cancel(); return; }
         if (hasActiveGesture() || overlay != null || busy && !entries.isEmpty()) return;
         if (ink != null) ink.pauseForEdit();
         for (Draft entry : entries) {
@@ -708,7 +774,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
         final String id;
         final Item item;
         final Lines original;
-        final boolean legacyFirst;
+        boolean legacyFirst;
         final List<NotebookEdits> lines = new ArrayList<>();
         int start, end, activeLine;
 
@@ -720,7 +786,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity implemen
             start = item == null ? ALL_DAY : item.minute;
             end = item == null ? NO_END : item.endMinute;
             for (NotebookPage page : draft.pages) lines.add(new NotebookEdits(page));
-            if (lines.isEmpty()) lines.add(new NotebookEdits(plannerLayout.newLine()));
+            if (lines.isEmpty()) lines.add(new NotebookEdits(plannerLayout.newLine(day != null)));
         }
 
         Lines snapshot() {

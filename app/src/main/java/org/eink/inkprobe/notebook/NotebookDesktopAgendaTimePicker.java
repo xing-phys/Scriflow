@@ -10,18 +10,17 @@ import android.icu.util.TimeZone;
 import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.TimePicker;
 import java.text.DateFormatSymbols;
 import java.text.FieldPosition;
 import java.time.LocalTime;
@@ -64,11 +63,11 @@ final class NotebookDesktopAgendaTimePicker {
         private final LinearLayout form;
         private final NotebookButton start, end, mode;
         private final CheckBox hasEnd;
-        private final TimePicker clock;
+        private final NotebookDesktopClockFace clock;
         private final TimeWheels wheels;
         private final TextView error;
         private int from, to;
-        private boolean editingEnd, usingClock = true, applying;
+        private boolean editingEnd, usingClock = true;
 
         Editor(NotebookDesktopUi ui, int startMinute, int endMinute) {
             this.ui = ui;
@@ -99,8 +98,8 @@ final class NotebookDesktopAgendaTimePicker {
             startField.addView(start, new LinearLayout.LayoutParams(-1, ui.dp(38)));
             endField.addView(end, new LinearLayout.LayoutParams(-1, ui.dp(38)));
 
-            clock = (TimePicker) LayoutInflater.from(ui.context).inflate(R.layout.desktop_agenda_clock, form, false);
-            clock.setIs24HourView(is24Hour);
+            clock = new NotebookDesktopClockFace(ui, is24Hour, this::changed);
+            form.addView(clock, new LinearLayout.LayoutParams(-1, -2));
             wheels = new TimeWheels(ui, is24Hour);
             int wheelsWidth = ui.dp(Math.min(is24Hour ? 205 : 265,
                 ui.context.getResources().getConfiguration().screenWidthDp - 52));
@@ -119,12 +118,11 @@ final class NotebookDesktopAgendaTimePicker {
             error.setVisibility(View.GONE);
             form.addView(error, new LinearLayout.LayoutParams(-1, -2));
             hasEnd.setOnCheckedChangeListener((button, checked) -> {
+                finishWheelInput();
                 if (checked && to == NO_END) to = Math.min(LAST_MINUTE, from + 30);
-                if (!checked) editingEnd = false;
-                else if (!usingClock || clock.validateInput()) editingEnd = true;
+                editingEnd = checked;
                 syncPicker();
             });
-            clock.setOnTimeChangedListener((picker, hour, min) -> changed(hour * 60 + min));
             wheels.onChange(() -> changed(wheels.minutes()));
             syncPicker();
         }
@@ -151,16 +149,13 @@ final class NotebookDesktopAgendaTimePicker {
                 }
             }
             NotebookUi.show(dialog);
-            // Add the clock after AlertDialog resolves its buttons. Android's clock includes
-            // its own button panel, which otherwise takes over and disappears in wheel mode.
-            form.addView(clock, 1);
             if (window != null) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-                window.setLayout(Math.min(ui.dp(530), ui.context.getResources().getDisplayMetrics().widthPixels - ui.dp(16)),
+                window.setLayout(Math.min(ui.dp(410), ui.context.getResources().getDisplayMetrics().widthPixels - ui.dp(16)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                if (usingClock && !clock.validateInput()) return;
+                finishWheelInput();
                 int endMinute = hasEnd.isChecked() ? to : NO_END;
                 if (endMinute != NO_END && endMinute <= from) {
                     error.setVisibility(View.VISIBLE);
@@ -174,13 +169,13 @@ final class NotebookDesktopAgendaTimePicker {
         }
 
         private void selectField(boolean selectEnd) {
-            if (usingClock && !clock.validateInput()) return;
+            finishWheelInput();
             editingEnd = selectEnd;
             syncPicker();
         }
 
         private void switchMode() {
-            if (usingClock && !clock.validateInput()) return;
+            finishWheelInput();
             usingClock = !usingClock;
             clock.setVisibility(usingClock ? View.VISIBLE : View.GONE);
             wheels.row.setVisibility(usingClock ? View.GONE : View.VISIBLE);
@@ -190,10 +185,7 @@ final class NotebookDesktopAgendaTimePicker {
 
         private void syncPicker() {
             int value = editingEnd ? to : from;
-            applying = true;
-            clock.setHour(value / 60);
-            clock.setMinute(value % 60);
-            applying = false;
+            clock.setTime(value);
             wheels.setMinutes(value);
             wheels.setGroup(ui, editingEnd ? R.string.desktop_agenda_time_end : R.string.desktop_agenda_time_start);
             error.setVisibility(View.GONE);
@@ -201,11 +193,16 @@ final class NotebookDesktopAgendaTimePicker {
         }
 
         private void changed(int minute) {
-            if (applying) return;
             if (editingEnd) to = minute;
             else from = minute;
             error.setVisibility(View.GONE);
             updateFields();
+        }
+
+        private void finishWheelInput() {
+            if (usingClock) return;
+            wheels.finishInput();
+            changed(wheels.minutes());
         }
 
         private void updateFields() {
@@ -219,8 +216,7 @@ final class NotebookDesktopAgendaTimePicker {
             button.setText(time);
             button.setContentDescription(ui.context.getString(name) + ", " + time);
             button.setSelected(selected);
-            button.setBackground(ui.surface(selected ? 0xffeeeeee : Color.WHITE,
-                selected ? Color.BLACK : NotebookDesktopUi.RULE, 9));
+            button.setBackground(ui.surface(Color.WHITE, selected ? Color.BLACK : NotebookDesktopUi.RULE, 9));
         }
     }
 
@@ -231,8 +227,9 @@ final class NotebookDesktopAgendaTimePicker {
         TimeWheels(NotebookDesktopUi ui, boolean is24Hour) {
             Locale locale = ui.context.getResources().getConfiguration().getLocales().get(0);
             row = ui.row();
-            hour = wheel(ui, is24Hour ? 0 : 1, is24Hour ? 23 : 12);
-            minute = wheel(ui, 0, 59);
+            row.setFocusableInTouchMode(true);
+            hour = wheel(ui, is24Hour ? 0 : 1, is24Hour ? 23 : 12, true);
+            minute = wheel(ui, 0, 59, true);
             minute.setFormatter(number -> String.format(locale, "%02d", number));
             int height = ui.dp(138);
             row.addView(hour, new LinearLayout.LayoutParams(0, height, 1));
@@ -243,10 +240,17 @@ final class NotebookDesktopAgendaTimePicker {
             row.addView(minute, new LinearLayout.LayoutParams(0, height, 1));
             if (is24Hour) halfDay = null;
             else {
-                halfDay = wheel(ui, 0, 1);
+                halfDay = wheel(ui, 0, 1, false);
                 halfDay.setDisplayedValues(DateFormatSymbols.getInstance(locale).getAmPmStrings());
                 row.addView(halfDay, new LinearLayout.LayoutParams(0, height, 1.1f));
             }
+        }
+
+        void finishInput() {
+            if (!(row.findFocus() instanceof EditText)) return;
+            row.requestFocus();
+            InputMethodManager keyboard = row.getContext().getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(row.getWindowToken(), 0);
         }
 
         void setGroup(NotebookDesktopUi ui, int label) {
@@ -280,7 +284,7 @@ final class NotebookDesktopAgendaTimePicker {
             if (halfDay != null) halfDay.setOnValueChangedListener(listener);
         }
 
-        private static NumberPicker wheel(NotebookDesktopUi ui, int min, int max) {
+        private static NumberPicker wheel(NotebookDesktopUi ui, int min, int max, boolean editable) {
             NumberPicker picker = new NumberPicker(ui.context);
             picker.setMinValue(min);
             picker.setMaxValue(max);
@@ -288,12 +292,14 @@ final class NotebookDesktopAgendaTimePicker {
             picker.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18,
                 ui.context.getResources().getDisplayMetrics()));
             picker.setVerticalFadingEdgeEnabled(false);
-            picker.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-            for (int child = 0; child < picker.getChildCount(); child++) {
-                if (picker.getChildAt(child) instanceof EditText) {
-                    EditText input = (EditText) picker.getChildAt(child);
-                    input.setShowSoftInputOnFocus(false);
-                    input.setCursorVisible(false);
+            if (!editable) {
+                picker.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+                for (int child = 0; child < picker.getChildCount(); child++) {
+                    if (picker.getChildAt(child) instanceof EditText) {
+                        EditText input = (EditText) picker.getChildAt(child);
+                        input.setShowSoftInputOnFocus(false);
+                        input.setCursorVisible(false);
+                    }
                 }
             }
             return picker;

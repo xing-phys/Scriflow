@@ -321,9 +321,7 @@ final class NotebookDesktopPlanner {
                 when.setEllipsize(TextUtils.TruncateAt.END);
                 when.setOnClickListener(view -> edit(item, item.day));
                 addView(when, new LinearLayout.LayoutParams(-1, -2));
-                LinearLayout.LayoutParams ink = new LinearLayout.LayoutParams(-1, -2);
-                ink.setMarginEnd(checkWidth);
-                addView(title, ink);
+                addView(title, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 when = null;
                 setGravity(Gravity.TOP);

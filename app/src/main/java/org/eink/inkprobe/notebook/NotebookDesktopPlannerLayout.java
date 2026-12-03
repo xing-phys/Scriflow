@@ -9,12 +9,12 @@ final class NotebookDesktopPlannerLayout {
     static final int LINE_HEIGHT = 34;
 
     final boolean plannerColumn;
-    final int inset, gap, stickerWidth;
+    final int shortSide, inset, gap, stickerWidth;
 
     NotebookDesktopPlannerLayout(Configuration screen) {
-        int shortSide = screen.smallestScreenWidthDp;
-        if (shortSide <= 0) shortSide = Math.min(screen.screenWidthDp, screen.screenHeightDp);
-        shortSide = Math.min(shortSide, screen.screenWidthDp);
+        int reference = screen.smallestScreenWidthDp;
+        if (reference <= 0) reference = Math.min(screen.screenWidthDp, screen.screenHeightDp);
+        shortSide = Math.min(reference, screen.screenWidthDp);
         plannerColumn = shortSide >= 550;
         inset = plannerColumn ? 16 : 10;
         gap = plannerColumn ? 10 : 8;
@@ -22,9 +22,12 @@ final class NotebookDesktopPlannerLayout {
         stickerWidth = Math.max(1, plannerColumn ? Math.min(440, available * 55 / 100) : available / 2);
     }
 
-    NotebookPage newLine() {
-        int lineWidth = Math.max(1, stickerWidth - 2 * CARD_PADDING - CHECK_COLUMN);
+    int lineWidth(boolean agenda) {
+        return Math.max(1, stickerWidth - 2 * CARD_PADDING - (agenda ? 0 : CHECK_COLUMN));
+    }
+
+    NotebookPage newLine(boolean agenda) {
         // Use the sticker's proportions at a higher coordinate resolution for pen capture.
-        return NotebookPage.empty().withSize(4 * lineWidth, 4 * LINE_HEIGHT);
+        return NotebookPage.empty().withSize(4 * lineWidth(agenda), 4 * LINE_HEIGHT);
     }
 }

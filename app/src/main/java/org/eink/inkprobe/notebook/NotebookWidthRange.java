@@ -3,6 +3,7 @@ package org.eink.inkprobe.notebook;
 /** Remembered tool widths: pen uses its selected page/screen mode; eraser is a page-unit diameter. */
 final class NotebookWidthRange {
     static final NotebookWidthRange PEN = new NotebookWidthRange("Pen thickness", 1, 10, 4, 10);
+    static final NotebookWidthRange PLANNER_PEN = new NotebookWidthRange("Pen thickness", .6f, 4, 1.5f, 10);
     static final NotebookWidthRange ERASER = new NotebookWidthRange("Eraser width", 4, 240, 36, 1);
 
     final String name;

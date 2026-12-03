@@ -8,4 +8,6 @@
     <string name="desktop_agenda_time_order">End time must be later than start time.</string>
     <string name="desktop_agenda_use_wheels">Use number wheels</string>
     <string name="desktop_agenda_use_clock">Use clock face</string>
+    <string name="desktop_agenda_clock_hours">Hours, %1$s</string>
+    <string name="desktop_agenda_clock_minutes">Minutes, %1$s</string>
 </resources>

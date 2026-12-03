@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="desktop_ink_pen">Pen</string>
+    <string name="desktop_ink_pen_width">Change pen thickness</string>
     <string name="desktop_ink_eraser">Eraser</string>
     <string name="desktop_ink_undo">Undo</string>
     <string name="desktop_ink_redo">Redo</string>
@@ -8,6 +9,8 @@
     <string name="desktop_ink_another_agenda">Another agenda</string>
     <string name="desktop_ink_another_task">Another task</string>
     <string name="desktop_ink_add_line">Add line</string>
+    <string name="desktop_ink_remove_line">Remove line</string>
+    <string name="desktop_ink_remove_line_confirm">Remove this handwritten line?</string>
     <string name="desktop_ink_previous_entry">Previous entry</string>
     <string name="desktop_ink_next_entry">Next entry</string>
     <string name="desktop_ink_entry_position">Entry %1$d of %2$d</string>

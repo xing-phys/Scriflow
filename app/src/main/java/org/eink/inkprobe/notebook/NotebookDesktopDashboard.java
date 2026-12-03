@@ -18,6 +18,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 import java.time.LocalDate;
@@ -37,7 +38,8 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final NotebookDesktopPlanner planner;
     private final NotebookSession session;
     private final NotebookEbookStore ebooks;
-    private final LinearLayout noteRows, ebookRows, recentAppRail;
+    private final LinearLayout noteRows, ebookRows, recentAppRows;
+    private final ScrollView recentAppRail;
     private final IntConsumer openNote;
     private final NotebookDesktopPlannerLayout layout;
     private final boolean landscape, compact;
@@ -80,9 +82,12 @@ final class NotebookDesktopDashboard extends LinearLayout {
         ebookRows = ui.column();
         books.addView(ebookRows);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
-        recentAppRail = ui.card();
+        recentAppRail = new ScrollView(host);
+        recentAppRail.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
         recentAppRail.setPadding(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(4));
-        recentAppRail.setGravity(Gravity.CENTER);
+        recentAppRail.setOverScrollMode(OVER_SCROLL_NEVER);
+        recentAppRows = ui.column();
+        recentAppRail.addView(recentAppRows, new ScrollView.LayoutParams(-1, -2));
         recentAppRail.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
         recentAppRail.setVisibility(GONE);
 
@@ -213,26 +218,25 @@ final class NotebookDesktopDashboard extends LinearLayout {
     }
 
     private void renderRecentApps() {
-        recentAppRail.removeAllViews();
+        recentAppRows.removeAllViews();
         List<NotebookDesktopApps.Entry> recent = apps.recent();
         recentAppRail.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
-        for (int i = 0; i < Math.min(compact ? 2 : 3, recent.size()); i++) {
-            NotebookDesktopApps.Entry app = recent.get(i);
+        for (NotebookDesktopApps.Entry app : recent) {
             ImageView icon = new ImageView(host);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int padding = ui.dp(7);
+            int padding = ui.dp(5);
             icon.setPadding(padding, padding, padding, padding);
             apps.bindIcon(icon, app);
             icon.setContentDescription(app.title);
             icon.setFocusable(true);
             icon.setOnClickListener(view -> apps.open(app));
-            recentAppRail.addView(icon, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 36 : 42)));
+            recentAppRows.addView(icon, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 42 : 46)));
         }
+        recentAppRail.scrollTo(0, 0);
     }
 
     private View clock() {
         LinearLayout card = ui.card();
-        card.setBackground(ui.surface(0xffeeeeee, NotebookDesktopUi.RULE, 13));
         card.setGravity(Gravity.CENTER_VERTICAL);
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         String format = DateFormat.getBestDateTimePattern(locale, "hma");
@@ -241,7 +245,8 @@ final class NotebookDesktopDashboard extends LinearLayout {
         if (marker >= 0) twelveHour.setSpan(new RelativeSizeSpan(.33f), marker, marker + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         TextClock time = clockText(56, twelveHour, DateFormat.getBestDateTimePattern(locale, "Hm"));
         time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        time.setAutoSizeTextTypeUniformWithConfiguration(28, 59, 1, TypedValue.COMPLEX_UNIT_SP);
+        time.setHorizontallyScrolling(false);
+        time.setAutoSizeTextTypeUniformWithConfiguration(18, 59, 1, TypedValue.COMPLEX_UNIT_SP);
         card.addView(time, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 62 : 84)));
         View line = ui.rule();
         LinearLayout.LayoutParams underline = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(1));
@@ -338,7 +343,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         addTile(documents, notes, stacked, 1);
         addTile(documents, books, stacked, 1);
         addTile(recents, documents, false, 1);
-        LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(compact ? 44 : 50), -1);
+        LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(compact ? 48 : 54), -1);
         rail.setMarginStart(ui.dp(layout.gap));
         recents.addView(recentAppRail, rail);
         return recents;

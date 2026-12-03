@@ -6,6 +6,17 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.1-rc.1 — E-ink clock and planner refinements (2026-12-03)
+
+- Use black numbers, a white dial with a black rim, and outlined selections in
+  the agenda clock. The Home clock has a white background and fits AM/PM in
+  landscape.
+- Remove lines and adjust pen thickness in the smaller Agenda and To-do
+  dialogs. The dialogs use the same size in both orientations for the same
+  content. New agenda lines use the full width of the sticker.
+- Scroll the recent-apps strip to reach up to eight apps with larger icons.
+- Android versionCode 152. [Release notes](docs/releases/0.51.1-rc.1.md)
+
 ## 0.51.0-rc.2 — Desktop planner and handwriting (2026-12-03)
 
 - Use the Home and Apps dots in the compact top row. Recent apps appear as a
