@@ -6,11 +6,14 @@ import json
 import os
 import re
 import shlex
+import shutil
 import struct
 import subprocess
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 import zlib
+import zipfile
 
 ROOT=Path(__file__).resolve().parent.parent
 PACKAGE='org.eink.inkprobe';SERIAL=os.environ.get('ANDROID_SERIAL','emulator-5554')
@@ -59,7 +62,13 @@ def frame(name):
 if adb('shell','getprop','ro.kernel.qemu').stdout.strip()!=b'1':raise SystemExit('Homepage checks require an emulator.')
 fixture='/data/local/tmp/scriflow-ebook-home.epub'
 try:
-    adb('push',str(ROOT/'build/ebook-fixtures/quantum.epub'),fixture)
+    with tempfile.TemporaryDirectory(prefix='scriflow-ebook-home-') as stage:
+        book=Path(stage)/'quantum.epub'
+        shutil.copyfile(ROOT/'build/ebook-fixtures/quantum.epub',book)
+        # Give each run its own ebook identity even after a previous run moved its fixture.
+        with zipfile.ZipFile(book,'a') as archive:
+            archive.comment=TITLE.encode('utf-8')
+        adb('push',str(book),fixture)
     adb('shell','run-as',PACKAGE,'mkdir','-p','cache/ebook-check-input')
     adb('shell','run-as',PACKAGE,'cp',fixture,'cache/ebook-check-input/quantum.epub')
     adb('shell','run-as',PACKAGE,'rm','-f','cache/ebook-reader-check.json')
@@ -88,12 +97,12 @@ try:
     tap(label('+ Folder'));adb('shell','input','text',FOLDER);positive();find(label(FOLDER),scroll=True)
     tap(label(RENAMED),scroll=True,hold=True);find(label('1 selected'))
     tap(label('Actions'));tap(label('Move to folder…'));tap(label(FOLDER))
-    tap(label(FOLDER),scroll=True);find(label(RENAMED))
+    tap(label('Open folder '+FOLDER),scroll=True);find(label(RENAMED))
     print('PASS: Ebooks selection moves the book into a folder.',flush=True)
     tap(label('Manage ebook '+RENAMED));tap(label('Move to Trash'))
     tap(lambda n:bool(re.fullmatch(r'Trash \(\d+\)',n.get('text','') or n.get('content-desc',''))))
     tap(label('Manage ebook '+RENAMED),scroll=True);tap(label('Restore ebook'))
-    ebook_root();tap(label(FOLDER),scroll=True);find(label(RENAMED))
+    ebook_root();tap(label('Open folder '+FOLDER),scroll=True);find(label(RENAMED))
     print('PASS: Shared Trash restores the ebook to its original folder.',flush=True)
     ebook_root();tap(label('Manage folder '+FOLDER),scroll=True);tap(label('Remove folder (keep items)'))
     find(label(RENAMED),scroll=True)
