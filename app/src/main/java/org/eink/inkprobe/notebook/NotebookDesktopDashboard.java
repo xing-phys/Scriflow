@@ -283,16 +283,16 @@ final class NotebookDesktopDashboard extends LinearLayout {
     }
 
     private View shortcuts(Runnable bookshelf, Consumer<Intent> launch) {
-        NotebookButton library = shortcut(R.string.desktop_bookshelf, NotebookIconDrawable.Icon.LIBRARY, bookshelf);
-        NotebookButton browser = shortcut(R.string.desktop_browser, NotebookIconDrawable.Icon.BROWSER,
+        View library = shortcut(R.string.desktop_bookshelf, NotebookIconDrawable.Icon.LIBRARY, bookshelf);
+        View browser = shortcut(R.string.desktop_browser, NotebookIconDrawable.Icon.BROWSER,
             () -> launch.accept(new Intent(host, NotebookBrowserActivity.class)));
-        NotebookButton files = shortcut(R.string.desktop_files, NotebookIconDrawable.Icon.FOLDER,
+        View files = shortcut(R.string.desktop_files, NotebookIconDrawable.Icon.FILE_MANAGER,
             () -> launch.accept(new Intent(host, NotebookFilesActivity.class)));
-        NotebookButton websites = shortcut(R.string.desktop_websites, NotebookIconDrawable.Icon.BOOKMARK,
+        View websites = shortcut(R.string.desktop_websites, NotebookIconDrawable.Icon.SAVED_WEBSITES,
             () -> launch.accept(new Intent(host, NotebookWebsitesActivity.class)));
-        NotebookButton chats = shortcut(R.string.desktop_ai_chats, NotebookIconDrawable.Icon.AI_CHAT, () -> {});
+        View chats = shortcut(R.string.desktop_ai_chats, NotebookIconDrawable.Icon.AI_CHAT, () -> {});
         chats.setOnClickListener(host::openChatChooser);
-        NotebookButton settings = shortcut(R.string.desktop_app_settings, NotebookIconDrawable.Icon.SETTINGS,
+        View settings = shortcut(R.string.desktop_app_settings, NotebookIconDrawable.Icon.SETTINGS,
             () -> launch.accept(new Intent(host, NotebookSettingsActivity.class)));
         if (getResources().getConfiguration().screenWidthDp >= 600)
             return rowOfShortcuts(library, browser, files, websites, chats, settings);
@@ -304,18 +304,11 @@ final class NotebookDesktopDashboard extends LinearLayout {
         return strip;
     }
 
-    private NotebookButton shortcut(int name, NotebookIconDrawable.Icon icon, Runnable open) {
-        NotebookButton tile = new NotebookButton(host);
-        tile.setText(name);
-        tile.setGravity(Gravity.CENTER);
-        tile.setMaxLines(2);
-        tile.setEllipsize(TextUtils.TruncateAt.END);
-        tile.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(3));
+    private View shortcut(int name, NotebookIconDrawable.Icon icon, Runnable open) {
+        NotebookIconButton tile = ui.iconButton(icon, name, open);
+        tile.setCircleVisible(false);
+        tile.setSymbolSize(compact ? 30 : 36);
         tile.setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 11));
-        tile.setCompoundDrawablesRelative(null, ui.symbol(icon, 20), null, null);
-        tile.setCompoundDrawablePadding(ui.dp(3));
-        tile.setAutoSizeTextTypeUniformWithConfiguration(10, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-        tile.setOnClickListener(view -> open.run());
         return tile;
     }
 

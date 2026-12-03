@@ -6,6 +6,17 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.1-rc.2 — Inline planner writing (2026-12-03)
+
+- Open a sticker to edit its entries in one scrollable dialog. Write directly on
+  the smaller lines, use entry-level time and task controls, and save the list
+  together.
+- The calendar uses larger white date cells, vertical lunar dates and festivals,
+  and black agenda counts at the bottom of each date.
+- The Home shortcuts use larger centered icons, with new designs for Files and
+  Saved websites.
+- Android versionCode 153. [Release notes](docs/releases/0.51.1-rc.2.md)
+
 ## 0.51.1-rc.1 — E-ink clock and planner refinements (2026-12-03)
 
 - Use black numbers, a white dial with a black rim, and outlined selections in

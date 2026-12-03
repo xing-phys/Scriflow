@@ -68,6 +68,21 @@ public final class NotebookSymbols {
                 line(out, 2, 12, 22, 12);
                 out.begin();out.moveTo(12,2);out.cubicTo(5,7,5,17,12,22);out.cubicTo(19,17,19,7,12,2);out.end(false);
                 break;
+            case "SAVED_WEBSITES":
+                polygon(out, false, 4, 2, 14, 2, 20, 8, 20, 22, 4, 22);
+                line(out, 14, 2, 14, 8, 20, 8);
+                circle(out, 12, 14.7f, 4.8f, false);
+                line(out, 7.2f, 14.7f, 16.8f, 14.7f);
+                out.begin(); out.moveTo(12, 9.9f); out.cubicTo(8.8f, 12, 8.8f, 17.4f, 12, 19.5f);
+                out.cubicTo(15.2f, 17.4f, 15.2f, 12, 12, 9.9f); out.end(false);
+                break;
+            case "FILE_MANAGER":
+                line(out, 2, 20, 2, 7, 6, 7);
+                line(out, 6, 12, 6, 5, 15, 5, 15, 12);
+                line(out, 10, 5, 10, 2, 19, 2, 19, 12);
+                line(out, 9, 8.5f, 12, 8.5f);
+                polygon(out, false, 2, 21, 5, 12, 22, 12, 19, 21);
+                break;
             case "SEND":
                 line(out,12,20,12,4);line(out,5,11,12,4,19,11);break;
             case "STOP":

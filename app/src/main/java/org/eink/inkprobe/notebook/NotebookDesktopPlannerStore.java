@@ -12,6 +12,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,11 +54,19 @@ final class NotebookDesktopPlannerStore {
 
     static final class Update {
         final Item original, replacement;
+        final Boolean done;
 
         Update(Item original, String id, String title, LocalDate day, int minute, int endMinute,
-                String inkId, int inkLines) {
+                String inkId, int inkLines, Boolean done) {
             this.original = original;
             replacement = new Item(id, title, day, minute, endMinute, false, inkId, inkLines);
+            this.done = done;
+        }
+
+        Update(Item remove) {
+            original = remove;
+            replacement = null;
+            done = null;
         }
     }
 
@@ -73,11 +82,17 @@ final class NotebookDesktopPlannerStore {
         }
     }
 
-    Item find(String id) throws IOException {
+    List<Item> forEditor(LocalDate day) throws IOException {
         synchronized (LOCK) {
-            for (Item item : read()) if (item.id.equals(id)) return item;
-            return null;
+            List<Item> items = read();
+            items.removeIf(item -> !Objects.equals(day, item.day));
+            items.sort(displayOrder(day != null));
+            return items;
         }
+    }
+
+    static Comparator<Item> displayOrder(boolean agenda) {
+        return agenda ? Comparator.comparingInt(item -> item.minute) : Comparator.comparing(item -> item.done);
     }
 
     private List<Item> read() throws IOException {
@@ -120,6 +135,12 @@ final class NotebookDesktopPlannerStore {
             for (Item item : read()) items.put(item.id, item);
             for (Update update : updates) {
                 Item item = update.replacement;
+                if (item == null) {
+                    if (!sameEntry(items.get(update.original.id), update.original))
+                        throw new IOException("The planner entry changed");
+                    items.remove(update.original.id);
+                    continue;
+                }
                 if (item.id == null || item.id.isEmpty() || item.title == null
                         || (item.title.isEmpty() && !item.hasInk)
                         || (item.hasInk ? !isRevisionId(item.inkId) || item.inkLines < 1 : item.inkLines != 0)) {
@@ -128,7 +149,7 @@ final class NotebookDesktopPlannerStore {
                 if (!validRange(item.day, item.minute, item.endMinute)) throw new IOException("Invalid agenda time");
                 Item current = items.get(item.id);
                 if (!sameEntry(current, update.original)) throw new IOException("The planner entry changed");
-                items.put(item.id, withDone(item, current != null && current.done));
+                items.put(item.id, withDone(item, update.done != null ? update.done : current != null && current.done));
             }
             write(new ArrayList<>(items.values()));
         }
@@ -147,22 +168,6 @@ final class NotebookDesktopPlannerStore {
                     return;
                 }
             }
-        }
-    }
-
-    Item remove(Item item) throws IOException {
-        synchronized (LOCK) {
-            List<Item> items = read();
-            for (int i = 0; i < items.size(); i++) {
-                Item current = items.get(i);
-                if (current.id.equals(item.id)) {
-                    if (!sameEntry(current, item)) throw new IOException("The planner entry changed");
-                    items.remove(i);
-                    write(items);
-                    return current;
-                }
-            }
-            return null;
         }
     }
 

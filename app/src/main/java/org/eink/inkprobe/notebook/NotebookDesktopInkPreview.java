@@ -13,7 +13,6 @@ import android.util.LruCache;
 import android.widget.TextView;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
@@ -21,7 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.eink.inkprobe.notebook.NotebookDesktopInkFiles.Lines;
 
-/** Draws pressure outlines directly onto Home and the editor's inactive lines. */
+/** Draws stored pressure outlines directly onto the Home stickers. */
 final class NotebookDesktopInkPreview extends TextView {
     private static final LruCache<String, Drawing> CACHE = new LruCache<String, Drawing>(180_000) {
         @Override protected int sizeOf(String key, Drawing drawing) { return drawing.cost; }
@@ -33,8 +32,6 @@ final class NotebookDesktopInkPreview extends TextView {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int lineHeight, legacyInset;
     private String revision;
-    private NotebookPage draftLine;
-    private boolean legacyDraft;
     private Drawing drawing;
     private Future<?> pending;
     private int request;
@@ -51,19 +48,10 @@ final class NotebookDesktopInkPreview extends TextView {
 
     void bind(String label, String inkId, int lines, boolean done) {
         label(label, lines, done);
-        if (draftLine != null || !Objects.equals(revision, inkId)) {
+        if (!Objects.equals(revision, inkId)) {
             revision = inkId;
-            draftLine = null;
             load();
         }
-    }
-
-    void bindDraft(String label, NotebookPage page, boolean legacy) {
-        label(label, 1, false);
-        draftLine = page;
-        legacyDraft = legacy;
-        revision = null;
-        load();
     }
 
     private void label(String label, int lines, boolean done) {
@@ -93,21 +81,17 @@ final class NotebookDesktopInkPreview extends TextView {
     private void load() {
         cancel();
         String key = revision;
-        NotebookPage draft = draftLine;
-        boolean legacy = legacyDraft;
         drawing = key == null ? null : CACHE.get(key);
         invalidate();
-        if (!isAttachedToWindow() || drawing != null || (key == null && (draft == null || draft.strokes.isEmpty()))) return;
+        if (!isAttachedToWindow() || drawing != null || key == null) return;
         Context context = getContext().getApplicationContext();
         int ticket = request;
         pending = PREVIEWS.submit(() -> {
             try {
-                Drawing result = key == null ? null : CACHE.get(key);
+                Drawing result = CACHE.get(key);
                 if (result == null) {
-                    Lines lines = key == null ? new Lines(Collections.singletonList(draft), legacy)
-                        : NotebookDesktopInkFiles.read(context, key);
-                    result = new Drawing(lines);
-                    if (key != null) CACHE.put(key, result);
+                    result = new Drawing(NotebookDesktopInkFiles.read(context, key));
+                    CACHE.put(key, result);
                 }
                 Drawing ready = result;
                 MAIN.post(() -> {

@@ -458,7 +458,7 @@ public final class NotebookViewport {
     }
 
     /** Liang-Barsky segment clipping. Rejected excursions end a piece instead of drawing a chord. */
-    private static List<List<NotebookPage.Point>> clip(List<NotebookPage.Point> path,
+    static List<List<NotebookPage.Point>> clip(List<NotebookPage.Point> path,
                                                        float left, float top, float right, float bottom) {
         checkPath(path);
         List<List<NotebookPage.Point>> pieces = new ArrayList<>();

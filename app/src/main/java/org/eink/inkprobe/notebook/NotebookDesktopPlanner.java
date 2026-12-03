@@ -2,11 +2,15 @@ package org.eink.inkprobe.notebook;
 
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -30,7 +34,6 @@ import java.time.format.TextStyle;
 import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +73,7 @@ final class NotebookDesktopPlanner {
 
         calendar = card();
         calendar.setPaddingRelative(calendar.getPaddingStart(), ui.dp(compact ? 6 : 8),
-            calendar.getPaddingEnd(), ui.dp(compact ? 6 : 8));
+            calendar.getPaddingEnd(), ui.dp(4));
         LinearLayout calendarHeader = ui.row();
         monthTitle = ui.text("", 17);
         monthTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -79,6 +82,15 @@ final class NotebookDesktopPlanner {
         monthTitle.setEllipsize(TextUtils.TruncateAt.END);
         int calendarHeaderHeight = ui.dp(compact ? 32 : 36);
         calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, calendarHeaderHeight, 1));
+        NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, () -> {
+            selected = LocalDate.now();
+            refresh();
+        });
+        jumpToday.setTextSize(12);
+        jumpToday.setPaddingRelative(ui.dp(6), 0, ui.dp(6), 0);
+        LinearLayout.LayoutParams todayPosition = new LinearLayout.LayoutParams(-2, ui.dp(compact ? 25 : 27));
+        todayPosition.setMarginEnd(ui.dp(4));
+        calendarHeader.addView(jumpToday, todayPosition);
         calendarHeader.addView(ui.iconButton(NotebookIconDrawable.Icon.PREVIOUS, R.string.desktop_calendar_previous,
             () -> changeMonth(-1)), new LinearLayout.LayoutParams(calendarHeaderHeight, calendarHeaderHeight));
         calendarHeader.addView(ui.iconButton(NotebookIconDrawable.Icon.NEXT, R.string.desktop_calendar_next,
@@ -86,15 +98,6 @@ final class NotebookDesktopPlanner {
         calendar.addView(calendarHeader);
         days = ui.column();
         calendar.addView(days, new LinearLayout.LayoutParams(-1, 0, 1));
-        NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, () -> {
-            selected = LocalDate.now();
-            refresh();
-        });
-        jumpToday.setTextSize(12);
-        LinearLayout.LayoutParams todayPosition = new LinearLayout.LayoutParams(-2, ui.dp(compact ? 27 : 30));
-        todayPosition.gravity = Gravity.END;
-        todayPosition.topMargin = ui.dp(3);
-        calendar.addView(jumpToday, todayPosition);
 
         agenda = card();
         addHeading(agenda, R.string.desktop_agenda, R.string.desktop_add_agenda, () -> edit(null, selected));
@@ -126,8 +129,8 @@ final class NotebookDesktopPlanner {
                 if (selected.equals(item.day)) selectedItems.add(item);
             }
         }
-        selectedItems.sort(Comparator.comparingInt(item -> item.minute));
-        checklist.sort(Comparator.comparing(item -> item.done));
+        selectedItems.sort(NotebookDesktopPlannerStore.displayOrder(true));
+        checklist.sort(NotebookDesktopPlannerStore.displayOrder(false));
         drawCalendar(agendaDays);
         agendaDate.setText(shortDate.format(selected));
         agendaRows.update(selectedItems, !selected.equals(shownDay));
@@ -191,17 +194,20 @@ final class NotebookDesktopPlanner {
     private View dayTile(LocalDate date, int agendaCount) {
         boolean chosen = selected.equals(date), current = today.equals(date);
         NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
-        LinearLayout tile = ui.column();
-        tile.setPadding(ui.dp(3), ui.dp(1), ui.dp(3), ui.dp(1));
+        LinearLayout tile = ui.row();
+        tile.setGravity(Gravity.TOP);
+        tile.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        tile.setPadding(ui.dp(2), ui.dp(1), ui.dp(2), ui.dp(1));
         tile.setSelected(chosen);
         tile.setFocusable(true);
-        tile.setBackground(ui.surface(chosen ? 0xffebebeb : Color.WHITE,
-            chosen ? Color.BLACK : current ? 0xff888888 : Color.TRANSPARENT, 6));
+        tile.setBackground(ui.surface(Color.WHITE, chosen ? Color.BLACK : Color.TRANSPARENT, 5));
         tile.setAccessibilityDelegate(DATE_BUTTON);
 
-        LinearLayout heading = ui.row();
-        TextView day = cellLabel(number.format(date.getDayOfMonth()), compact ? 16 : 18, true);
-        heading.addView(day, new LinearLayout.LayoutParams(0, -1, 1));
+        FrameLayout civil = new FrameLayout(ui.context);
+        tile.addView(civil, new LinearLayout.LayoutParams(0, -1, 1));
+        TextView day = cellLabel(number.format(date.getDayOfMonth()), compact ? 17 : 20, true);
+        if (current) day.setPaintFlags(day.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        civil.addView(day, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT));
         StringJoiner description = new StringJoiner(", ").add(fullDate.format(date));
         if (!lunar.lunarDate.isEmpty()) description.add("农历" + lunar.lunarDate);
         String occasions = lunar.occasions();
@@ -211,17 +217,33 @@ final class NotebookDesktopPlanner {
             TextView badge = cellLabel(count, 10, true);
             badge.setTextColor(Color.WHITE);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(ui.surface(0xff454545, Color.TRANSPARENT, 8));
-            heading.addView(badge, new LinearLayout.LayoutParams(ui.dp(9 + 5 * Math.min(3, count.length())), -1));
+            badge.setMinWidth(ui.dp(13));
+            badge.setPadding(ui.dp(2), 0, ui.dp(2), 0);
+            badge.setBackground(ui.surface(Color.BLACK, Color.TRANSPARENT, 4));
+            FrameLayout.LayoutParams countPosition = new FrameLayout.LayoutParams(-2, ui.dp(compact ? 12 : 14),
+                Gravity.BOTTOM | Gravity.LEFT);
+            countPosition.bottomMargin = ui.dp(1);
+            civil.addView(badge, countPosition);
             description.add(ui.context.getResources().getQuantityString(R.plurals.desktop_calendar_agenda_count,
                 agendaCount, count));
         }
-        tile.addView(heading, new LinearLayout.LayoutParams(-1, 0, 1.3f));
-        TextView lunarDay = cellLabel(lunar.dayLabel, compact ? 10 : 11, false);
-        lunarDay.setTextColor(NotebookDesktopUi.MUTED);
-        tile.addView(lunarDay, new LinearLayout.LayoutParams(-1, 0, 1));
-        String cellOccasions = occasions.contains(" ") ? occasions.replace("节", "").replace(" · ", " ") : occasions;
-        tile.addView(cellLabel(cellOccasions, compact ? 10 : 11, true), new LinearLayout.LayoutParams(-1, 0, 1));
+        if (!lunar.dayLabel.isEmpty()) {
+            SpannableStringBuilder vertical = new SpannableStringBuilder();
+            appendVertical(vertical, lunar.dayLabel);
+            if (!occasions.isEmpty()) {
+                int start = vertical.length();
+                appendVertical(vertical, occasions);
+                vertical.setSpan(new StyleSpan(Typeface.BOLD), start, vertical.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            int size = compact ? 10 : 11;
+            TextView label = ui.text(vertical, size);
+            label.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            label.setIncludeFontPadding(false);
+            label.setLineSpacing(0, .86f);
+            label.setAutoSizeTextTypeUniformWithConfiguration(5, size, 1, TypedValue.COMPLEX_UNIT_SP);
+            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            tile.addView(label, new LinearLayout.LayoutParams(ui.dp(compact ? 12 : 14), -1));
+        }
 
         tile.setContentDescription(description.toString());
         tile.setOnClickListener(view -> {
@@ -230,6 +252,15 @@ final class NotebookDesktopPlanner {
             refresh();
         });
         return tile;
+    }
+
+    private static void appendVertical(SpannableStringBuilder into, String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+            if (Character.isWhitespace(character) || character == '·') continue;
+            if (into.length() > 0) into.append('\n');
+            into.append(character);
+        }
     }
 
     private TextView cellLabel(CharSequence text, int size, boolean bold) {
