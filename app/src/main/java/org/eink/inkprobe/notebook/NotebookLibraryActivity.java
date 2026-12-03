@@ -36,7 +36,6 @@ import org.eink.inkprobe.R;
 
 /** Notebook home. All file/catalog work goes through the process-wide serialized writer. */
 public class NotebookLibraryActivity extends NotebookDisplayActivity {
-    private enum ShelfFolder { SAVED_WEBSITES }
     private final boolean ebooksOnly;
     private final List<NotebookEbookStore.Book> ebooks=new ArrayList<>();
     private NotebookEbookStore ebookStore;
@@ -57,7 +56,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private final Runnable loadVisible = this::loadNextPreview;
     private TextView status;
     private AlertDialog shownDialog;
-    private final NotebookAiLaunchMenu chats = new NotebookAiLaunchMenu(this);
     private android.widget.PopupWindow actionBar;
     private boolean active, busy;
     private int generation;
@@ -92,7 +90,12 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Color.WHITE);
-        addWorkspaceHeader(screen);
+        Runnable home = () -> NotebookDesktopTasks.returnHome(this);
+        TextView heading = desktopTitle(this, collectionName());
+        heading.setOnClickListener(view -> home.run());
+        LinearLayout header = desktopHeader(this, heading, home);
+        addDesktopStatus(header);
+        screen.addView(header);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.WHITE);
         root.setPadding(dp(18), 0, dp(18), dp(10));
@@ -119,11 +122,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             addShortcut(shortcuts, "Notebook", NotebookIconDrawable.Icon.PLUS, this::createNotebook);
             addShortcut(shortcuts, "Quick A5 note", NotebookIconDrawable.Icon.ADD_PAGE, () -> createNotebook(NotebookDefaultName.now(), NotebookPaperSize.A5));
             addShortcut(shortcuts, "Restore backup", NotebookIconDrawable.Icon.RETRY, this::restoreBackup);
-            addShortcut(shortcuts, "AI chat", NotebookIconDrawable.Icon.AI_CHAT, this::openAiChat);
-            addShortcut(shortcuts, "Browser", NotebookIconDrawable.Icon.BROWSER, this::openBrowser);
-            addShortcut(shortcuts, "Files", NotebookIconDrawable.Icon.FOLDER, () -> {
-                if (canAct()) openWorkspace(new Intent(this, NotebookFilesActivity.class));
-            });
         }
         folderButton = new NotebookBrowserIconButton(this, NotebookIconDrawable.Icon.NEW_FOLDER, "+ Folder", this::createFolder);
         LinearLayout.LayoutParams folderSpace = new LinearLayout.LayoutParams(dp(34), dp(34)); folderSpace.leftMargin = dp(2);
@@ -150,7 +148,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         selectionBar.addView(cancelSelection, cancelSpace); selectionBar.setVisibility(View.GONE);
         toolbar.addView(selectionBar, new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout location = new LinearLayout(this); location.setGravity(Gravity.CENTER_VERTICAL);
-        status = label(ebooksOnly ? "Opening ebooks…" : "Opening bookshelf…", 12);
+        status = label(ebooksOnly ? "Opening ebooks…" : "Opening notebooks…", 12);
         location.addView(status, new LinearLayout.LayoutParams(0, dp(26), 1));
         root.addView(location);
         rows = new GridView(this); rows.setBackgroundColor(Color.WHITE);
@@ -195,7 +193,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         active = false; ++generation; clearPreviews();
         if (transfer != null) transfer.detach();
         if (shownDialog != null) { shownDialog.dismiss(); shownDialog = null; }
-        chats.close();
         if (actionBar != null) { actionBar.dismiss(); actionBar = null; }
         clearDraftFields();
         super.onPause();
@@ -229,6 +226,12 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         final int request = ++generation;
         session.list((page, error) -> {
             if (!active || request != generation) return;
+            if (!ebooksOnly) {
+                busy = false;
+                render();
+                if (error == null) restoreDialogDraft(); else showProblem(error);
+                return;
+            }
             Set<Integer> folders=new HashSet<>();for(NotebookCatalog.Folder folder:session.folders())folders.add(folder.id);
             NotebookEbookTasks.run(()->{
                 List<NotebookEbookStore.Book> books=ebookStore.list();
@@ -257,7 +260,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             : NotebookSettings.landscape(this) ? 2 : 1;
         rows.setNumColumns(columns); rows.setVerticalSpacing(dp(thumbnails ? 4 : 6));
         if (!inTrash) {
-            if (currentFolder == 0 && !ebooksOnly) items.add(ShelfFolder.SAVED_WEBSITES);
             for (NotebookCatalog.Folder folder : session.folders()) if (folder.parentId == currentFolder) items.add(folder);
         }
         int trashed = 0, count = 0;
@@ -284,9 +286,9 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         trashButton.setVisibility(inTrash ? View.GONE : View.VISIBLE);
         folderButton.setVisibility(inTrash ? View.GONE : View.VISIBLE);
         status.setOnClickListener(null);
-        String countLabel = (ebooksOnly ? "" : count + " notebooks · ") + bookCount + " ebooks";
+        String countLabel = ebooksOnly ? bookCount + " ebooks" : count + " notebooks";
         status.setText(inTrash ? (count+bookCount) + " deleted items · Restore or delete permanently from ⋮"
-            : countLabel + (items.isEmpty() ? ebooksOnly ? " · Import a book." : " · Create a notebook or import a book."
+            : countLabel + (items.isEmpty() ? ebooksOnly ? " · Import a book." : " · Create a notebook."
                 : thumbnails ? " · Tap name or date for actions · Hold to select" : " · ⋮ for actions · Hold to select"));
         if (transfer != null && transfer.notebookId == 0) status.setText(transfer.message);
         adapter.notifyDataSetChanged(); schedulePreviews();
@@ -307,7 +309,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
 
     private void beginSelection(Object item) {
         if (!canAct()) return;
-        if (item instanceof ShelfFolder) return;
         selection.start();
         if (NotebookShelfSelection.selectable(item)) selection.toggle(item);
         else Toast.makeText(this, "Select notebooks; use ⋮ for folder options", Toast.LENGTH_SHORT).show();
@@ -531,9 +532,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             else Toast.makeText(this, "Select notebooks; use ⋮ for folder options", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (item == ShelfFolder.SAVED_WEBSITES) {
-            openWorkspace(new Intent(this, NotebookWebsitesActivity.class));
-        } else if(item instanceof NotebookEbookStore.Book){
+        if (item instanceof NotebookEbookStore.Book) {
             NotebookEbookStore.Book book=(NotebookEbookStore.Book)item;
             if (book.trashed) ebookActions(book, shelfAnchor(item));
             else openWorkspace(new Intent(this, NotebookEbookActivity.class).putExtra("book", book.id));
@@ -559,7 +558,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void tapShelfMetadata(Object item, View anchor) {
-        if (selection.active() || item == ShelfFolder.SAVED_WEBSITES) openShelfItem(item);
+        if (selection.active()) openShelfItem(item);
         else manageShelfItem(item, anchor);
     }
 
@@ -633,9 +632,8 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             setTag(item); boundRevision = shelfRevision;
             if (parameters == null) setLayoutParams(new AbsListView.LayoutParams(-1, height));
             else if (parameters.height != height) { parameters.height = height; setLayoutParams(parameters); }
-            boolean websites = item == ShelfFolder.SAVED_WEBSITES;
             boolean book=item instanceof NotebookEbookStore.Book;
-            boolean folder = websites || item instanceof NotebookCatalog.Folder;
+            boolean folder = item instanceof NotebookCatalog.Folder;
             selected.setVisibility(selection.active() && NotebookShelfSelection.selectable(item) ? View.VISIBLE : View.GONE);
             selected.setChecked(selection.contains(item));
             boolean transferring = item instanceof NotebookCatalog.Entry && transfer != null
@@ -650,8 +648,8 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
                 NotebookUi.action(transferBadge, cancelable ? NotebookIconDrawable.Icon.CLOSE : null);
                 transferBadge.setAvailable(cancelable);
             }
-            menu.setVisibility(type != 0 || selection.active() || websites || transferring ? View.GONE : View.VISIBLE);
-            String name = websites ? "Saved websites" :book?((NotebookEbookStore.Book)item).title: folder ? ((NotebookCatalog.Folder) item).name : ((NotebookCatalog.Entry) item).name;
+            menu.setVisibility(type != 0 || selection.active() || transferring ? View.GONE : View.VISIBLE);
+            String name = book ? ((NotebookEbookStore.Book)item).title: folder ? ((NotebookCatalog.Folder) item).name : ((NotebookCatalog.Entry) item).name;
             String shown = name;
             if (!shown.contentEquals(nameButton.getText())) nameButton.setText(shown);
             if (type == 0) {
@@ -661,7 +659,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             }
             nameButton.setContentDescription(selection.active() && !folder
                 ? (selection.contains(item) ? "Selected " : "Not selected ") + name
-                : type != 0 && !websites && !selection.active()
+                : type != 0 && !selection.active()
                     ? "Manage " + (folder ? "folder " : book ? "ebook " : "notebook ") + name
                 : (folder ? "Open folder " :inTrash?"Manage deleted item ":book?"Open ebook ": "Open notebook ") + name);
             menu.setContentDescription("Manage " + (folder ? "folder " :book?"ebook ": "notebook ") + name);
@@ -687,12 +685,11 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
                     image.setContentDescription("Open ebook "+entry.title);
                 }else if (folder) {
                     int count = 0;
-                    if (!websites && !ebooksOnly) for (NotebookCatalog.Entry entry : session.entries())
+                    if (!ebooksOnly) for (NotebookCatalog.Entry entry : session.entries())
                         if (entry.folderId == ((NotebookCatalog.Folder) item).id && entry.status == NotebookCatalog.ACTIVE) count++;
                     TextView image = (TextView) preview;
-                    int books=0;if(!websites)for(NotebookEbookStore.Book entry:ebooks)if(!entry.trashed&&entry.folderId==((NotebookCatalog.Folder)item).id)books++;
-                    String summary = websites ? "Websites\nRead offline" : "Folder\n"
-                        + (ebooksOnly ? "" : count + " notebooks · ") + books + " ebooks";
+                    int books=0;if(ebooksOnly)for(NotebookEbookStore.Book entry:ebooks)if(!entry.trashed&&entry.folderId==((NotebookCatalog.Folder)item).id)books++;
+                    String summary = "Folder\n" + (ebooksOnly ? books + " ebooks" : count + " notebooks");
                     if (!summary.contentEquals(image.getText())) image.setText(summary);
                     image.setContentDescription("Open folder " + name);
                 } else bindPreview((NotebookPageThumbnail) preview, (NotebookCatalog.Entry) item);
@@ -706,7 +703,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         @Override public boolean hasStableIds() { return true; }
         @Override public long getItemId(int position) {
             Object item = items.get(position);
-            if (item == ShelfFolder.SAVED_WEBSITES) return 1L; // Catalog item IDs start at 2; avoid AdapterView's invalid-ID sentinel.
             if(item instanceof NotebookEbookStore.Book)return -2L-Long.parseLong(((NotebookEbookStore.Book)item).id.substring(0,15),16);
             return item instanceof NotebookCatalog.Folder ? 2L * ((NotebookCatalog.Folder) item).id + 1
                 : 2L * ((NotebookCatalog.Entry) item).id;
@@ -714,8 +710,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         @Override public int getViewTypeCount() { return 4; }
         @Override public int getItemViewType(int position) {
             if(thumbnails&&items.get(position) instanceof NotebookEbookStore.Book)return 3;
-            return !thumbnails ? 0 : items.get(position) instanceof NotebookCatalog.Folder
-                || items.get(position) instanceof ShelfFolder ? 1 : 2;
+            return !thumbnails ? 0 : items.get(position) instanceof NotebookCatalog.Folder ? 1 : 2;
         }
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             int type = getItemViewType(position);
@@ -813,18 +808,6 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private void showEditor() {
         busy = true;
         openWorkspace(new Intent(this, NotebookActivity.class));
-    }
-
-    private void openAiChat() {
-        chats.show(rows, this::canAct, intent -> {
-            busy = true;
-            openWorkspace(intent);
-        });
-    }
-
-    private void openBrowser() {
-        if (!canAct()) return;
-        openWorkspace(new Intent(this, NotebookBrowserActivity.class));
     }
 
     private void openWorkspace(Intent intent) {

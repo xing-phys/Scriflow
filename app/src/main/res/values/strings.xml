@@ -3,7 +3,8 @@
     <string name="app_name">Scriflow</string>
     <string name="desktop_open">Desktop</string>
     <string name="desktop_home">Home</string>
-    <string name="desktop_bookshelf">Bookshelf</string>
+    <string name="desktop_bookshelf">Notebooks</string>
+    <string name="desktop_return_home">Return to Scriflow Home</string>
     <string name="desktop_new_note">New note</string>
     <string name="desktop_ebooks">Ebooks</string>
     <string name="desktop_import_ebook">Import ebook</string>

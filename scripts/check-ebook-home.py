@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Android homepage: ebook open, rename, mixed-shelf selection, folders and Trash."""
+"""Real Android Home and Ebooks: direct open, rename, selection, folders and Trash."""
 from pathlib import Path
 import hashlib
 import json
@@ -45,6 +45,11 @@ def tap(predicate,scroll=False,hold=False):
     else:adb('shell','input','tap',str(x),str(y))
     time.sleep(.4)
 def positive():tap(lambda n:n.get('resource-id')=='android:id/button1')
+def desktop():
+    adb('shell','am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.HOME',
+        '-n',PACKAGE+'/.notebook.NotebookDesktopActivity')
+    find(label('Recent ebooks'))
+def ebook_root():tap(lambda n:n.get('content-desc')=='Ebooks')
 def frame(name):
     raw=adb('exec-out','run-as',PACKAGE,'cat',name).stdout
     magic,size=struct.unpack('>II',raw[:8]);data=raw[8:8+size]
@@ -63,13 +68,13 @@ try:
     report=json.loads(adb('exec-out','run-as',PACKAGE,'cat','cache/ebook-reader-check.json').stdout);assert report['passed'],report
     ui=json.loads(adb('exec-out','run-as',PACKAGE,'cat','cache/ebook-chrome-check.json').stdout)
     adb('shell','input','keyevent','KEYCODE_BACK')
-    find(label('Scriflow'));tap(label(TITLE),scroll=True)
+    desktop();tap(label(TITLE),scroll=True)
     time.sleep(2)
     activity=adb('shell','dumpsys','activity','activities').stdout.decode()
     assert any('/.notebook.NotebookEbookActivity' in line for line in activity.splitlines() if 'mResumedActivity' in line)
     (ROOT/'build/ebook-reader-home-open.png').write_bytes(adb('exec-out','screencap','-p').stdout)
     print('PASS: An ebook on the homepage opens directly in the floating reader.',flush=True)
-    adb('shell','input','keyevent','KEYCODE_BACK');find(label('Scriflow'))
+    desktop();ebook_root();find(label('Import ebook'))
     state_path='files/ebooks/'+report['book']+'/state';before=frame(state_path)[0]
     source=adb('exec-out','run-as',PACKAGE,'cat','files/ebooks/'+report['book']+'/source').stdout
     original_hash=hashlib.sha256(source).hexdigest()
@@ -78,18 +83,18 @@ try:
     adb('shell','input','text',RENAMED)
     find(lambda n:n.get('class')=='android.widget.EditText' and n.get('text')==RENAMED);positive()
     find(label(RENAMED),scroll=True)
-    print('PASS: Homepage Rename changes the ebook label.',flush=True)
+    print('PASS: Ebooks Rename changes the ebook label.',flush=True)
     tap(label('+ Folder'));adb('shell','input','text',FOLDER);positive();find(label(FOLDER),scroll=True)
     tap(label(RENAMED),scroll=True,hold=True);find(label('1 selected'))
     tap(label('Actions'));tap(label('Move to folder…'));tap(label(FOLDER))
     tap(label(FOLDER),scroll=True);find(label(RENAMED))
-    print('PASS: Shelf selection moves the ebook into a normal homepage folder.',flush=True)
+    print('PASS: Ebooks selection moves the book into a folder.',flush=True)
     tap(label('Manage ebook '+RENAMED));tap(label('Move to Trash'))
     tap(lambda n:bool(re.fullmatch(r'Trash \(\d+\)',n.get('text','') or n.get('content-desc',''))))
     tap(label('Manage ebook '+RENAMED),scroll=True);tap(label('Restore ebook'))
-    tap(label('Bookshelf'));tap(label(FOLDER),scroll=True);find(label(RENAMED))
+    ebook_root();tap(label(FOLDER),scroll=True);find(label(RENAMED))
     print('PASS: Shared Trash restores the ebook to its original folder.',flush=True)
-    tap(label('Bookshelf'));tap(label('Manage folder '+FOLDER),scroll=True);tap(label('Remove folder (keep items)'))
+    ebook_root();tap(label('Manage folder '+FOLDER),scroll=True);tap(label('Remove folder (keep items)'))
     find(label(RENAMED),scroll=True)
     assert frame(state_path)[0]==before,'Shelf actions modified reading data.'
     assert hashlib.sha256(adb('exec-out','run-as',PACKAGE,'cat','files/ebooks/'+report['book']+'/source').stdout).hexdigest()==original_hash

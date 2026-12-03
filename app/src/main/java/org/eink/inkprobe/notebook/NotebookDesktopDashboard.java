@@ -20,7 +20,6 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextClock;
 import android.widget.TextView;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -47,7 +46,8 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final int recentLimit;
     private final Locale locale;
     private final DateTimeFormatter monthDayFormat;
-    private TextView clockWeekday, clockMonthDay, lunarClockDate, lunarClockOccasions;
+    private final CharSequence twelveHour, twentyFourHour;
+    private TextView clockTime, clockWeekday, clockMonthDay, lunarClockDate, lunarClockOccasions;
     private LocalDate clockDay;
     private List<NotebookCatalog.Entry> shownNotes = Collections.emptyList();
     private List<NotebookDesktopApps.Entry> shownApps = Collections.emptyList();
@@ -69,10 +69,16 @@ final class NotebookDesktopDashboard extends LinearLayout {
         Configuration size = getResources().getConfiguration();
         locale = size.getLocales().get(0);
         monthDayFormat = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMd"), locale);
+        String format = DateFormat.getBestDateTimePattern(locale, "hma");
+        SpannableString timeFormat = new SpannableString(format);
+        int marker = format.indexOf('a');
+        if (marker >= 0) timeFormat.setSpan(new RelativeSizeSpan(.33f), marker, marker + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        twelveHour = timeFormat;
+        twentyFourHour = DateFormat.getBestDateTimePattern(locale, "Hm");
         layout = new NotebookDesktopPlannerLayout(size);
         landscape = size.orientation == Configuration.ORIENTATION_LANDSCAPE && size.screenWidthDp >= 640;
         compact = size.screenHeightDp < (landscape ? 630 : 800) || size.screenWidthDp < 500;
-        recentLimit = compact ? 2 : 3;
+        recentLimit = landscape ? (compact ? 5 : 6) : (compact ? 2 : 3);
         planner = new NotebookDesktopPlanner(host, ui, saved, compact);
         session = NotebookSession.get(host);
         ebooks = new NotebookEbookStore(host.getFilesDir());
@@ -83,12 +89,10 @@ final class NotebookDesktopDashboard extends LinearLayout {
         setPaddingRelative(inset, ui.dp(2), inset, ui.dp(10));
 
         LinearLayout notes = titledCard(R.string.desktop_recent_notes);
-        noteRows = ui.column();
-        notes.addView(noteRows);
+        noteRows = recentRows(notes);
         empty(noteRows, R.string.desktop_recent_notes_empty);
         LinearLayout books = titledCard(R.string.desktop_recent_ebooks);
-        ebookRows = ui.column();
-        books.addView(ebookRows);
+        ebookRows = recentRows(books);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
         recentAppRail = new ScrollView(host);
         recentAppRail.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
@@ -130,6 +134,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         LinearLayout.LayoutParams shortcuts = new LinearLayout.LayoutParams(-1, -2);
         shortcuts.topMargin = ui.dp(layout.gap);
         addView(shortcuts(), shortcuts);
+        refreshTime();
         refreshClockDate();
     }
 
@@ -137,10 +142,10 @@ final class NotebookDesktopDashboard extends LinearLayout {
         if (showing) return;
         showing = true;
         IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         host.registerReceiver(dateChanges, filter);
+        host.deviceSettingsButton().setClockListener(this::clockChanged);
         planner.show();
+        refreshTime();
         refreshClockDate();
         refreshRecentApps();
         refreshRecentNotes();
@@ -159,6 +164,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         showing = false;
         ++generation;
         planner.hide();
+        host.deviceSettingsButton().setClockListener(null);
         host.unregisterReceiver(dateChanges);
     }
 
@@ -218,6 +224,27 @@ final class NotebookDesktopDashboard extends LinearLayout {
         lunarClockOccasions.setVisibility(occasions.isEmpty() ? GONE : VISIBLE);
     }
 
+    private void clockChanged() {
+        refreshTime();
+        planner.dateChanged();
+        refreshClockDate();
+    }
+
+    private void refreshTime() {
+        CharSequence pattern = DateFormat.is24HourFormat(host) ? twentyFourHour : twelveHour;
+        CharSequence now = DateFormat.format(pattern, System.currentTimeMillis());
+        if (!TextUtils.equals(now, clockTime.getText())) clockTime.setText(now);
+    }
+
+    private LinearLayout recentRows(LinearLayout card) {
+        ScrollView scroll = new ScrollView(host);
+        scroll.setOverScrollMode(OVER_SCROLL_NEVER);
+        LinearLayout rows = ui.column();
+        scroll.addView(rows, new ScrollView.LayoutParams(-1, -2));
+        card.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        return rows;
+    }
+
     private LinearLayout titledCard(int title) {
         LinearLayout card = ui.card();
         boolean tight = compact || !landscape;
@@ -243,7 +270,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         row.setCompoundDrawablesRelative(ui.symbol(icon, 20), null, null, null);
         row.setCompoundDrawablePadding(ui.dp(10));
         row.setOnClickListener(view -> open.run());
-        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact || !landscape ? 27 : 34)));
+        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(landscape && !compact ? 28 : 27)));
     }
 
     void refreshRecentApps() {
@@ -269,15 +296,11 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private View clock() {
         LinearLayout card = ui.card();
         card.setGravity(Gravity.CENTER_VERTICAL);
-        String format = DateFormat.getBestDateTimePattern(locale, "hma");
-        SpannableString twelveHour = new SpannableString(format);
-        int marker = format.indexOf('a');
-        if (marker >= 0) twelveHour.setSpan(new RelativeSizeSpan(.33f), marker, marker + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextClock time = clockText(56, twelveHour, DateFormat.getBestDateTimePattern(locale, "Hm"));
-        time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        time.setHorizontallyScrolling(false);
-        time.setAutoSizeTextTypeUniformWithConfiguration(18, 59, 1, TypedValue.COMPLEX_UNIT_SP);
-        card.addView(time, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 62 : 84)));
+        clockTime = ui.text("", 56);
+        clockTime.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clockTime.setMaxLines(1);
+        clockTime.setAutoSizeTextTypeUniformWithConfiguration(18, 59, 1, TypedValue.COMPLEX_UNIT_SP);
+        card.addView(clockTime, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 62 : 84)));
         View line = ui.rule();
         LinearLayout.LayoutParams underline = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(1));
         underline.topMargin = ui.dp(3);
@@ -300,17 +323,6 @@ final class NotebookDesktopDashboard extends LinearLayout {
         lunarClockOccasions.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         card.addView(lunarClockOccasions, new LinearLayout.LayoutParams(-1, -2));
         return card;
-    }
-
-    private TextClock clockText(int size, CharSequence twelve, CharSequence twentyFour) {
-        TextClock clock = new TextClock(host);
-        clock.setFormat12Hour(twelve);
-        clock.setFormat24Hour(twentyFour);
-        clock.setTextColor(Color.BLACK);
-        clock.setTextSize(size);
-        clock.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        clock.setSingleLine(true);
-        return clock;
     }
 
     private View shortcuts() {

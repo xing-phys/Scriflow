@@ -6,6 +6,18 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.2-rc.1 — Independent desktop tools and faster DjVu opening (2026-12-03)
+
+- Open DjVu files directly in Ebooks. Full conversion for page-by-page native
+  handwriting is available from Reading tools.
+- Pages has a more compact toolbar, thumbnails, an icon bar on hold, and support
+  for the Keep screen on preference in the overview window.
+- Agenda shows scheduled ranges as a vertical timeline. Landscape Home fits up
+  to six recent notes and six recent ebooks. Both Home clocks share one listener.
+- Home launches each tool in its own Android task. Notebooks and Ebooks have
+  their own listings, and the shared Scriflow header returns to Home.
+- Android versionCode 155. [Release notes](docs/releases/0.51.2-rc.1.md)
+
 ## 0.51.1-rc.3 — Planner writing and Home shortcuts (2026-12-03)
 
 - Agenda and Todo keep native ink active across pen strokes and finger taps.

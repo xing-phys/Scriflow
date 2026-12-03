@@ -324,6 +324,14 @@ public final class NotebookSymbols {
             case "MOVE_PAGE":
                 paper(out); line(out, 3, 14, 15, 14); line(out, 11, 10, 15, 14, 11, 18);
                 break;
+            case "INSERT_BEFORE":
+                polygon(out, false, 11, 4, 21, 4, 21, 20, 11, 20);
+                line(out, 2, 12, 8, 12); line(out, 5, 9, 5, 15);
+                break;
+            case "INSERT_AFTER":
+                polygon(out, false, 3, 4, 13, 4, 13, 20, 3, 20);
+                line(out, 16, 12, 22, 12); line(out, 19, 9, 19, 15);
+                break;
             case "EXPORT":
                 line(out, 4, 13, 4, 21, 20, 21, 20, 13); line(out, 12, 16, 12, 3); line(out, 7, 8, 12, 3, 17, 8);
                 break;

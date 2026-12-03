@@ -98,16 +98,22 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setWindowAnimations(0);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Color.WHITE);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE); root.setPadding(dp(16), dp(10), dp(16), dp(8));
-        LinearLayout header = row();
-        header.addView(icon(picking() ? "Cancel file selection" : "Bookshelf", picking() ? NotebookIconDrawable.Icon.CLOSE : NotebookIconDrawable.Icon.LIBRARY, this::bookshelf), new LinearLayout.LayoutParams(dp(44), dp(42)));
-        TextView title = label("save".equals(pickerMode) ? "Save file" : "open".equals(pickerMode) ? "Choose file" : "Files", 21); title.setTypeface(null, Typeface.BOLD); title.setPadding(dp(12), 0, 0, 0);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1));
+        root.setPadding(dp(16), dp(4), dp(16), dp(8));
+        LinearLayout header;
+        if (picking()) {
+            header = row(); header.setPaddingRelative(dp(16), 0, dp(8), 0);
+            header.addView(icon("Cancel file selection", NotebookIconDrawable.Icon.CLOSE, this::leaveFiles), new LinearLayout.LayoutParams(dp(44), dp(42)));
+            TextView title = desktopTitle(this, "save".equals(pickerMode) ? "Save file" : "Choose file");
+            header.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1));
+        } else header = desktopHeader(this, desktopTitle(this, "Files"), this::leaveFiles);
         if (!picking()) header.addView(icon("Wi-Fi Sharing", NotebookIconDrawable.Icon.WIFI, () -> {
             startActivity(new Intent(this, NotebookShareActivity.class)); overridePendingTransition(0, 0);
         }), new LinearLayout.LayoutParams(dp(44), dp(42)));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32))); root.addView(header);
+        addDesktopStatus(header); screen.addView(header);
+        screen.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout navigation = row();
         up = icon("Parent folder", NotebookIconDrawable.Icon.PREVIOUS, this::parent);
@@ -188,7 +194,7 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
         footer.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
         stop = icon("Stop", NotebookIconDrawable.Icon.STOP, () -> { if (job.busy) job.cancel(); });
         footer.addView(stop, spaced(44, 42)); root.addView(footer); footer.setVisibility(View.GONE);
-        setContentView(root); showSearch(searching, false);
+        setContentView(screen); showSearch(searching, false);
     }
 
     @Override protected void onResume() {
@@ -630,9 +636,10 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
             finish(); overridePendingTransition(0, 0);
         } catch (IOException | SecurityException error) { problem(error.getMessage()); }
     }
-    private void bookshelf() {
+    private void leaveFiles() {
         if (job.busy) { Toast.makeText(this, "Wait for the operation or tap Stop", Toast.LENGTH_SHORT).show(); return; }
-        finish(); overridePendingTransition(0, 0);
+        if (picking()) { finish(); overridePendingTransition(0, 0); }
+        else NotebookDesktopTasks.returnHome(this);
     }
     @Override public void onBackPressed() {
         if (job.busy) { job.cancel(); return; }

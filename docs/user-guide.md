@@ -45,9 +45,9 @@ a notebook in list view for Rename, Move to folder, Backup, or Move to Trash.
 In thumbnail view, tap the preview to open it or tap the name or opening time
 for its actions. **Rename** changes
 its title without moving its files. Names may contain up to 80 Unicode
-characters; the library supports up to 200 notebooks. Tap the **notebook name**
-in the editor's top-left bar to return to the library. Each notebook remembers its own
-reading position. The **Bookshelf** button and current folder path are at the
+characters and the library supports up to 200 notebooks. Tap the **notebook name**
+in the editor's top-left bar to close it and return to the screen that opened it.
+Each notebook remembers its own reading position. The **Notebooks** button and current folder path are at the
 left of the shortcut row; the other actions are at the right. **+ Folder**
 creates a folder in the current location. Use a folder's **⋮** icon bar to
 rename or remove it. Removing a folder keeps its notebooks.
@@ -152,7 +152,7 @@ The fullscreen-corners icon enters **Zen mode**, leaving only the top-right
 clock. Tap the clock or press Android Back to exit. Outside Zen, Android Back
 closes an expanded panel before following page history.
 
-Return to the bookshelf and open the permanent **Saved websites** folder.
+Open **Saved websites** from Scriflow Home or Browser.
 Tap a saved page to read it without Wi-Fi. **Open online** opens its original
 address in the live browser. Back/Forward also work offline after section links
 and retain history across rotation. Each save keeps the current page and captured

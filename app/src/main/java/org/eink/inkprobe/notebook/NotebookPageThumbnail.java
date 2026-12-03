@@ -25,11 +25,17 @@ public final class NotebookPageThumbnail extends View {
     private int pageNumber = 1, state = LOADING;
     private boolean current;
     private boolean labelVisible = true;
+    private final boolean overview;
 
     void setLabelVisible(boolean visible) { labelVisible = visible; requestLayout(); invalidate(); }
 
     public NotebookPageThumbnail(Context context) {
+        this(context, false);
+    }
+
+    NotebookPageThumbnail(Context context, boolean overview) {
         super(context, null, 0);
+        this.overview = overview;
         setBackgroundColor(Color.WHITE);
         setForeground(null);
         setStateListAnimator(null);
@@ -93,8 +99,9 @@ public final class NotebookPageThumbnail extends View {
         imageBounds.set(margin, margin, Math.max(margin + 1, getWidth() - margin),
             Math.max(margin + 1, getHeight() - labelHeight - margin));
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xffe6e6e6);
-        canvas.drawRect(imageBounds, paint);
+        paint.setColor(overview ? 0xfff4f4f4 : 0xffe6e6e6);
+        if (overview) canvas.drawRoundRect(imageBounds, dp(5), dp(5), paint);
+        else canvas.drawRect(imageBounds, paint);
         if (state == READY && bitmap != null && !bitmap.isRecycled()) {
             float scale = Math.min(imageBounds.width() / bitmap.getWidth(),
                 imageBounds.height() / bitmap.getHeight());
@@ -113,9 +120,10 @@ public final class NotebookPageThumbnail extends View {
             } else drawCentered(canvas, "Loading…", imageBounds.centerY());
         }
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(current ? 3 : 1));
-        paint.setColor(current ? Color.BLACK : 0xff999999);
-        canvas.drawRect(imageBounds, paint);
+        paint.setStrokeWidth(dp(current ? (overview ? 2 : 3) : 1));
+        paint.setColor(current ? Color.BLACK : overview ? NotebookDesktopUi.RULE : 0xff999999);
+        if (overview) canvas.drawRoundRect(imageBounds, dp(5), dp(5), paint);
+        else canvas.drawRect(imageBounds, paint);
         if (!labelVisible) return;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.BLACK);

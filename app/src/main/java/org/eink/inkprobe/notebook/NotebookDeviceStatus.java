@@ -40,6 +40,7 @@ final class NotebookDeviceStatus extends View {
     private final int percentWidth;
     private boolean started, networkRegistered, zenMode, writing;
     private Runnable zenExit;
+    private Runnable clockListener;
     private final Runnable secondTick = this::tickSeconds;
     private int networkEpoch;
     private ConnectivityManager.NetworkCallback network;
@@ -75,12 +76,13 @@ final class NotebookDeviceStatus extends View {
                 boolean present = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true);
                 state.battery(present ? intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) : -1,
                     intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1));
-            }
-            state.clock(clock());
+            } else if (clockListener != null) clockListener.run();
             refresh();
             scheduleSeconds();
         }
     };
+
+    void setClockListener(Runnable listener) { clockListener = listener; }
 
     private ConnectivityManager.NetworkCallback networkCallback(final int epoch) {
         return new ConnectivityManager.NetworkCallback() {

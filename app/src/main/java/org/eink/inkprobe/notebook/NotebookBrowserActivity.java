@@ -89,7 +89,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(toolIcon(NotebookIconDrawable.Icon.LIBRARY, "Bookshelf", this::bookshelf), new LinearLayout.LayoutParams(dp(32), dp(32)));
+        header.addView(toolIcon(NotebookIconDrawable.Icon.EXIT_FULLSCREEN, "Return to Scriflow Home", this::exitToHome), new LinearLayout.LayoutParams(dp(32), dp(32)));
         title = label(offline ? "Saved website" : "Browser", 18); title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END); title.setPadding(dp(12), 0, dp(12), 0);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
@@ -159,7 +159,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         }
         writing.addView(writingActions, new LinearLayout.LayoutParams(-1, -2)); controls.addView(writing);
         content = new FrameLayout(this); content.setBackgroundColor(Color.WHITE);
-        hint = label("Tap the dotted button for browser controls.\n\nEnter a website address, then tap Save after the page loads. Find your offline copy in Saved websites on the bookshelf.", 17);
+        hint = label("Tap the dotted button for browser controls.\n\nEnter a website address, then tap Save after the page loads. Find your offline copy in Saved websites on Home.", 17);
         hint.setGravity(Gravity.CENTER); hint.setPadding(dp(22), dp(22), dp(22), dp(22));
         if (offline) hint.setText("Opening offline copy…");
         content.addView(hint, new FrameLayout.LayoutParams(-1, -1));
@@ -179,7 +179,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
                     catch (IllegalStateException error) { message("Tabs", error.getMessage()); }
                 }
                 public void savedWebsites() { NotebookBrowserActivity.this.savedWebsites(); }
-                public void bookshelf() { NotebookBrowserActivity.this.bookshelf(); }
+                public void exitToHome() { NotebookBrowserActivity.this.exitToHome(); }
                 public void openTab(String id) { openHomeTab(id); }
                 public void closeTab(String id) { closeHomeTab(id); }
             });
@@ -613,16 +613,15 @@ public class NotebookBrowserActivity extends NotebookActivity {
         pageProgress.setVisibility(showProgress ? View.VISIBLE : View.GONE);
     }
 
-    private void bookshelf() {
+    private void exitToHome() {
         if (waitForSave()) return;
-        startActivity(new Intent(this, NotebookLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        overridePendingTransition(0, 0); finish();
+        NotebookDesktopTasks.returnHome(this);
     }
 
     private void savedWebsites() {
         if (waitForSave()) return;
         if (offline) finish();
-        else startActivity(new Intent(this, NotebookWebsitesActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        else NotebookDesktopTasks.open(this, new Intent(this, NotebookWebsitesActivity.class), true);
         overridePendingTransition(0, 0);
     }
 

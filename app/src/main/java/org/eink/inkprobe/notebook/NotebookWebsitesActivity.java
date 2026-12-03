@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-/** The bookshelf's permanent Saved websites folder. Listing never contacts the network. */
+/** The offline website collection. Listing never contacts the network. */
 public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
     private final List<NotebookWebsites.Saved> entries = new ArrayList<>();
     private final WebsiteAdapter adapter = new WebsiteAdapter();
@@ -34,16 +34,16 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
         super.onCreate(state);
         thumbnails = NotebookCollectionLayout.thumbnails(this, "websites");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); getWindow().setWindowAnimations(0);
+        LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Color.WHITE);
+        LinearLayout header = desktopHeader(this, desktopTitle(this, "Saved websites"), () -> NotebookDesktopTasks.returnHome(this));
+        addDesktopStatus(header); screen.addView(header);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE); root.setPadding(dp(18), dp(10), dp(18), dp(10));
-        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(button("Bookshelf", NotebookIconDrawable.Icon.LIBRARY, this::bookshelf), new LinearLayout.LayoutParams(dp(112), dp(38)));
-        TextView title = label("Saved websites", 20); title.setPadding(dp(12), 0, dp(8), 0);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32))); root.addView(header);
+        root.setPadding(dp(18), 0, dp(18), dp(10));
+        screen.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
         NotebookButton browser = button("Open browser", NotebookIconDrawable.Icon.BROWSER, () -> {
             if (!active || busy) return;
-            startActivity(new Intent(this, NotebookBrowserActivity.class)); overridePendingTransition(0, 0);
+            NotebookDesktopTasks.open(this, new Intent(this, NotebookBrowserActivity.class), true);
         });
         LinearLayout actions = new LinearLayout(this); actions.setGravity(Gravity.CENTER_VERTICAL);
         actions.addView(browser, new LinearLayout.LayoutParams(dp(160), dp(42)));
@@ -59,12 +59,12 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
         grid.setHorizontalSpacing(dp(8)); grid.setVerticalSpacing(dp(8));
         grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         grid.setAdapter(adapter); grid.setOnItemClickListener((parent, view, position, id) -> open(entries.get(position)));
-        TextView empty = label("No saved websites yet.\n\nOpen Browser from the bookshelf, visit a page and tap Save.\nYour saved pages will be available here without Wi-Fi.", 17);
+        TextView empty = label("No saved websites yet.\n\nOpen Browser, visit a page and tap Save.\nYour saved pages will be available here without Wi-Fi.", 17);
         empty.setGravity(Gravity.CENTER); empty.setPadding(dp(24), dp(24), dp(24), dp(24));
         android.widget.FrameLayout body = new android.widget.FrameLayout(this);
         body.addView(grid, new android.widget.FrameLayout.LayoutParams(-1, -1));
         body.addView(empty, new android.widget.FrameLayout.LayoutParams(-1, -1)); grid.setEmptyView(empty);
-        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(root); updatePresentation();
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1)); setContentView(screen); updatePresentation();
     }
 
     private void updatePresentation() {
@@ -117,11 +117,6 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
         status.setText("Couldn’t read Saved websites · tap here to retry"); status.setOnClickListener(view -> { if (!busy) refresh(); });
         shownDialog = new AlertDialog.Builder(this).setTitle("Saved websites").setMessage(message).setPositiveButton("Done", null).create();
         NotebookUi.show(shownDialog);
-    }
-
-    private void bookshelf() {
-        startActivity(new Intent(this, NotebookLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        finish(); overridePendingTransition(0, 0);
     }
 
     private final class WebsiteAdapter extends BaseAdapter {

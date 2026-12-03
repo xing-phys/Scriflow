@@ -372,7 +372,8 @@ final class NotebookDesktopPlanner {
     private final class ItemRow extends LinearLayout {
         private final NotebookDesktopInkPreview title;
         private final CheckBox checked;
-        private final TextView when;
+        private final TextView when, until;
+        private final View rangeRule;
         private Item item;
 
         ItemRow(boolean scheduled) {
@@ -385,15 +386,25 @@ final class NotebookDesktopPlanner {
             if (scheduled) {
                 setOrientation(VERTICAL);
                 checked = null;
-                when = ui.text("", 12);
-                when.setTextColor(NotebookDesktopUi.MUTED);
-                when.setMaxLines(2);
-                when.setEllipsize(TextUtils.TruncateAt.END);
-                when.setOnClickListener(view -> edit(item, item.day));
+                when = timeLabel();
                 addView(when, new LinearLayout.LayoutParams(-1, -2));
-                addView(title, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout content = ui.row();
+                FrameLayout margin = new FrameLayout(ui.context);
+                View line = new View(ui.context);
+                line.setBackgroundColor(NotebookDesktopUi.MUTED);
+                FrameLayout.LayoutParams linePosition = new FrameLayout.LayoutParams(ui.dp(1), -1, Gravity.START);
+                linePosition.setMarginStart(ui.dp(4));
+                margin.addView(line, linePosition);
+                rangeRule = margin;
+                rangeRule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                content.addView(rangeRule, new LinearLayout.LayoutParams(ui.dp(15), -1));
+                content.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+                addView(content, new LinearLayout.LayoutParams(-1, -2));
+                until = timeLabel();
+                addView(until, new LinearLayout.LayoutParams(-1, -2));
             } else {
-                when = null;
+                when = until = null;
+                rangeRule = null;
                 setGravity(Gravity.TOP);
                 checked = new CheckBox(ui.context);
                 checked.setPadding(0, 0, 0, 0);
@@ -406,12 +417,25 @@ final class NotebookDesktopPlanner {
             }
         }
 
+        private TextView timeLabel() {
+            TextView time = ui.text("", 12);
+            time.setTextColor(NotebookDesktopUi.MUTED);
+            time.setMaxLines(2);
+            time.setEllipsize(TextUtils.TruncateAt.END);
+            time.setOnClickListener(view -> edit(item, item.day));
+            return time;
+        }
+
         void bind(Item next) {
             item = next;
             String label = item.title.isEmpty() ? ui.context.getString(R.string.desktop_handwritten_entry) : item.title;
             title.bind(label, item.inkId, item.inkLines, item.done);
             if (when != null) {
-                when.setText(NotebookDesktopAgendaTimePicker.label(ui, item.minute, item.endMinute));
+                boolean range = item.endMinute != NotebookDesktopPlannerStore.NO_END;
+                when.setText(NotebookDesktopAgendaTimePicker.label(ui, item.minute, NotebookDesktopPlannerStore.NO_END));
+                rangeRule.setVisibility(range ? View.VISIBLE : View.GONE);
+                until.setVisibility(range ? View.VISIBLE : View.GONE);
+                if (range) until.setText(NotebookDesktopAgendaTimePicker.label(ui, item.endMinute, NotebookDesktopPlannerStore.NO_END));
             } else {
                 checked.setChecked(item.done);
                 checked.setEnabled(!pendingChecks.contains(item.id));

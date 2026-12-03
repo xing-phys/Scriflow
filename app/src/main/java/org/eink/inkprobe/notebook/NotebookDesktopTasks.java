@@ -4,30 +4,37 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.net.Uri;
 
 /** Keeps the system Home task separate from Scriflow's tools. */
 final class NotebookDesktopTasks {
+    private static final String FROM_HOME = "desktopTool";
     private NotebookDesktopTasks() { }
 
-    static void open(Activity home, Intent intent, boolean reuse) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        if (reuse) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        ActivityManager manager = home.getSystemService(ActivityManager.class);
-        if (manager != null) {
-            for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                try {
-                    ActivityManager.RecentTaskInfo info = task.getTaskInfo();
-                    if (info == null || info.numActivities == 0 || !workspace(home, info)) continue;
-                    task.startActivity(home, reuse ? NotebookDesktopToolLaunchActivity.prepare(home, intent) : intent, null);
-                    return;
-                } catch (IllegalArgumentException | SecurityException gone) {
-                    // Recents can remove the task between the query and the launch.
-                }
-            }
+    static void open(Activity home, Intent intent, boolean reuseTool) {
+        intent.putExtra(FROM_HOME, true);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+        if (reuseTool) {
+            // The data key separates these roots from tasks left by older versions.
+            intent.setData(Uri.fromParts("scriflow", intent.getComponent().getClassName(), null));
+        } else {
+            // Document identity lets an existing reader reopen without matching a different book.
+            String identity = intent.getStringExtra("book");
+            if (identity != null) intent.setData(Uri.fromParts("scriflow", identity, null));
+            else intent.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_TASK_ON_HOME | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         if (NotebookSettings.hideFromRecents(home)) intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
         home.startActivity(intent);
+    }
+
+    static boolean fromHome(Activity activity) { return activity.getIntent().getBooleanExtra(FROM_HOME, false); }
+
+    static void returnHome(Activity activity) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClass(activity, NotebookDesktopActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        activity.startActivity(home);
     }
 
     static void updateRecents(Activity activity, boolean allTasks) {

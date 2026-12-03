@@ -1,8 +1,9 @@
 # Page management — 0.29
 
-The overview's **Manage** mode and thumbnail long-press open page actions:
-move earlier/later/to a final position, duplicate, insert blank before/after,
-and delete. Delete requires confirmation and the last page cannot be removed.
+Hold a thumbnail to open its icon bar. In **Manage pages** mode, tap a
+thumbnail to open the same actions. You can open, move, duplicate, insert a
+blank before or after, or delete the page. Delete requires confirmation and
+the last page stays in the notebook. The overview honors **Keep screen on**.
 Separate **Undo page change** / **Redo page change** controls retain 50 changes
 per notebook in this process. New page changes clear page redo; ink edits do
 not. A moved/restored page keeps its per-page ink history while the process lives.

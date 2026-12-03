@@ -48,7 +48,7 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         status=new TextView(this);status.setTextColor(Color.BLACK);status.setTextSize(13);status.setPadding(dp(12),dp(5),dp(12),dp(5));status.setVisibility(View.GONE);
         try {
             // Validate identities before creating any web/native bridge.
-            if (book == null || !book.matches("[a-f0-9]{64}")) throw new IOException("Choose a book from the bookshelf.");
+            if (book == null || !book.matches("[a-f0-9]{64}")) throw new IOException("Choose a book from Ebooks.");
             page = new NotebookEbookPage(this, store, book, djvuStage != null, this::message);
             root.addView(page,new FrameLayout.LayoutParams(-1,-1));
             NotebookEbookTasks.run(() -> store.book(book), (entry,error) -> { if (!isDestroyed() && error == null) { title=entry.title;if(chrome!=null)chrome.title(title); } });
@@ -298,7 +298,9 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         catch(Exception error){problem(error.getMessage());}
     }
     private void leave() {
-        if(busy)return;startActivity(new Intent(this,NotebookLibraryActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();overridePendingTransition(0,0);
+        if (busy) return;
+        super.onBackPressed();
+        overridePendingTransition(0, 0);
     }
     private void showStatus(String message) { if(isDestroyed())return;status.setText(message);status.setVisibility(View.VISIBLE); }
     private void working(boolean value){try{if(page!=null)page.send(new JSONObject().put("type","busy").put("enabled",value));}catch(Exception impossible){throw new AssertionError(impossible);}}

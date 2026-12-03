@@ -16,7 +16,7 @@ final class NotebookBrowserHome extends ScrollView {
     interface Actions {
         void open(String url); void add(); void manage(NotebookBrowserLibrary.Link link);
         void bookmarks(); void history(); void downloads(); void settings(); void tabs(); void newTab();
-        void savedWebsites(); void bookshelf(); void openTab(String id); void closeTab(String id);
+        void savedWebsites(); void exitToHome(); void openTab(String id); void closeTab(String id);
     }
     private final Actions actions;
     private final LinearLayout body, shortcuts, pinsGrid, tabsGrid;
@@ -29,11 +29,13 @@ final class NotebookBrowserHome extends ScrollView {
 
     NotebookBrowserHome(Context context, Actions actions) {
         super(context); this.actions = actions; setBackgroundColor(Color.WHITE); setOverScrollMode(OVER_SCROLL_NEVER);
-        FrameLayout center = new FrameLayout(context); addView(center, new LayoutParams(-1, -2));
-        body = column(context); body.setPadding(dp(context, 24), dp(context, 24), dp(context, 24), dp(context, 28));
+        LinearLayout screen = column(context);
+        addView(screen, new LayoutParams(-1, -2));
+        TextView title = NotebookDisplayActivity.desktopTitle(context, "Browser");
+        screen.addView(NotebookDisplayActivity.desktopHeader(context, title, actions::exitToHome));
+        FrameLayout center = new FrameLayout(context); screen.addView(center, new LinearLayout.LayoutParams(-1, -2));
+        body = column(context); body.setPadding(dp(context, 24), dp(context, 8), dp(context, 24), dp(context, 28));
         center.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        TextView title = label(context, "Browser", 24); title.setTypeface(null, Typeface.BOLD); body.addView(title);
-        space(body, dp(context, 18));
         LinearLayout search = row(context); EditText query = input(context, "Search or enter a website", ""); field(query);
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
@@ -83,9 +85,9 @@ final class NotebookBrowserHome extends ScrollView {
     private void renderShortcuts() {
         Context c = getContext(); shortcuts.removeAllViews();
         NotebookIconDrawable.Icon[] symbols = {NotebookIconDrawable.Icon.BOOKMARK, NotebookIconDrawable.Icon.HISTORY, NotebookIconDrawable.Icon.DOWNLOAD, NotebookIconDrawable.Icon.TABS,
-            NotebookIconDrawable.Icon.PLUS, NotebookIconDrawable.Icon.FOLDER, NotebookIconDrawable.Icon.NEW_FOLDER, NotebookIconDrawable.Icon.SETTINGS, NotebookIconDrawable.Icon.LIBRARY};
-        String[] names = {"Bookmarks", "History", "Downloads", "Tabs", "New tab", "Saved websites", "Add shortcut", "Browser data", "Bookshelf"};
-        Runnable[] clicks = {actions::bookmarks, actions::history, actions::downloads, actions::tabs, actions::newTab, actions::savedWebsites, actions::add, actions::settings, actions::bookshelf};
+             NotebookIconDrawable.Icon.PLUS, NotebookIconDrawable.Icon.FOLDER, NotebookIconDrawable.Icon.NEW_FOLDER, NotebookIconDrawable.Icon.SETTINGS};
+        String[] names = {"Bookmarks", "History", "Downloads", "Tabs", "New tab", "Saved websites", "Add shortcut", "Browser data"};
+        Runnable[] clicks = {actions::bookmarks, actions::history, actions::downloads, actions::tabs, actions::newTab, actions::savedWebsites, actions::add, actions::settings};
         int columns = Math.max(1, Math.min(symbols.length, contentWidth() / dp(c, 54))); LinearLayout line = null;
         for (int i = 0; i < symbols.length; i++) {
             if (i % columns == 0) { line = row(c); shortcuts.addView(line, new LinearLayout.LayoutParams(-1, dp(c, 48))); }

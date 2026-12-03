@@ -19,7 +19,7 @@ confirm permanent deletion. Removing a folder keeps its items on the homepage.
 | FB2, FBZ, FB2.ZIP | Adjustable FictionBook text |
 | TXT, HTML, HTM | Adjustable local text; UTF-8, UTF-16 BOM, GB18030 fallback |
 | CBZ | Fixed comic pages |
-| DJVU, DJV | Import fixed bundled DjVu pages as a notebook for direct handwriting |
+| DJVU, DJV | Read bundled DjVu pages on demand and optionally convert to a PDF notebook |
 | PDF | Open in **Files** to create a notebook with direct handwriting |
 
 The reader does not bypass DRM. Encrypted MOBI/PalmDoc and EPUB encryption other
@@ -122,13 +122,12 @@ Imports are limited to 2 GiB, custom fonts to 16 MiB, saved reading state to
 decompression; individual buffered resources are limited to 64 MiB. Split very
 large text chapters or images if a limit is reached.
 
-New DjVu imports convert up to 1,000 fixed pages into an image-based PDF and
-open it as a notebook. You can use the PDF reading and handwriting tools on
-every converted page. The converted PDF has no selectable text layer. For a
-DjVu book already on the Bookshelf, **Reading tools → Convert entire DjVu to
-a notebook** creates a separate notebook and preserves the earlier book and
-its reading data. The earlier reader can expose a bundled text layer in
-smaller DjVu books.
+Open a bundled DjVu from **Files** or import it into **Ebooks**. Scriflow copies
+the original and renders pages as you read. **Reading tools → Convert entire
+DjVu to a notebook** renders up to 1,000 pages into a separate image-based PDF
+notebook for native handwriting. Full conversion takes longer and preserves the
+book and its reading position. Smaller DjVu books can expose a bundled text layer
+in the reader.
 
 Book rendering is offline. Book scripts, embedded browsing frames, forms and
 network content are blocked. External HTTPS links offer an explicit opening in

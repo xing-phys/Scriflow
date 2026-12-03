@@ -21,6 +21,7 @@ import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -45,9 +46,10 @@ final class NotebookPageOverview extends Dialog {
     private EditText pageInput;
     private TextView validation;
     private boolean closed, managing, busy, pagesChanged;
-    private NotebookButton closeButton, manageButton, undoPagesButton, redoPagesButton;
+    private NotebookIconButton closeButton, manageButton, undoPagesButton, redoPagesButton;
     private LinearLayout pageHistory;
     private AlertDialog actionDialog;
+    private PopupWindow actionsBar;
     private int chosenPage;
     private NotebookDeviceStatus deviceStatus;
 
@@ -73,6 +75,7 @@ final class NotebookPageOverview extends Dialog {
         window.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        keepScreenOn(window);
         window.setDimAmount(0f);
         window.setWindowAnimations(0);
         window.setElevation(0f);
@@ -85,28 +88,29 @@ final class NotebookPageOverview extends Dialog {
         LinearLayout root = new LinearLayout(getContext());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
-        root.setPadding(dp(20), dp(12), dp(20), dp(10));
+        root.setPadding(dp(16), dp(10), dp(16), dp(8));
         // Keep initial keyboard focus away from the number field.
         root.setFocusableInTouchMode(true);
         LinearLayout header = new LinearLayout(getContext());
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Pages · " + notebookName, 19);
+        LinearLayout heading = new LinearLayout(getContext());
+        heading.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("Pages", 23);
         title.setTypeface(null, Typeface.BOLD);
-        title.setSingleLine(true);
-        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1));
-        manageButton = button("Manage");
-        NotebookUi.action(manageButton, NotebookIconDrawable.Icon.OVERVIEW);
-        manageButton.setOnClickListener(v -> {
+        title.setAccessibilityHeading(true);
+        heading.addView(title);
+        TextView subtitle = text(notebookName, 13);
+        subtitle.setSingleLine(true);
+        subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        subtitle.setTextColor(NotebookDesktopUi.MUTED);
+        heading.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        manageButton = icon(NotebookIconDrawable.Icon.OVERVIEW, "Manage pages", () -> {
             if (busy || session.error() != null) return;
             managing = !managing; updateManagementControls();
         });
-        header.addView(manageButton, new LinearLayout.LayoutParams(dp(100), dp(52)));
-        closeButton = button("Close");
-        NotebookUi.action(closeButton, null);
-        closeButton.setOnClickListener(v -> { if (!busy) dismiss(); });
-        LinearLayout.LayoutParams closeSpace = new LinearLayout.LayoutParams(dp(84), dp(44)); closeSpace.leftMargin = dp(8);
-        header.addView(closeButton, closeSpace);
+        header.addView(manageButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        closeButton = icon(NotebookIconDrawable.Icon.CLOSE, "Close pages", () -> { if (!busy) dismiss(); });
         deviceStatus = new NotebookDeviceStatus(getContext(), () -> true);
         deviceStatus.setOnClickListener(v -> {
             if (busy) return;
@@ -116,13 +120,25 @@ final class NotebookPageOverview extends Dialog {
         LinearLayout deviceIsland = NotebookUi.statusIsland(getContext());
         deviceIsland.addView(deviceStatus, new LinearLayout.LayoutParams(-2, dp(24)));
         header.addView(deviceIsland, new LinearLayout.LayoutParams(-2, dp(32)));
-        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        header.addView(closeButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(54)));
 
         LinearLayout jump = new LinearLayout(getContext());
         jump.setGravity(Gravity.CENTER_VERTICAL);
-        jump.setPadding(dp(10), dp(4), dp(10), dp(4));
-        jump.setBackground(NotebookUi.rounded(getContext().getResources().getDisplayMetrics().density, 7));
-        jump.addView(text("Go to page", 15), new LinearLayout.LayoutParams(-2, dp(48)));
+        validation = text("", 13);
+        validation.setTextColor(NotebookDesktopUi.MUTED);
+        validation.setMaxLines(2);
+        jump.addView(validation, new LinearLayout.LayoutParams(0, -1, 1));
+        pageHistory = new LinearLayout(getContext());
+        undoPagesButton = icon(NotebookIconDrawable.Icon.UNDO, "Undo page change", () -> {
+            if (!busy && session.canUndoPageChange() && session.error() == null) runPageChange(null, 0, 0);
+        });
+        redoPagesButton = icon(NotebookIconDrawable.Icon.REDO, "Redo page change", () -> {
+            if (!busy && session.canRedoPageChange() && session.error() == null) runPageChange(null, 0, 1);
+        });
+        pageHistory.addView(undoPagesButton, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        pageHistory.addView(redoPagesButton, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        jump.addView(pageHistory);
         pageInput = new EditText(getContext(), null, 0);
         pageInput.setSingleLine(true);
         pageInput.setTextSize(17);
@@ -138,16 +154,13 @@ final class NotebookPageOverview extends Dialog {
         pageInput.setDefaultFocusHighlightEnabled(false);
         pageInput.setPadding(dp(12), 0, dp(12), 0);
         pageInput.setCursorVisible(false);
-        LinearLayout.LayoutParams inputLayout = new LinearLayout.LayoutParams(dp(120), dp(44));
-        inputLayout.setMargins(dp(12), 0, dp(8), 0);
+        LinearLayout.LayoutParams inputLayout = new LinearLayout.LayoutParams(dp(80), dp(36));
+        inputLayout.setMarginStart(dp(8));
         jump.addView(pageInput, inputLayout);
-        NotebookButton go = button("Go");
-        NotebookUi.action(go, NotebookIconDrawable.Icon.NEXT);
-        go.setOnClickListener(v -> goToNumber());
-        jump.addView(go, new LinearLayout.LayoutParams(dp(64), dp(48)));
-        root.addView(jump, new LinearLayout.LayoutParams(-1, -2));
-        validation = text("Tap a page to jump · " + pageCount + (pageCount == 1 ? " page" : " pages"), 13);
-        root.addView(validation, new LinearLayout.LayoutParams(-1, dp(34)));
+        jump.addView(icon(NotebookIconDrawable.Icon.NEXT, "Go to page", this::goToNumber),
+            new LinearLayout.LayoutParams(dp(44), dp(40)));
+        root.addView(jump, new LinearLayout.LayoutParams(-1, dp(44)));
+        root.addView(new NotebookDesktopUi(getContext()).rule());
         pageInput.setOnEditorActionListener((view, action, event) -> {
             if (action == EditorInfo.IME_ACTION_GO || (event != null
                     && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_UP)) {
@@ -160,8 +173,9 @@ final class NotebookPageOverview extends Dialog {
         int columns = NotebookSettings.pageColumns(getContext(), NotebookSettings.landscape(getContext()));
         grid.setNumColumns(columns);
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(4));
-        grid.setVerticalSpacing(dp(4));
+        grid.setPadding(0, dp(8), 0, dp(4));
+        grid.setHorizontalSpacing(dp(9));
+        grid.setVerticalSpacing(dp(10));
         grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
         grid.setDefaultFocusHighlightEnabled(false);
         grid.setDrawSelectorOnTop(false);
@@ -173,10 +187,10 @@ final class NotebookPageOverview extends Dialog {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((parent, view, position, id) -> {
             if (busy || session.error() != null) return;
-            if (managing) showPageActions(position + 1); else choose(position + 1);
+            if (managing) showPageActions(view, position + 1); else choose(position + 1);
         });
         grid.setOnItemLongClickListener((parent, view, position, id) -> {
-            if (!busy && session.error() == null) showPageActions(position + 1);
+            if (!busy && session.error() == null) showPageActions(view, position + 1);
             return true;
         });
         grid.setOnScrollListener(new AbsListView.OnScrollListener() {
@@ -184,22 +198,6 @@ final class NotebookPageOverview extends Dialog {
             @Override public void onScroll(AbsListView view, int first, int visible, int total) { scheduleLoad(); }
         });
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
-        undoPagesButton = button("Undo page change");
-        NotebookUi.action(undoPagesButton, NotebookIconDrawable.Icon.UNDO);
-        undoPagesButton.setOnClickListener(v -> {
-            if (!busy && session.canUndoPageChange() && session.error() == null) runPageChange(null, 0, 0);
-        });
-        redoPagesButton = button("Redo page change");
-        NotebookUi.action(redoPagesButton, NotebookIconDrawable.Icon.REDO);
-        redoPagesButton.setOnClickListener(v -> {
-            if (!busy && session.canRedoPageChange() && session.error() == null) runPageChange(null, 0, 1);
-        });
-        pageHistory = new LinearLayout(getContext());
-        pageHistory.addView(redoPagesButton, new LinearLayout.LayoutParams(0, dp(48), 1));
-        LinearLayout.LayoutParams undoSpace = new LinearLayout.LayoutParams(0, dp(48), 1);
-        undoSpace.setMarginStart(dp(8));
-        pageHistory.addView(undoPagesButton, undoSpace);
-        root.addView(pageHistory, new LinearLayout.LayoutParams(-1, -2));
         setContentView(NotebookUi.pinStatus(root, deviceIsland));
         updateManagementControls();
         root.requestFocus();
@@ -209,12 +207,14 @@ final class NotebookPageOverview extends Dialog {
 
     @Override public void show() {
         super.show();
+        keepScreenOn(getWindow());
         deviceStatus.start();
         getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
     @Override public void dismiss() {
         closed = true;
+        if (actionsBar != null) { actionsBar.dismiss(); actionsBar = null; }
         if (deviceStatus != null) deviceStatus.stop();
         if (actionDialog != null) { actionDialog.dismiss(); actionDialog = null; }
         if (pending != null) { pending.cancel(); pending = null; }
@@ -246,7 +246,9 @@ final class NotebookPageOverview extends Dialog {
 
     private void updateManagementControls() {
         boolean ready = !busy && session.error() == null;
-        manageButton.setText(managing ? "Browse" : "Manage");
+        manageButton.setToolSelected(managing);
+        manageButton.setContentDescription(managing ? "Browse pages" : "Manage pages");
+        manageButton.setTooltipText(managing ? "Browse pages" : "Manage pages");
         manageButton.setAvailable(ready); closeButton.setAvailable(!busy);
         undoPagesButton.setAvailable(ready && session.canUndoPageChange());
         redoPagesButton.setAvailable(ready && session.canRedoPageChange());
@@ -257,36 +259,29 @@ final class NotebookPageOverview extends Dialog {
             + " · " + pageCount + (pageCount == 1 ? " page" : " pages"));
     }
 
-    private void showPageActions(int number) {
+    private void showPageActions(View anchor, int number) {
         if (closed || busy || actionDialog != null) return;
-        List<String> labels = new ArrayList<>(); List<Runnable> actions = new ArrayList<>();
-        labels.add("Open page"); actions.add(() -> choose(number));
+        if (actionsBar != null) actionsBar.dismiss();
+        List<NotebookActionBar.Action> actions = new ArrayList<>();
+        actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.OPEN_FILE, "Open page", () -> choose(number)));
         if (number > 1) {
-            labels.add("Move earlier"); actions.add(() -> runPageChange(NotebookBook.PageAction.MOVE, number, number - 1));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.PREVIOUS, "Move earlier", () -> runPageChange(NotebookBook.PageAction.MOVE, number, number - 1)));
         }
         if (number < pageCount) {
-            labels.add("Move later"); actions.add(() -> runPageChange(NotebookBook.PageAction.MOVE, number, number + 1));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.NEXT, "Move later", () -> runPageChange(NotebookBook.PageAction.MOVE, number, number + 1)));
         }
         if (pageCount > 1) {
-            labels.add("Move to page…"); actions.add(() -> moveToPosition(number));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.MOVE_PAGE, "Move to page…", () -> moveToPosition(number)));
         }
         if (pageCount < NotebookIndex.MAX_PAGES) {
-            labels.add("Duplicate"); actions.add(() -> runPageChange(NotebookBook.PageAction.DUPLICATE, number, 0));
-            labels.add("Insert blank before"); actions.add(() -> runPageChange(NotebookBook.PageAction.INSERT_BEFORE, number, 0));
-            labels.add("Insert blank after"); actions.add(() -> runPageChange(NotebookBook.PageAction.INSERT_AFTER, number, 0));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.DUPLICATE, "Duplicate", () -> runPageChange(NotebookBook.PageAction.DUPLICATE, number, 0)));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.INSERT_BEFORE, "Insert blank before", () -> runPageChange(NotebookBook.PageAction.INSERT_BEFORE, number, 0)));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.INSERT_AFTER, "Insert blank after", () -> runPageChange(NotebookBook.PageAction.INSERT_AFTER, number, 0)));
         }
         if (pageCount > 1) {
-            labels.add("Delete…"); actions.add(() -> confirmDelete(number));
+            actions.add(NotebookActionBar.action(NotebookIconDrawable.Icon.DELETE, "Delete…", () -> confirmDelete(number)));
         }
-        final Runnable[] chosen = {null};
-        AlertDialog dialog = new AlertDialog.Builder(getContext()).setTitle("Page " + number)
-            .setItems(labels.toArray(new String[0]), (choice, which) -> chosen[0] = actions.get(which))
-            .setNegativeButton("Cancel", null).create();
-        dialog.setOnDismissListener(choice -> {
-            actionDialog = null;
-            if (!closed && chosen[0] != null) chosen[0].run();
-        });
-        showActionDialog(dialog);
+        actionsBar = NotebookActionBar.show(anchor, actions.toArray(new NotebookActionBar.Action[0]));
     }
 
     private void confirmDelete(int number) {
@@ -323,6 +318,12 @@ final class NotebookPageOverview extends Dialog {
 
     private void showActionDialog(AlertDialog dialog) {
         actionDialog = dialog; NotebookUi.show(dialog);
+        keepScreenOn(dialog.getWindow());
+    }
+
+    private void keepScreenOn(Window window) {
+        if (window != null && NotebookSettings.keepScreenOn(getContext()))
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private void runPageChange(NotebookBook.PageAction action, int source, int destination) {
@@ -402,7 +403,7 @@ final class NotebookPageOverview extends Dialog {
         @Override public boolean hasStableIds() { return false; }
         @Override public View getView(int position, View recycled, ViewGroup parent) {
             NotebookPageThumbnail cell = recycled instanceof NotebookPageThumbnail
-                ? (NotebookPageThumbnail) recycled : new NotebookPageThumbnail(getContext());
+                ? (NotebookPageThumbnail) recycled : new NotebookPageThumbnail(getContext(), true);
             bind(cell, position + 1);
             scheduleLoad();
             return cell;
@@ -416,9 +417,11 @@ final class NotebookPageOverview extends Dialog {
         return label;
     }
 
-    private NotebookButton button(String label) {
-        NotebookButton button = new NotebookButton(getContext());
-        button.setText(label); button.setTextSize(16);
+    private NotebookIconButton icon(NotebookIconDrawable.Icon icon, String label, Runnable run) {
+        NotebookIconButton button = new NotebookIconButton(getContext(), icon, label);
+        button.setCircleVisible(false);
+        button.setTooltipText(label);
+        button.setOnClickListener(view -> run.run());
         return button;
     }
 

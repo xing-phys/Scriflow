@@ -55,6 +55,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private static NotebookBrowserNotes browserNotes;
     private final Object browserNotesOwner = new Object();
     private long browserNotesRevision;
+    private boolean parkBrowserNotesOnLaunch;
     private NotebookInkBackend ink;
     private final NotebookWritingGate writingGate = new NotebookWritingGate(SystemClock::uptimeMillis,
         new NotebookWritingGate.Scheduler() {
@@ -210,6 +211,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         independentAi = isIndependentAiWorkspace() || isBrowserWorkspace();
+        parkBrowserNotesOnLaunch = isBrowserWorkspace() && saved == null && NotebookDesktopTasks.fromHome(this);
         workspace.setExternalBase(isBrowserWorkspace());
         independentEditorId = independentAi && saved != null ? saved.getInt("independentEditorId", 0) : 0;
         pendingIndependentNoteId = independentAi && saved != null ? saved.getInt("pendingIndependentNoteId", 0) : 0;
@@ -296,7 +298,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             public boolean penDown(){return ink==null||ink.isPenDown();}
             public void held(float x,float y){dragging=false;fingerId=-1;pageTurnEligible=false;scrollMotion.cancelDrag();linkTap.cancel();selectPdfWord(x,y);}
         },dp(4),readingDpi/25.4f);
-        noteNameButton = statusButton(session.notebookName(), "Return to bookshelf", this::returnToLibrary);
+        noteNameButton = statusButton(session.notebookName(), "Close notebook", this::leaveNotebook);
         noteNameButton.setMaxWidth(dp(160));
         noteNameButton.setEllipsize(TextUtils.TruncateAt.END);
         pageLabel = statusButton("1 / 1", "Manage notebook pages", this::pageOverview);
@@ -409,7 +411,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         updateControls();
     }
 
-    /** The bookshelf AI activity has its own lifecycle and starts with no notes. */
+    /** The standalone AI activity has its own lifecycle and starts with no notes. */
     protected boolean isIndependentAiWorkspace() { return false; }
     protected boolean isBrowserWorkspace() { return false; }
 
@@ -2554,7 +2556,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         });
     }
 
-    private void returnToLibrary() {
+    private void leaveNotebook() {
         if (!canEdit()) return;
         pauseForEdit();
         if (shownError != null) return;
@@ -2562,9 +2564,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         session.load((loaded, error) -> {
             if (!active || request != generation) return;
             if (error != null) { showError(error); return; }
-            startActivity(new Intent(this, NotebookLibraryActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-            finish();
+            super.onBackPressed();
             overridePendingTransition(0, 0);
         });
     }
@@ -3066,6 +3066,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         android.content.SharedPreferences preferences = getPreferences(MODE_PRIVATE);
         if (independentAi) {
             initializeIndependentWorkspace();
+            if (parkBrowserNotesOnLaunch) {
+                // A fresh Home launch shows Browser. Its previous notes stay available in the note tray.
+                for (NotebookWorkspace.Pane pane : workspace.panes()) pane.collapsed = true;
+                independentEditorId = viewNotebookId = 0;
+            }
         } else {
             String saved = preferences.getString("noteWindows", null);
             workspace.restore(saved);

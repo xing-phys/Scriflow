@@ -1,12 +1,12 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -18,6 +18,8 @@ import android.view.WindowManager;
 import android.view.Gravity;
 import android.text.TextUtils;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.view.View;
 import org.eink.inkprobe.R;
@@ -128,36 +130,57 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         return island;
     }
 
-    protected final void addWorkspaceHeader(LinearLayout root) {
-        addWorkspaceHeader(root, null);
+    protected final void addWorkspaceHeader(LinearLayout root, View pageControls) {
+        LinearLayout header = desktopHeader(this, desktopTitle(this, getText(R.string.app_name)), null);
+        header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
+        addDesktopStatus(header);
+        root.addView(header);
     }
 
-    protected final void addWorkspaceHeader(LinearLayout root, View pageControls) {
-        boolean compact = pageControls != null;
-        float density = getResources().getDisplayMetrics().density;
-        int inset = Math.round((compact ? 16 : 22) * density);
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPaddingRelative(inset, 0, inset, 0);
+    protected final void addDesktopStatus(LinearLayout header) {
+        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, new NotebookDesktopUi(this).dp(32)));
+    }
 
-        TextView brand = new TextView(this);
-        brand.setText(R.string.app_name);
-        brand.setTextColor(Color.BLACK);
-        brand.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        brand.setTextSize(compact ? 20 : 23);
-        brand.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        brand.setSingleLine(true);
-        brand.setEllipsize(TextUtils.TruncateAt.END);
-        brand.setAccessibilityHeading(true);
-        Drawable icon = getDrawable(R.mipmap.ic_launcher);
-        int size = Math.round((compact ? 26 : 32) * density);
-        icon.setBounds(0, 0, size, size);
-        brand.setCompoundDrawablesRelative(icon, null, null, null);
-        brand.setCompoundDrawablePadding(Math.round(9 * density));
-        header.addView(brand, new LinearLayout.LayoutParams(0, -1, 1));
-        if (compact) header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, Math.round(32 * density)));
-        root.addView(header, new LinearLayout.LayoutParams(-1, Math.round((compact ? 42 : 52) * density)));
+    static TextView desktopTitle(Context context, CharSequence text) {
+        TextView title = new TextView(context);
+        title.setText(text);
+        title.setTextColor(Color.BLACK);
+        title.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        title.setTextSize(20);
+        title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setAccessibilityHeading(true);
+        return title;
+    }
+
+    static LinearLayout desktopHeader(Context context, TextView title, Runnable openHome) {
+        NotebookDesktopUi ui = new NotebookDesktopUi(context);
+        LinearLayout header = ui.row();
+        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(42)));
+        header.setPaddingRelative(ui.dp(16), 0, ui.dp(8), 0);
+        FrameLayout home = new FrameLayout(context);
+        ImageView artwork = new ImageView(context);
+        artwork.setImageResource(R.mipmap.ic_launcher);
+        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        artwork.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        home.addView(artwork, new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.START | Gravity.CENTER_VERTICAL));
+        if (openHome != null) {
+            home.setContentDescription(context.getText(R.string.desktop_return_home));
+            home.setTooltipText(context.getText(R.string.desktop_return_home));
+            home.setFocusable(true);
+            home.setOnClickListener(v -> openHome.run());
+        }
+        header.addView(home, new LinearLayout.LayoutParams(ui.dp(35), -1));
+        header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+        return header;
+    }
+
+    @Override public void onBackPressed() {
+        if (isTaskRoot() && NotebookDesktopTasks.fromHome(this)) {
+            NotebookDesktopTasks.returnHome(this);
+            finish();
+        } else super.onBackPressed();
     }
 
     protected final void addScreenHeader(LinearLayout root, TextView title) {

@@ -42,21 +42,28 @@
         <!-- New screens inherit the direction beneath them until the shared app direction
              is applied before content creation. Existing screens are synchronized in the
              back stack. Normal recreation rebuilds the native writing surface. -->
-        <activity android:name=".notebook.NotebookActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.notebooks.editor" />
         <activity android:name=".notebook.NotebookDesktopInkActivity" android:exported="false" android:screenOrientation="behind"
             android:theme="@style/ScriflowPlannerDialog"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
-        <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.ai" />
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->
-        <activity android:name=".notebook.NotebookBrowserActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".notebook.NotebookBrowserActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:taskAffinity="${applicationId}.browser" />
         <activity android:name=".notebook.NotebookBrowserBookmarksActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookBrowserHistoryActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookBrowserDataActivity" android:exported="false" android:screenOrientation="behind" />
-        <activity android:name=".notebook.NotebookWebsitesActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookWebsitesActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.websites" />
         <activity android:name=".notebook.NotebookFilesActivity" android:exported="false" android:screenOrientation="behind" />
-        <activity android:name=".notebook.NotebookDesktopFilesActivity" android:exported="false" android:screenOrientation="behind" />
-        <activity android:name=".notebook.NotebookEbookLibraryActivity" android:exported="false" android:screenOrientation="behind" />
-        <activity android:name=".notebook.NotebookEbookActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".notebook.NotebookDesktopFilesActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.files" />
+        <activity android:name=".notebook.NotebookEbookLibraryActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.ebooks" />
+        <activity android:name=".notebook.NotebookEbookActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:taskAffinity="${applicationId}.ebook.reader" />
         <activity android:name=".notebook.NotebookEbookImportActivity" android:exported="true" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" />
@@ -93,7 +100,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".notebook.NotebookPdfExportActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
-        <activity android:name=".notebook.NotebookSettingsActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookSettingsActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.settings" />
         <activity android:name=".notebook.NotebookCastActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookShareActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <service android:name=".notebook.NotebookCastService" android:process=":cast" android:exported="false" android:foregroundServiceType="mediaProjection" />
@@ -115,8 +123,6 @@
         <activity android:name=".notebook.NotebookDesktopFloatingLaunchActivity" android:exported="false"
             android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="${applicationId}.floating.launch" android:theme="@android:style/Theme.NoDisplay" />
-        <activity android:name=".notebook.NotebookDesktopToolLaunchActivity" android:exported="false"
-            android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".notebook.NotebookDesktopActivity" android:exported="true"
             android:screenOrientation="behind" android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.desktop" android:excludeFromRecents="true">

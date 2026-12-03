@@ -10,12 +10,13 @@ public final class NotebookIndependentAiTest {
     private static void run(String name,String fixture)throws Exception{NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook."+name,fixture);}
     public static void main(String[] args)throws Exception{
         String manifest=new String(Files.readAllBytes(Paths.get("app/src/main/AndroidManifest.xml")),StandardCharsets.UTF_8);
-        if(!read("NotebookLibraryActivity").contains("chats.show(rows, this::canAct,")
+        if(!read("NotebookDesktopActivity").contains("new Intent(this, NotebookAiActivity.class)")
+                ||read("NotebookLibraryActivity").contains("NotebookAiLaunchMenu")
                 ||!read("NotebookAiLaunchMenu").contains("new Intent(host, NotebookAiActivity.class)")
                 ||!manifest.contains("android:name=\".notebook.NotebookAiActivity\" android:exported=\"false\"")
-                ||!read("NotebookAiActivity").contains("extends NotebookActivity"))throw new AssertionError("Bookshelf must launch a separately registered AI activity");
+                ||!read("NotebookAiActivity").contains("extends NotebookActivity"))throw new AssertionError("Home must launch a separately registered AI activity");
         startup();resume();toolbar();notes();controls();dismissal();
-        System.out.println("NotebookIndependentAi: bookshelf has a separate non-exported AI activity.");
+        System.out.println("NotebookIndependentAi: Home has a separate non-exported AI activity.");
     }
     private static void resume()throws Exception{
         String source=read("NotebookActivity");run("IndependentResumeFixture",String.join("\n",
