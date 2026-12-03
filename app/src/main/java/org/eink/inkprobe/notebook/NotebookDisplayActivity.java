@@ -126,8 +126,13 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
     }
 
     protected final void addWorkspaceHeader(LinearLayout root) {
+        addWorkspaceHeader(root, null);
+    }
+
+    protected final void addWorkspaceHeader(LinearLayout root, View pageControls) {
+        boolean compact = pageControls != null;
         float density = getResources().getDisplayMetrics().density;
-        int inset = Math.round(22 * density);
+        int inset = Math.round((compact ? 16 : 22) * density);
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPaddingRelative(inset, 0, inset, 0);
@@ -136,19 +141,20 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         brand.setText(R.string.app_name);
         brand.setTextColor(Color.BLACK);
         brand.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        brand.setTextSize(23);
+        brand.setTextSize(compact ? 20 : 23);
         brand.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         brand.setSingleLine(true);
         brand.setEllipsize(TextUtils.TruncateAt.END);
         brand.setAccessibilityHeading(true);
         Drawable icon = getDrawable(R.mipmap.ic_launcher);
-        int size = Math.round(32 * density);
+        int size = Math.round((compact ? 26 : 32) * density);
         icon.setBounds(0, 0, size, size);
         brand.setCompoundDrawablesRelative(icon, null, null, null);
         brand.setCompoundDrawablePadding(Math.round(9 * density));
         header.addView(brand, new LinearLayout.LayoutParams(0, -1, 1));
+        if (compact) header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
         header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, Math.round(32 * density)));
-        root.addView(header, new LinearLayout.LayoutParams(-1, Math.round(52 * density)));
+        root.addView(header, new LinearLayout.LayoutParams(-1, Math.round((compact ? 42 : 52) * density)));
     }
 
     protected final void addScreenHeader(LinearLayout root, TextView title) {

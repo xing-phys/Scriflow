@@ -2,6 +2,7 @@ package org.eink.inkprobe.notebook;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -298,6 +299,19 @@ public final class NotebookStore {
         data.writeInt(MAGIC); data.writeInt(versionFor(page)); writeRecord(data, encodeSnapshot(page)); data.flush();
     }
 
+    /** Read one embedded snapshot, leaving subsequent records to its owning format. */
+    static NotebookPage readSnapshot(DataInput input) throws IOException {
+        try {
+            ReadState state = new ReadState();
+            state.version = readVersion(input);
+            if (state.version < 2) throw corrupt("Embedded snapshot has no page identity");
+            decode(readRecord(input, readRecordSize(input)), state);
+            return state.page();
+        } catch (IllegalArgumentException error) {
+            throw new CorruptDocumentException("Invalid notebook data", error);
+        }
+    }
+
     private static UUID legacyId(File directory) throws IOException {
         // This legacy identity prefix must survive visible app renames.
         return UUID.nameUUIDFromBytes(("ink-notebook:page:" + directory.getCanonicalPath())
@@ -350,34 +364,43 @@ public final class NotebookStore {
         try (RandomAccessFile input = new RandomAccessFile(source, "r")) {
             long length = input.length();
             if (length < 8 || length > MAX_FILE_BYTES) throw corrupt("Invalid notebook file size");
-            if (input.readInt() != MAGIC) throw corrupt("Unsupported notebook file header");
-            int version = input.readInt();
-            if (version < 1 || version > VERSION) throw corrupt("Unsupported notebook version " + version);
             ReadState state = new ReadState();
-            state.id = legacyId; state.version = version;
+            state.id = legacyId; state.version = readVersion(input);
             long valid = input.getFilePointer();
             boolean incomplete = false;
             while (input.getFilePointer() < length) {
                 long remaining = length - input.getFilePointer();
                 if (remaining < 8) { incomplete = true; break; }
-                int size = input.readInt();
-                if (input.readInt() != ~size) throw corrupt("Notebook record length check failed");
-                if (size <= 0 || size > MAX_RECORD_BYTES) throw corrupt("Invalid notebook record size");
+                int size = readRecordSize(input);
                 if (length - input.getFilePointer() < (long) size + 4) { incomplete = true; break; }
-                byte[] payload = new byte[size];
-                input.readFully(payload);
-                int storedCrc = input.readInt();
-                if (checksum(payload) != storedCrc) throw corrupt("Notebook record checksum failed");
-                decode(payload, state);
+                decode(readRecord(input, size), state);
                 valid = input.getFilePointer();
             }
-            if (!state.hasSnapshot) throw corrupt("Notebook has no complete initial snapshot");
-            NotebookPage loaded = NotebookPage.restored(state.id, state.width, state.height, state.paperSize, state.pdfPage, state.template,
-                                                       state.strokes, state.pointCount).withFigures(state.figures);
-            return new ReadResult(loaded, valid, incomplete, version);
+            return new ReadResult(state.page(), valid, incomplete, state.version);
         } catch (IllegalArgumentException error) {
             throw new CorruptDocumentException("Invalid notebook data", error);
         }
+    }
+
+    private static int readVersion(DataInput input) throws IOException {
+        if (input.readInt() != MAGIC) throw corrupt("Unsupported notebook file header");
+        int version = input.readInt();
+        if (version < 1 || version > VERSION) throw corrupt("Unsupported notebook version " + version);
+        return version;
+    }
+
+    private static int readRecordSize(DataInput input) throws IOException {
+        int size = input.readInt();
+        if (input.readInt() != ~size) throw corrupt("Notebook record length check failed");
+        if (size <= 0 || size > MAX_RECORD_BYTES) throw corrupt("Invalid notebook record size");
+        return size;
+    }
+
+    private static byte[] readRecord(DataInput input, int size) throws IOException {
+        byte[] payload = new byte[size];
+        input.readFully(payload);
+        if (checksum(payload) != input.readInt()) throw corrupt("Notebook record checksum failed");
+        return payload;
     }
 
     private static void decode(byte[] payload, ReadState state) throws IOException {
@@ -599,6 +622,12 @@ public final class NotebookStore {
         NotebookPaperSize paperSize;
         final List<NotebookPage.Stroke> strokes = new ArrayList<>();
         final List<NotebookFigure> figures = new ArrayList<>();
+
+        NotebookPage page() throws IOException {
+            if (!hasSnapshot) throw corrupt("Notebook has no complete initial snapshot");
+            return NotebookPage.restored(id, width, height, paperSize, pdfPage, template, strokes, pointCount)
+                .withFigures(figures);
+        }
     }
 
     private static final class ReadResult {

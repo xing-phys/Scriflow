@@ -59,7 +59,7 @@ final class NotebookDesktopApps extends GridView {
         setStretchMode(STRETCH_COLUMN_WIDTH);
         setHorizontalSpacing(dp(10));
         setVerticalSpacing(dp(10));
-        setPadding(dp(24), dp(20), dp(24), dp(20));
+        setPadding(dp(16), dp(4), dp(16), dp(12));
         setOverScrollMode(OVER_SCROLL_NEVER);
         setAdapter(entries);
         setOnItemClickListener((parent, view, position, id) -> open(entries.getItem(position)));

@@ -35,7 +35,6 @@
     <string name="desktop_recent_apps">Recent apps</string>
     <string name="desktop_recent_notes_empty">Open a notebook to see it here.</string>
     <string name="desktop_recent_ebooks_empty">Open an ebook to see it here.</string>
-    <string name="desktop_recent_apps_empty">Swipe left and open an app to see it here.</string>
     <string name="desktop_note_unavailable">This notebook is unavailable.</string>
     <string name="desktop_calendar_previous">Previous month</string>
     <string name="desktop_calendar_next">Next month</string>
@@ -57,7 +56,6 @@
     <string name="desktop_agenda_all_day">All day</string>
     <string name="desktop_agenda_set_time">Set time</string>
     <string name="desktop_delete_item">Delete</string>
-    <string name="desktop_show_all">Show all</string>
     <string name="desktop_check_task">Mark %1$s complete</string>
     <string name="desktop_uncheck_task">Mark %1$s incomplete</string>
     <string name="desktop_sticky_notes">Saved desktop stickers</string>

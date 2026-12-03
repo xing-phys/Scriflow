@@ -46,7 +46,12 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         ui = new NotebookDesktopUi(this);
         LinearLayout root = ui.column();
         root.setBackgroundColor(NotebookDesktopUi.PAPER);
-        addWorkspaceHeader(root);
+        LinearLayout pageIndicator = ui.row();
+        homeDot = pageDot(R.string.desktop_home, Page.HOME);
+        appsDot = pageDot(R.string.desktop_apps, Page.APPS);
+        pageIndicator.addView(homeDot, new LinearLayout.LayoutParams(ui.dp(38), -1));
+        pageIndicator.addView(appsDot, new LinearLayout.LayoutParams(ui.dp(38), -1));
+        addWorkspaceHeader(root, pageIndicator);
 
         apps = new NotebookDesktopApps(this, () -> { });
         dashboard = new NotebookDesktopDashboard(this, apps, this::openBookshelf,
@@ -56,13 +61,6 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         content.addView(apps, new FrameLayout.LayoutParams(-1, -1));
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout pageIndicator = ui.row();
-        pageIndicator.setGravity(Gravity.CENTER);
-        homeDot = pageDot(R.string.desktop_home, Page.HOME);
-        appsDot = pageDot(R.string.desktop_apps, Page.APPS);
-        pageIndicator.addView(homeDot, new LinearLayout.LayoutParams(ui.dp(44), -1));
-        pageIndicator.addView(appsDot, new LinearLayout.LayoutParams(ui.dp(44), -1));
-        root.addView(pageIndicator, new LinearLayout.LayoutParams(-1, ui.dp(44)));
         if (NotebookDesktopFloatingService.supported(this)) {
             FrameLayout desktop = new FrameLayout(this);
             desktop.addView(root, new FrameLayout.LayoutParams(-1, -1));

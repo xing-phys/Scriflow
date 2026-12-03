@@ -5,6 +5,15 @@
         <item name="android:dialogTheme">@style/ScriflowDialog</item>
         <item name="android:popupWindowStyle">@style/ScriflowPopup</item>
     </style>
+    <style name="ScriflowAgendaClock" parent="">
+        <item name="android:colorAccent">#444444</item>
+    </style>
+    <style name="ScriflowPlannerDialog" parent="android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@drawable/flat_dialog</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:alertDialogTheme">@style/ScriflowDialog</item>
+    </style>
     <style name="ScriflowDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowElevation">0dp</item>
         <item name="android:windowBackground">@drawable/flat_dialog</item>

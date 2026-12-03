@@ -12,7 +12,9 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.json.JSONArray;
@@ -32,11 +34,11 @@ final class NotebookDesktopPlannerStore {
     static final class Item {
         final String id, title, inkId;
         final LocalDate day;
-        final int minute, endMinute;
+        final int minute, endMinute, inkLines;
         final boolean done, hasInk;
 
         private Item(String id, String title, LocalDate day, int minute, int endMinute,
-                     boolean done, String inkId) {
+                     boolean done, String inkId, int inkLines) {
             this.id = id;
             this.title = title;
             this.day = day;
@@ -44,7 +46,18 @@ final class NotebookDesktopPlannerStore {
             this.endMinute = endMinute;
             this.done = done;
             this.inkId = inkId;
+            this.inkLines = inkLines;
             hasInk = inkId != null;
+        }
+    }
+
+    static final class Update {
+        final Item original, replacement;
+
+        Update(Item original, String id, String title, LocalDate day, int minute, int endMinute,
+                String inkId, int inkLines) {
+            this.original = original;
+            replacement = new Item(id, title, day, minute, endMinute, false, inkId, inkLines);
         }
     }
 
@@ -91,7 +104,8 @@ final class NotebookDesktopPlannerStore {
                 if (minute < ALL_DAY || minute >= MINUTES_PER_DAY) minute = ALL_DAY;
                 int endMinute = row.optInt("endMinute", NO_END);
                 if (!validRange(day, minute, endMinute)) endMinute = NO_END;
-                result.add(new Item(id, title, day, minute, endMinute, row.optBoolean("done"), inkId));
+                int inkLines = inkId == null ? 0 : Math.max(1, row.optInt("inkLines", 1));
+                result.add(new Item(id, title, day, minute, endMinute, row.optBoolean("done"), inkId, inkLines));
             } catch (DateTimeException malformed) {
                 // Ignore an individual record with an invalid date.
             }
@@ -99,32 +113,24 @@ final class NotebookDesktopPlannerStore {
         return result;
     }
 
-    /** Returns the superseded metadata only after publishing its replacement. */
-    Item save(String id, boolean creating, String title, LocalDate day, int minute, int endMinute,
-              String expectedInkId, String inkId) throws IOException {
-        if (id == null || id.isEmpty() || title == null
-                || (title.isEmpty() && inkId == null) || (inkId != null && !isRevisionId(inkId))) {
-            throw new IOException("Invalid planner entry content");
-        }
-        if (!validRange(day, minute, endMinute)) throw new IOException("Invalid agenda time");
+    /** Publish every entry in the dialog in a single replacement of planner metadata. */
+    void save(List<Update> updates) throws IOException {
         synchronized (LOCK) {
-            List<Item> items = read();
-            for (int i = 0; i < items.size(); i++) {
-                Item current = items.get(i);
-                if (current.id.equals(id)) {
-                    if (creating) throw new IOException("This planner entry already exists");
-                    if (!Objects.equals(expectedInkId, current.inkId)) {
-                        throw new IOException("The saved handwriting changed while this entry was open");
-                    }
-                    items.set(i, new Item(id, title, day, minute, endMinute, current.done, inkId));
-                    write(items);
-                    return current;
+            Map<String, Item> items = new LinkedHashMap<>();
+            for (Item item : read()) items.put(item.id, item);
+            for (Update update : updates) {
+                Item item = update.replacement;
+                if (item.id == null || item.id.isEmpty() || item.title == null
+                        || (item.title.isEmpty() && !item.hasInk)
+                        || (item.hasInk ? !isRevisionId(item.inkId) || item.inkLines < 1 : item.inkLines != 0)) {
+                    throw new IOException("Invalid planner entry content");
                 }
+                if (!validRange(item.day, item.minute, item.endMinute)) throw new IOException("Invalid agenda time");
+                Item current = items.get(item.id);
+                if (!sameEntry(current, update.original)) throw new IOException("The planner entry changed");
+                items.put(item.id, withDone(item, current != null && current.done));
             }
-            if (!creating) throw new IOException("This planner entry was deleted");
-            items.add(new Item(id, title, day, minute, endMinute, false, inkId));
-            write(items);
-            return null;
+            write(new ArrayList<>(items.values()));
         }
     }
 
@@ -135,8 +141,7 @@ final class NotebookDesktopPlannerStore {
                 Item current = items.get(i);
                 if (current.id.equals(item.id)) {
                     if (current.done != done) {
-                        items.set(i, new Item(current.id, current.title, current.day, current.minute,
-                            current.endMinute, done, current.inkId));
+                        items.set(i, withDone(current, done));
                         write(items);
                     }
                     return;
@@ -151,6 +156,7 @@ final class NotebookDesktopPlannerStore {
             for (int i = 0; i < items.size(); i++) {
                 Item current = items.get(i);
                 if (current.id.equals(item.id)) {
+                    if (!sameEntry(current, item)) throw new IOException("The planner entry changed");
                     items.remove(i);
                     write(items);
                     return current;
@@ -158,6 +164,17 @@ final class NotebookDesktopPlannerStore {
             }
             return null;
         }
+    }
+
+    private static Item withDone(Item item, boolean done) {
+        return new Item(item.id, item.title, item.day, item.minute, item.endMinute, done, item.inkId, item.inkLines);
+    }
+
+    private static boolean sameEntry(Item current, Item original) {
+        if (current == null || original == null) return current == original;
+        return current.id.equals(original.id) && current.title.equals(original.title)
+            && Objects.equals(current.day, original.day) && Objects.equals(current.inkId, original.inkId)
+            && current.minute == original.minute && current.endMinute == original.endMinute;
     }
 
     private static boolean validRange(LocalDate day, int minute, int endMinute) {
@@ -184,6 +201,7 @@ final class NotebookDesktopPlannerStore {
                 if (item.endMinute != NO_END) row.put("endMinute", item.endMinute);
                 if (item.done) row.put("done", true);
                 if (item.hasInk) row.put("inkId", item.inkId);
+                if (item.inkLines > 1) row.put("inkLines", item.inkLines);
             } catch (JSONException invalid) {
                 throw new IOException("Cannot encode planner entries", invalid);
             }

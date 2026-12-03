@@ -37,9 +37,10 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final NotebookDesktopPlanner planner;
     private final NotebookSession session;
     private final NotebookEbookStore ebooks;
-    private final LinearLayout noteRows, ebookRows, recentAppRows;
+    private final LinearLayout noteRows, ebookRows, recentAppRail;
     private final IntConsumer openNote;
-    private final boolean wide, compact;
+    private final NotebookDesktopPlannerLayout layout;
+    private final boolean landscape, compact;
     private final int recentLimit;
     private TextView lunarClockDate, lunarClockOccasions;
     private LocalDate clockDay;
@@ -58,8 +59,9 @@ final class NotebookDesktopDashboard extends LinearLayout {
         this.openNote = openNote;
         ui = new NotebookDesktopUi(host);
         Configuration size = getResources().getConfiguration();
-        wide = size.screenWidthDp >= 810;
-        compact = size.screenHeightDp < (wide ? 650 : 820) || size.screenWidthDp < 500;
+        layout = new NotebookDesktopPlannerLayout(size);
+        landscape = size.orientation == Configuration.ORIENTATION_LANDSCAPE && size.screenWidthDp >= 640;
+        compact = size.screenHeightDp < (landscape ? 630 : 800) || size.screenWidthDp < 500;
         recentLimit = compact ? 2 : 3;
         planner = new NotebookDesktopPlanner(host, ui, saved, compact);
         session = NotebookSession.get(host);
@@ -67,8 +69,8 @@ final class NotebookDesktopDashboard extends LinearLayout {
 
         setOrientation(VERTICAL);
         setBackgroundColor(NotebookDesktopUi.PAPER);
-        int inset = ui.dp(compact ? 12 : 22);
-        setPaddingRelative(inset, ui.dp(9), inset, ui.dp(10));
+        int inset = ui.dp(layout.inset);
+        setPaddingRelative(inset, ui.dp(2), inset, ui.dp(10));
 
         LinearLayout notes = titledCard(R.string.desktop_recent_notes);
         noteRows = ui.column();
@@ -78,24 +80,43 @@ final class NotebookDesktopDashboard extends LinearLayout {
         ebookRows = ui.column();
         books.addView(ebookRows);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
-        LinearLayout applications = titledCard(R.string.desktop_recent_apps);
-        recentAppRows = wide ? ui.column() : ui.row();
-        applications.addView(recentAppRows);
-        empty(recentAppRows, R.string.desktop_recent_apps_empty);
+        recentAppRail = ui.card();
+        recentAppRail.setPadding(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(4));
+        recentAppRail.setGravity(Gravity.CENTER);
+        recentAppRail.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
+        recentAppRail.setVisibility(GONE);
 
         View clock = clock();
-        View quickLaunch = shortcuts(bookshelf, launch);
-        if (wide) {
-            cardRow(1.32f, clock, planner.calendar, planner.agenda);
-            addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
-            cardRow(1, notes, books, planner.tasks, applications);
+        LinearLayout recents = recentDocuments(notes, books);
+        if (layout.plannerColumn || landscape) {
+            LinearLayout information = ui.column();
+            if (landscape) {
+                addTile(information, clockAndCalendar(clock), true, 1.65f);
+            } else {
+                addTile(information, clock, true, .82f);
+                addTile(information, planner.calendar, true, 1.35f);
+            }
+            addTile(information, recents, true, 1.10f);
+
+            LinearLayout planners = ui.column();
+            addTile(planners, planner.agenda, true, 1.1f);
+            addTile(planners, planner.tasks, true, 1);
+            LinearLayout main = ui.row();
+            addTile(main, information, false, 1);
+            addFixedTile(main, planners);
+            addTile(this, main, true, 1);
         } else {
-            cardRow(compact ? 204 : 292, clock, planner.calendar);
-            addBand(quickLaunch, new LinearLayout.LayoutParams(-1, -2));
-            cardRow(compact ? 128 : 184, planner.agenda, planner.tasks);
-            cardRow(compact ? 105 : 157, notes, books);
-            addBand(applications, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 67 : 86)));
+            addTile(this, clockAndCalendar(clock), true, 1.1f);
+            LinearLayout planners = ui.row();
+            planners.setGravity(Gravity.CENTER);
+            addFixedTile(planners, planner.agenda);
+            addFixedTile(planners, planner.tasks);
+            addTile(this, planners, true, 1.4f);
+            addTile(this, recents, true, .72f);
         }
+        LinearLayout.LayoutParams shortcuts = new LinearLayout.LayoutParams(-1, -2);
+        shortcuts.topMargin = ui.dp(layout.gap);
+        addView(shortcuts(bookshelf, launch), shortcuts);
         refreshLunarClock();
     }
 
@@ -165,8 +186,9 @@ final class NotebookDesktopDashboard extends LinearLayout {
 
     private LinearLayout titledCard(int title) {
         LinearLayout card = ui.card();
-        if (compact) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
-        card.addView(ui.title(title), new LinearLayout.LayoutParams(-1, ui.dp(compact ? 25 : 28)));
+        boolean tight = compact || !landscape;
+        if (tight) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        card.addView(ui.title(title), new LinearLayout.LayoutParams(-1, ui.dp(tight ? 25 : 28)));
         return card;
     }
 
@@ -187,36 +209,24 @@ final class NotebookDesktopDashboard extends LinearLayout {
         row.setCompoundDrawablesRelative(ui.symbol(icon, 20), null, null, null);
         row.setCompoundDrawablePadding(ui.dp(10));
         row.setOnClickListener(view -> open.run());
-        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 30 : 34)));
+        target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact || !landscape ? 27 : 34)));
     }
 
     private void renderRecentApps() {
-        recentAppRows.removeAllViews();
+        recentAppRail.removeAllViews();
         List<NotebookDesktopApps.Entry> recent = apps.recent();
-        if (recent.isEmpty()) empty(recentAppRows, R.string.desktop_recent_apps_empty);
-        for (int i = 0; i < Math.min(recentLimit, recent.size()); i++) {
+        recentAppRail.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
+        for (int i = 0; i < Math.min(compact ? 2 : 3, recent.size()); i++) {
             NotebookDesktopApps.Entry app = recent.get(i);
-            LinearLayout row = ui.row();
             ImageView icon = new ImageView(host);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int padding = ui.dp(7);
+            icon.setPadding(padding, padding, padding, padding);
             apps.bindIcon(icon, app);
-            int iconSize = ui.dp(compact ? 22 : 25);
-            row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
-            TextView title = ui.text(app.title, 14);
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams label = new LinearLayout.LayoutParams(0, -1, 1);
-            label.setMarginStart(ui.dp(10));
-            row.addView(title, label);
-            row.setContentDescription(app.title);
-            row.setFocusable(true);
-            row.setOnClickListener(view -> apps.open(app));
-            int rowHeight = ui.dp(compact ? 27 : 34);
-            LinearLayout.LayoutParams entry = wide ? new LinearLayout.LayoutParams(-1, rowHeight)
-                : new LinearLayout.LayoutParams(0, rowHeight, 1);
-            if (!wide && i != 0) entry.setMarginStart(ui.dp(12));
-            recentAppRows.addView(row, entry);
+            icon.setContentDescription(app.title);
+            icon.setFocusable(true);
+            icon.setOnClickListener(view -> apps.open(app));
+            recentAppRail.addView(icon, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 36 : 42)));
         }
     }
 
@@ -314,19 +324,38 @@ final class NotebookDesktopDashboard extends LinearLayout {
         return row;
     }
 
-    private void cardRow(float weight, View... cards) {
+    private LinearLayout clockAndCalendar(View clock) {
         LinearLayout row = ui.row();
-        row.setGravity(Gravity.TOP);
-        for (View card : cards) {
-            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(0, -1, card == planner.calendar ? 1.20f : 1);
-            if (row.getChildCount() != 0) tile.setMarginStart(ui.dp(compact ? 8 : 12));
-            row.addView(card, tile);
-        }
-        addBand(row, new LinearLayout.LayoutParams(-1, 0, weight));
+        addTile(row, clock, false, 1);
+        addTile(row, planner.calendar, false, 1.4f);
+        return row;
     }
 
-    private void addBand(View view, LinearLayout.LayoutParams layout) {
-        if (getChildCount() != 0) layout.topMargin = ui.dp(compact ? 8 : 10);
-        addView(view, layout);
+    private LinearLayout recentDocuments(View notes, View books) {
+        LinearLayout recents = ui.row();
+        boolean stacked = layout.plannerColumn && !landscape;
+        LinearLayout documents = stacked ? ui.column() : ui.row();
+        addTile(documents, notes, stacked, 1);
+        addTile(documents, books, stacked, 1);
+        addTile(recents, documents, false, 1);
+        LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(compact ? 44 : 50), -1);
+        rail.setMarginStart(ui.dp(layout.gap));
+        recents.addView(recentAppRail, rail);
+        return recents;
+    }
+
+    private void addTile(LinearLayout parent, View view, boolean vertical, float weight) {
+        LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(vertical ? -1 : 0, vertical ? 0 : -1, weight);
+        if (parent.getChildCount() != 0) {
+            if (vertical) tile.topMargin = ui.dp(layout.gap);
+            else tile.setMarginStart(ui.dp(layout.gap));
+        }
+        parent.addView(view, tile);
+    }
+
+    private void addFixedTile(LinearLayout parent, View view) {
+        LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(layout.stickerWidth), -1);
+        if (parent.getChildCount() != 0) tile.setMarginStart(ui.dp(layout.gap));
+        parent.addView(view, tile);
     }
 }

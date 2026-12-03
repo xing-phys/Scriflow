@@ -1,6 +1,8 @@
 package org.eink.inkprobe.notebook;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -21,6 +23,7 @@ public final class NotebookStoreTest {
             emptyAndFixedSize();
             durableUnsizedFirstPage();
             immutableModelAndExactReload();
+            embeddedSnapshotsRespectRecordBoundaries();
             appendDoesNotRewriteEarlierPoints();
             everyInterruptedAppendBoundary();
             completeCorruptionFailsClosed();
@@ -104,6 +107,29 @@ public final class NotebookStoreTest {
         equal(1, reloaded.strokes.size(), "completed stroke durable on return");
         equal(2, reloaded.pointCount, "point count retained");
         sameStroke(stroke, reloaded.strokes.get(0));
+    }
+
+    private static void embeddedSnapshotsRespectRecordBoundaries() throws Exception {
+        NotebookPage first = NotebookPage.empty().withSize(1200, 1600).withStroke(stroke(10));
+        NotebookPage second = NotebookPage.empty().withSize(1024, 136);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        NotebookStore.writeSnapshot(bytes, first);
+        int boundary = bytes.size();
+        NotebookStore.writeSnapshot(bytes, second);
+        byte[] payload = bytes.toByteArray();
+        try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(payload))) {
+            NotebookPage loaded = NotebookStore.readSnapshot(input);
+            check(first.id.equals(loaded.id), "embedded snapshot keeps its page identity");
+            sameStroke(first.strokes.get(0), loaded.strokes.get(0));
+            loaded = NotebookStore.readSnapshot(input);
+            check(second.id.equals(loaded.id) && loaded.strokes.isEmpty(), "the next line keeps its own page");
+            equal(136, loaded.height, "the next line keeps its own height");
+            equal(-1, input.read(), "embedded snapshots consume exactly their own bytes");
+        }
+        byte[] truncated = Arrays.copyOf(payload, boundary - 1);
+        expectIo(() -> NotebookStore.readSnapshot(new DataInputStream(new ByteArrayInputStream(truncated))));
+        payload[boundary - 1] ^= 1;
+        expectIo(() -> NotebookStore.readSnapshot(new DataInputStream(new ByteArrayInputStream(payload))));
     }
 
     private static void appendDoesNotRewriteEarlierPoints() throws Exception {

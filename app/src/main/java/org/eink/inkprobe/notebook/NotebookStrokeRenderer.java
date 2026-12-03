@@ -37,7 +37,7 @@ public final class NotebookStrokeRenderer {
         drawOutline(canvas, stroke, paint, path(stroke, cancelled));
     }
 
-    private static void drawOutline(Canvas canvas, NotebookPage.Stroke stroke, Paint paint, Path outline) {
+    static void drawOutline(Canvas canvas, NotebookPage.Stroke stroke, Paint paint, Path outline) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(stroke.color);
         if (stroke.clip == null) {

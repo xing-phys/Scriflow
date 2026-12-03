@@ -1,111 +1,192 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
 import android.util.LruCache;
-import android.view.Gravity;
 import android.widget.TextView;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.eink.inkprobe.notebook.NotebookDesktopInkFiles.Lines;
 
-/** A cropped preview of a saved handwriting revision, replayed off the Home UI thread. */
+/** Draws pressure outlines directly onto Home and the editor's inactive lines. */
 final class NotebookDesktopInkPreview extends TextView {
-    private static final int MAX_WIDTH = 512, MAX_HEIGHT = 96;
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(4 * 1024 * 1024) {
-        @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getAllocationByteCount(); }
+    private static final LruCache<String, Drawing> CACHE = new LruCache<String, Drawing>(180_000) {
+        @Override protected int sizeOf(String key, Drawing drawing) { return drawing.cost; }
     };
     private static final ExecutorService PREVIEWS = Executors.newSingleThreadExecutor(
         runnable -> new Thread(runnable, "desktop-ink-preview"));
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
-    private final String inkId;
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-    private final RectF destination = new RectF();
-    private final int inset;
-    private Bitmap preview;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int lineHeight, legacyInset;
+    private String revision;
+    private NotebookPage draftLine;
+    private boolean legacyDraft;
+    private Drawing drawing;
     private Future<?> pending;
+    private int request;
 
-    NotebookDesktopInkPreview(NotebookDesktopUi ui, String inkId, String label) {
+    NotebookDesktopInkPreview(NotebookDesktopUi ui) {
         super(ui.context);
-        this.inkId = inkId;
-        inset = ui.dp(4);
-        setText(label);
+        lineHeight = ui.dp(NotebookDesktopPlannerLayout.LINE_HEIGHT);
+        legacyInset = ui.dp(2);
         setTextSize(14);
         setTextColor(Color.BLACK);
-        setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        setEllipsize(TextUtils.TruncateAt.END);
+    }
+
+    void bind(String label, String inkId, int lines, boolean done) {
+        label(label, lines, done);
+        if (draftLine != null || !Objects.equals(revision, inkId)) {
+            revision = inkId;
+            draftLine = null;
+            load();
+        }
+    }
+
+    void bindDraft(String label, NotebookPage page, boolean legacy) {
+        label(label, 1, false);
+        draftLine = page;
+        legacyDraft = legacy;
+        revision = null;
+        load();
+    }
+
+    private void label(String label, int lines, boolean done) {
+        setText(label);
+        setPaintFlags(done ? getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
+            : getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+        setMaxLines(lines > 0 ? 1 : 3);
+        setMinHeight((int) Math.min(0x00ffffffL, (long) Math.max(1, lines) * lineHeight));
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        preview = CACHE.get(inkId);
-        if (preview != null) return;
+        load();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancel();
+        super.onDetachedFromWindow();
+    }
+
+    private void cancel() {
+        ++request;
+        if (pending != null) pending.cancel(true);
+        pending = null;
+    }
+
+    private void load() {
+        cancel();
+        String key = revision;
+        NotebookPage draft = draftLine;
+        boolean legacy = legacyDraft;
+        drawing = key == null ? null : CACHE.get(key);
+        invalidate();
+        if (!isAttachedToWindow() || drawing != null || (key == null && (draft == null || draft.strokes.isEmpty()))) return;
         Context context = getContext().getApplicationContext();
+        int ticket = request;
         pending = PREVIEWS.submit(() -> {
             try {
-                Bitmap result = CACHE.get(inkId);
+                Drawing result = key == null ? null : CACHE.get(key);
                 if (result == null) {
-                    result = render(NotebookDesktopInkFiles.read(context, inkId));
-                    if (result == null) return;
-                    CACHE.put(inkId, result);
+                    Lines lines = key == null ? new Lines(Collections.singletonList(draft), legacy)
+                        : NotebookDesktopInkFiles.read(context, key);
+                    result = new Drawing(lines);
+                    if (key != null) CACHE.put(key, result);
                 }
-                Bitmap ready = result;
-                post(() -> {
-                    if (!isAttachedToWindow()) return;
-                    preview = ready;
+                Drawing ready = result;
+                MAIN.post(() -> {
+                    if (ticket != request) return;
+                    drawing = ready;
                     invalidate();
                 });
             } catch (IOException | RuntimeException unavailable) {
-                // Keep the accessible row and its title when a preview cannot be replayed.
+                // Leave the accessible entry label visible if its outlines cannot be replayed.
             }
         });
     }
 
-    @Override protected void onDetachedFromWindow() {
-        if (pending != null) pending.cancel(true);
-        pending = null;
-        super.onDetachedFromWindow();
-    }
-
     @Override protected void onDraw(Canvas canvas) {
-        if (preview == null || getHeight() <= 2 * inset || getWidth() == 0) {
+        if (drawing == null || getWidth() == 0) {
             super.onDraw(canvas);
             return;
         }
-        float scale = Math.min((float) getWidth() / preview.getWidth(),
-            (float) (getHeight() - 2 * inset) / preview.getHeight());
-        float width = preview.getWidth() * scale;
-        float height = preview.getHeight() * scale;
-        float x = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? getWidth() - width : 0;
-        float y = (getHeight() - height) / 2;
-        destination.set(x, y, x + width, y + height);
-        canvas.drawBitmap(preview, null, destination, paint);
-        if ((getPaintFlags() & Paint.STRIKE_THRU_TEXT_FLAG) != 0)
-            canvas.drawLine(x, getHeight() / 2f, x + width, getHeight() / 2f, paint);
+        boolean done = (getPaintFlags() & Paint.STRIKE_THRU_TEXT_FLAG) != 0;
+        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        for (int i = 0; i < drawing.lines.size(); i++) {
+            Line line = drawing.lines.get(i);
+            int inset = line.legacy ? legacyInset : 0;
+            float top = i * (float) lineHeight;
+            if (line.ink.isEmpty() || canvas.quickReject(0, top, getWidth(), top + lineHeight, Canvas.EdgeType.AA))
+                continue;
+            float scale = Math.min(getWidth() / line.bounds.width(),
+                (lineHeight - 2f * inset) / line.bounds.height());
+            float x = rtl ? getWidth() - line.bounds.width() * scale : 0;
+            float y = top + (lineHeight - line.bounds.height() * scale) / 2f;
+            int saved = canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(scale, scale);
+            canvas.translate(-line.bounds.left, -line.bounds.top);
+            canvas.clipRect(line.bounds);
+            for (int s = 0; s < line.ink.size(); s++)
+                NotebookStrokeRenderer.drawOutline(canvas, line.ink.get(s), paint, line.outlines.get(s));
+            if (done) {
+                paint.setColor(Color.BLACK);
+                paint.setStrokeWidth(0);
+                canvas.drawLine(line.inkBounds.left, line.bounds.centerY(), line.inkBounds.right,
+                    line.bounds.centerY(), paint);
+            }
+            canvas.restoreToCount(saved);
+        }
     }
 
-    private static Bitmap render(NotebookPage page) {
-        if (page == null || page.strokes.isEmpty()) return null;
-        RectF bounds = new RectF();
-        for (NotebookPage.Stroke stroke : page.strokes) {
-            float padding = 2 * Math.max(stroke.width * stroke.maxPressure, 1 / stroke.captureScale);
-            bounds.union(stroke.minX - padding, stroke.minY - padding,
-                stroke.maxX + padding, stroke.maxY + padding);
+    private static final class Drawing {
+        final List<Line> lines = new ArrayList<>();
+        final int cost;
+
+        Drawing(Lines input) {
+            long points = 0;
+            for (NotebookPage page : input.pages) {
+                lines.add(new Line(page, lines.isEmpty() && input.legacyFirst));
+                points += page.pointCount + 256L;
+            }
+            cost = (int) Math.min(Integer.MAX_VALUE, Math.max(1, points));
         }
-        if (!bounds.intersect(0, 0, page.width, page.height)) return null;
-        float scale = Math.min(MAX_WIDTH / bounds.width(), MAX_HEIGHT / bounds.height());
-        Bitmap bitmap = Bitmap.createBitmap(Math.max(1, (int) Math.ceil(bounds.width() * scale)),
-            Math.max(1, (int) Math.ceil(bounds.height() * scale)), Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        canvas.scale(scale, scale);
-        canvas.translate(-bounds.left, -bounds.top);
-        canvas.clipRect(bounds);
-        Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        for (NotebookPage.Stroke stroke : page.strokes) NotebookStrokeRenderer.draw(canvas, stroke, ink);
-        return bitmap;
+    }
+
+    private static final class Line {
+        final boolean legacy;
+        final RectF bounds, inkBounds = new RectF();
+        final List<NotebookPage.Stroke> ink;
+        final List<Path> outlines = new ArrayList<>();
+
+        Line(NotebookPage page, boolean legacy) {
+            this.legacy = legacy;
+            ink = page.strokes;
+            for (NotebookPage.Stroke stroke : ink) {
+                Path outline = NotebookStrokeRenderer.path(stroke, () -> false);
+                outlines.add(outline);
+                float padding = 2 * Math.max(stroke.width * stroke.maxPressure, 1 / stroke.captureScale);
+                inkBounds.union(stroke.minX - padding, stroke.minY - padding,
+                    stroke.maxX + padding, stroke.maxY + padding);
+            }
+            bounds = new RectF(0, 0, page.width, page.height);
+            if (legacy && !inkBounds.isEmpty()) bounds.intersect(inkBounds);
+        }
     }
 }

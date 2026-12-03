@@ -44,6 +44,7 @@
              back stack. Normal recreation rebuilds the native writing surface. -->
         <activity android:name=".notebook.NotebookActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookDesktopInkActivity" android:exported="false" android:screenOrientation="behind"
+            android:theme="@style/ScriflowPlannerDialog"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind" />
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->

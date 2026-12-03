@@ -6,6 +6,17 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.0-rc.2 — Desktop planner and handwriting (2026-12-03)
+
+- Use the Home and Apps dots in the compact top row. Recent apps appear as a
+  vertical strip of icons beside recent documents.
+- Scroll directly inside the larger Agenda and To-do stickers. The two stickers
+  share the same width in portrait and landscape.
+- Handwrite multiple entries and add lines in one floating editor. Stickers draw
+  the saved strokes as vector paths at a consistent line height.
+- Set agenda times with the clock face or number wheels.
+- Android versionCode 151. [Release notes](docs/releases/0.51.0-rc.2.md)
+
 ## 0.51.0-rc.1 — Scriflow desktop and floating apps (2026-12-03)
 
 - Use Scriflow as the Home launcher, swipe between Home and Apps, and open the

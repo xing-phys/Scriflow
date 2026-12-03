@@ -1,10 +1,9 @@
 package org.eink.inkprobe.notebook;
 
-import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
@@ -15,6 +14,7 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -29,6 +29,7 @@ import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.time.temporal.WeekFields;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -49,9 +50,11 @@ final class NotebookDesktopPlanner {
     private final DateTimeFormatter shortDate, fullDate;
     private final NumberFormat number;
     final LinearLayout calendar, agenda, tasks;
-    private final LinearLayout days, agendaRows, taskRows;
+    private final LinearLayout days;
+    private final ItemList agendaRows, taskRows;
     private final TextView monthTitle, agendaDate;
     private LocalDate today = LocalDate.now(), selected;
+    private LocalDate shownDay;
 
     NotebookDesktopPlanner(NotebookDesktopActivity host, NotebookDesktopUi ui, Bundle saved, boolean compact) {
         this.host = host;
@@ -98,13 +101,11 @@ final class NotebookDesktopPlanner {
         agendaDate = ui.text("", 13);
         agendaDate.setTextColor(NotebookDesktopUi.MUTED);
         agenda.addView(agendaDate, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 18 : 23)));
-        agendaRows = ui.column();
-        agenda.addView(agendaRows);
+        agendaRows = new ItemList(agenda, true);
 
         tasks = card();
         addHeading(tasks, R.string.desktop_todo, R.string.desktop_add_task, () -> edit(null, null));
-        taskRows = ui.column();
-        tasks.addView(taskRows);
+        taskRows = new ItemList(tasks, false);
         refresh();
     }
 
@@ -129,8 +130,9 @@ final class NotebookDesktopPlanner {
         checklist.sort(Comparator.comparing(item -> item.done));
         drawCalendar(agendaDays);
         agendaDate.setText(shortDate.format(selected));
-        populate(agendaRows, selectedItems, true);
-        populate(taskRows, checklist, false);
+        agendaRows.update(selectedItems, !selected.equals(shownDay));
+        taskRows.update(checklist, false);
+        shownDay = selected;
     }
 
     private void addHeading(LinearLayout target, int title, int addLabel, Runnable add) {
@@ -144,7 +146,8 @@ final class NotebookDesktopPlanner {
 
     private LinearLayout card() {
         LinearLayout card = ui.card();
-        if (compact) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+        int horizontal = ui.dp(NotebookDesktopPlannerLayout.CARD_PADDING);
+        card.setPaddingRelative(horizontal, ui.dp(compact ? 7 : 9), horizontal, ui.dp(6));
         return card;
     }
 
@@ -252,96 +255,112 @@ final class NotebookDesktopPlanner {
         return size;
     }
 
-    private void populate(LinearLayout target, List<Item> items, boolean scheduled) {
-        target.removeAllViews();
-        if (items.isEmpty()) {
+    private final class ItemList extends BaseAdapter {
+        private final ListView view = new ListView(ui.context);
+        private final boolean scheduled;
+        private List<Item> items = Collections.emptyList();
+
+        ItemList(LinearLayout card, boolean scheduled) {
+            this.scheduled = scheduled;
+            FrameLayout space = new FrameLayout(ui.context);
+            space.addView(view, new FrameLayout.LayoutParams(-1, -1));
+            view.setItemsCanFocus(true);
+            view.setCacheColorHint(Color.TRANSPARENT);
+            view.setDivider(new ColorDrawable(NotebookDesktopUi.RULE));
+            view.setDividerHeight(ui.dp(1));
+            view.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            view.setAdapter(this);
+
             int label = scheduled ? R.string.desktop_agenda_empty : R.string.desktop_todo_empty;
             TextView empty = ui.text(ui.context.getString(label), 13);
             empty.setTextColor(NotebookDesktopUi.MUTED);
-            target.addView(empty, new LinearLayout.LayoutParams(-1, ui.dp(44)));
-            return;
+            empty.setMinHeight(ui.dp(40));
+            space.addView(empty, new FrameLayout.LayoutParams(-1, -2));
+            view.setEmptyView(empty);
+            card.addView(space, new LinearLayout.LayoutParams(-1, 0, 1));
         }
-        int previewItems = compact ? 1 : 2;
-        int rowHeight = ui.dp(compact ? 28 : 34);
-        for (int i = 0; i < Math.min(previewItems, items.size()); i++)
-            target.addView(itemRow(items.get(i), rowHeight, null, () -> {}));
-        if (items.size() > previewItems) {
-            NotebookButton more = ui.action(R.string.desktop_show_all, null, () -> showAll(items, scheduled));
-            target.addView(more, new LinearLayout.LayoutParams(-2, ui.dp(compact ? 26 : 30)));
+
+        void update(List<Item> next, boolean reset) {
+            View firstRow = view.getChildAt(0);
+            int first = reset ? 0 : view.getFirstVisiblePosition();
+            int top = reset || firstRow == null ? 0 : firstRow.getTop();
+            items = next;
+            notifyDataSetChanged();
+            if (!items.isEmpty()) view.setSelectionFromTop(Math.min(first, items.size() - 1), top);
+        }
+
+        @Override public int getCount() { return items.size(); }
+        @Override public Item getItem(int position) { return items.get(position); }
+        @Override public long getItemId(int position) { return position; }
+        @Override public View getView(int position, View convertView, ViewGroup parent) {
+            ItemRow row = convertView instanceof ItemRow ? (ItemRow) convertView : new ItemRow(scheduled);
+            row.bind(getItem(position));
+            return row;
         }
     }
 
-    private View itemRow(Item item, int height, Map<String, Boolean> dialogChecks, Runnable beforeEdit) {
-        LinearLayout row = ui.row();
-        String label = item.title.isEmpty() ? ui.context.getString(R.string.desktop_handwritten_entry) : item.title;
-        TextView title = item.hasInk ? new NotebookDesktopInkPreview(ui, item.inkId, label) : ui.text(label, 14);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        View.OnClickListener open = view -> {
-            beforeEdit.run();
-            edit(item, item.day);
-        };
-        title.setOnClickListener(open);
-        title.setFocusable(true);
-        if (item.day == null) {
-            CheckBox checked = new CheckBox(ui.context);
-            checked.setPadding(0, 0, 0, 0);
-            checked.setMinimumWidth(0);
-            checked.setMinWidth(0);
-            checked.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
-            boolean initiallyDone = dialogChecks == null ? item.done : dialogChecks.getOrDefault(item.id, item.done);
-            checked.setChecked(initiallyDone);
-            markTask(title, checked, label, initiallyDone);
-            checked.setOnClickListener(view -> {
-                boolean done = checked.isChecked();
-                try {
-                    store.check(item, done);
-                } catch (IOException failure) {
-                    checked.setChecked(!done);
-                    Toast.makeText(ui.context, R.string.desktop_planner_update_failed, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                if (dialogChecks != null) dialogChecks.put(item.id, done);
-                markTask(title, checked, label, done);
-                refresh();
-            });
-            row.addView(checked, new LinearLayout.LayoutParams(ui.dp(34), height));
-        } else {
-            TextView when = ui.text(NotebookDesktopAgendaTimePicker.label(ui, item.minute, item.endMinute), 12);
-            when.setTextColor(NotebookDesktopUi.MUTED);
-            when.setPaddingRelative(0, 0, ui.dp(9), 0);
-            when.setMaxWidth(ui.dp(compact ? 112 : 132));
-            when.setMaxLines(2);
-            when.setOnClickListener(open);
-            row.addView(when, new LinearLayout.LayoutParams(-2, height));
-        }
-        row.addView(title, new LinearLayout.LayoutParams(0, height, 1));
-        return row;
-    }
+    private final class ItemRow extends LinearLayout {
+        private final NotebookDesktopInkPreview title;
+        private final CheckBox checked;
+        private final TextView when;
+        private Item item;
 
-    private void markTask(TextView title, CheckBox check, String label, boolean done) {
-        title.setPaintFlags(done ? title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
-            : title.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
-        check.setContentDescription(ui.context.getString(
-            done ? R.string.desktop_uncheck_task : R.string.desktop_check_task, label));
-    }
-
-    private void showAll(List<Item> items, boolean scheduled) {
-        ListView rows = new ListView(ui.context);
-        rows.setPadding(ui.dp(18), 0, ui.dp(18), 0);
-        AlertDialog dialog = new AlertDialog.Builder(ui.context)
-            .setTitle(scheduled ? shortDate.format(selected) : ui.context.getString(R.string.desktop_todo))
-            .setView(rows).setNegativeButton(android.R.string.cancel, null).create();
-        Map<String, Boolean> dialogChecks = new HashMap<>();
-        rows.setAdapter(new BaseAdapter() {
-            @Override public int getCount() { return items.size(); }
-            @Override public Item getItem(int position) { return items.get(position); }
-            @Override public long getItemId(int position) { return position; }
-            @Override public View getView(int position, View convertView, ViewGroup parent) {
-                return itemRow(getItem(position), ui.dp(52), dialogChecks, dialog::dismiss);
+        ItemRow(boolean scheduled) {
+            super(ui.context);
+            setPaddingRelative(0, ui.dp(3), 0, ui.dp(3));
+            title = new NotebookDesktopInkPreview(ui);
+            title.setOnClickListener(view -> edit(item, item.day));
+            title.setFocusable(true);
+            int checkWidth = ui.dp(NotebookDesktopPlannerLayout.CHECK_COLUMN);
+            if (scheduled) {
+                setOrientation(VERTICAL);
+                checked = null;
+                when = ui.text("", 12);
+                when.setTextColor(NotebookDesktopUi.MUTED);
+                when.setMaxLines(2);
+                when.setEllipsize(TextUtils.TruncateAt.END);
+                when.setOnClickListener(view -> edit(item, item.day));
+                addView(when, new LinearLayout.LayoutParams(-1, -2));
+                LinearLayout.LayoutParams ink = new LinearLayout.LayoutParams(-1, -2);
+                ink.setMarginEnd(checkWidth);
+                addView(title, ink);
+            } else {
+                when = null;
+                setGravity(Gravity.TOP);
+                checked = new CheckBox(ui.context);
+                checked.setPadding(0, 0, 0, 0);
+                checked.setMinimumWidth(0);
+                checked.setMinWidth(0);
+                checked.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
+                checked.setOnClickListener(view -> toggleCheck());
+                addView(checked, new LinearLayout.LayoutParams(checkWidth, ui.dp(NotebookDesktopPlannerLayout.LINE_HEIGHT)));
+                addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             }
-        });
-        NotebookUi.show(dialog);
+        }
+
+        void bind(Item next) {
+            item = next;
+            String label = item.title.isEmpty() ? ui.context.getString(R.string.desktop_handwritten_entry) : item.title;
+            title.bind(label, item.inkId, item.inkLines, item.done);
+            if (when != null) {
+                when.setText(NotebookDesktopAgendaTimePicker.label(ui, item.minute, item.endMinute));
+            } else {
+                checked.setChecked(item.done);
+                checked.setContentDescription(ui.context.getString(
+                    item.done ? R.string.desktop_uncheck_task : R.string.desktop_check_task, label));
+            }
+        }
+
+        private void toggleCheck() {
+            try {
+                store.check(item, checked.isChecked());
+            } catch (IOException failure) {
+                checked.setChecked(item.done);
+                Toast.makeText(ui.context, R.string.desktop_planner_update_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            refresh();
+        }
     }
 
     private void edit(Item item, LocalDate day) {

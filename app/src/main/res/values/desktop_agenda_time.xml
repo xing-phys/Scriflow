@@ -6,4 +6,6 @@
     <string name="desktop_agenda_time_minute">%1$s minute</string>
     <string name="desktop_agenda_time_am_pm">%1$s AM or PM</string>
     <string name="desktop_agenda_time_order">End time must be later than start time.</string>
+    <string name="desktop_agenda_use_wheels">Use number wheels</string>
+    <string name="desktop_agenda_use_clock">Use clock face</string>
 </resources>
