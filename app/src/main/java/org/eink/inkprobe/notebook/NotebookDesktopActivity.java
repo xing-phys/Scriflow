@@ -208,10 +208,6 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         if (page == Page.APPS) apps.refresh();
     }
 
-    boolean isDesktopShowing() {
-        return foreground && !isFinishing() && !isDestroyed();
-    }
-
     void refreshFloatingBubble() {
         if (floatingBubble == null) return;
         NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
