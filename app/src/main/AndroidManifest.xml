@@ -54,6 +54,7 @@
         <activity android:name=".notebook.NotebookBrowserDataActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookWebsitesActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookFilesActivity" android:exported="false" android:screenOrientation="behind" />
+        <activity android:name=".notebook.NotebookDesktopFilesActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookEbookLibraryActivity" android:exported="false" android:screenOrientation="behind" />
         <activity android:name=".notebook.NotebookEbookActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookEbookImportActivity" android:exported="true" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
@@ -114,6 +115,8 @@
         <activity android:name=".notebook.NotebookDesktopFloatingLaunchActivity" android:exported="false"
             android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="${applicationId}.floating.launch" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".notebook.NotebookDesktopToolLaunchActivity" android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity android:name=".notebook.NotebookDesktopActivity" android:exported="true"
             android:screenOrientation="behind" android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.desktop" android:excludeFromRecents="true">

@@ -38,7 +38,7 @@ import java.util.Date;
 import java.util.List;
 
 /** E-ink file browser for shared tablet storage, separate from the notebook bookshelf. */
-public final class NotebookFilesActivity extends NotebookDisplayActivity {
+public class NotebookFilesActivity extends NotebookDisplayActivity {
     static final String SHOW_DOWNLOADS = "showDownloadsFolder";
     static final String SHOW_SHARED_DOWNLOADS = "showSharedDownloadsFolder";
     private static final int STORAGE_PERMISSION = 2410;

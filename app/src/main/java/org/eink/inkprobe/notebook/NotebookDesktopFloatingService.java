@@ -45,6 +45,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     private static final long ACTION_TIMEOUT_MS = 1_600;
     private static final long CLOSE_GRACE_MS = 400;
     private static final long DISPLAY_SETTLE_MS = 350;
+    private static final int WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED | AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
 
     private enum State { OPENING, OPEN, MINIMIZED }
 
@@ -125,18 +126,29 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     @Override protected void onServiceConnected() {
-        if (!supported(this)) return;
-        // Android can retain the previous service delay across an app update.
-        AccessibilityServiceInfo info = getServiceInfo();
-        if (info != null && info.notificationTimeout != 0) {
-            info.notificationTimeout = 0;
-            setServiceInfo(info);
-        }
+        boolean supported = supported(this);
+        updateWindowEvents();
+        if (!supported) return;
         Point size = readDisplay();
         display.set(size.x, size.y);
         drawer = new NotebookDesktopAppDrawer(getSystemService(WindowManager.class));
         connected = this;
         refreshDesktop();
+    }
+
+    private void updateWindowEvents() {
+        AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        boolean trackWindows = !apps.isEmpty();
+        int events = trackWindows ? WINDOW_EVENTS : 0;
+        int retrieval = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        int flags = trackWindows ? info.flags | retrieval : info.flags & ~retrieval;
+        if (info.eventTypes == events && info.flags == flags && info.notificationTimeout == 0) return;
+        info.eventTypes = events;
+        info.flags = flags;
+        // Android can retain the previous service delay across an app update.
+        info.notificationTimeout = 0;
+        setServiceInfo(info);
     }
 
     boolean hasFloatingWindows() {
@@ -145,7 +157,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     void showApps(NotebookDesktopActivity host) {
-        if (!readWindows().floating.isEmpty()) drawer.show(host, readDisplay());
+        if (!apps.isEmpty() && !readWindows().floating.isEmpty()) drawer.show(host, readDisplay());
     }
 
     boolean open(Intent resolved, String title) {
@@ -156,6 +168,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
         if (app == null) {
             app = new App(resolved, title);
             apps.put(app.packageName, app);
+            if (apps.size() == 1) updateWindowEvents();
         }
         queue(app, false);
         refreshDesktop();
@@ -360,6 +373,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     private void resumePeers(List<App> peers) {
+        if (peers.isEmpty() || apps.isEmpty()) return;
         WindowState snapshot = readWindows();
         for (App peer : peers) {
             if (apps.get(peer.packageName) != peer || peer.state != State.OPEN) continue;
@@ -404,6 +418,7 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
     }
 
     private void schedule(long delay) {
+        if (apps.isEmpty()) return;
         long due = SystemClock.uptimeMillis() + delay;
         if (due >= reconcileAt) return;
         main.removeCallbacks(reconcile);
@@ -554,6 +569,11 @@ public final class NotebookDesktopFloatingService extends AccessibilityService {
 
     private void forget(App app) {
         apps.remove(app.packageName, app);
+        if (apps.isEmpty()) {
+            main.removeCallbacks(reconcile);
+            reconcileAt = Long.MAX_VALUE;
+            updateWindowEvents();
+        }
         waiting.remove(app);
         if (launching == app) launching = null;
         if (lastFocused == app) lastFocused = null;

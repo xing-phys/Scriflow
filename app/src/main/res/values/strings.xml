@@ -4,6 +4,10 @@
     <string name="desktop_open">Desktop</string>
     <string name="desktop_home">Home</string>
     <string name="desktop_bookshelf">Bookshelf</string>
+    <string name="desktop_new_note">New note</string>
+    <string name="desktop_ebooks">Ebooks</string>
+    <string name="desktop_import_ebook">Import ebook</string>
+    <string name="desktop_hide_recents">Hide Scriflow in Recent apps</string>
     <string name="desktop_apps">Apps</string>
     <string name="desktop_default_home">Default Home app</string>
     <string name="desktop_home_settings">Open Home settings</string>
@@ -15,6 +19,7 @@
     <string name="desktop_browser">Browser</string>
     <string name="desktop_files">Files</string>
     <string name="desktop_websites">Saved websites</string>
+    <string name="desktop_saved_sites_short">Saved sites</string>
     <string name="desktop_system_settings">System Settings</string>
     <string name="desktop_app_unavailable">This app is unavailable.</string>
     <string name="desktop_float_open_hint">Touch and hold an app to open it in a floating window. Drag just outside a window’s lower-right corner to resize it.</string>
@@ -36,6 +41,7 @@
     <string name="desktop_recent_notes_empty">Open a notebook to see it here.</string>
     <string name="desktop_recent_ebooks_empty">Open an ebook to see it here.</string>
     <string name="desktop_note_unavailable">This notebook is unavailable.</string>
+    <string name="desktop_note_create_failed">Couldn’t create a notebook.</string>
     <string name="desktop_calendar_previous">Previous month</string>
     <string name="desktop_calendar_next">Next month</string>
     <string name="desktop_calendar_today">Today</string>

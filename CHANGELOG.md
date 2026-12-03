@@ -6,6 +6,18 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.1-rc.3 — Planner writing and Home shortcuts (2026-12-03)
+
+- Agenda and Todo keep native ink active across pen strokes and finger taps.
+  Completed strokes reach the row immediately, and the row redraw waits for a pause in writing.
+- Calendar cells put festivals at the top and the lunar date at the bottom.
+- Home has thinner, labeled icons, a one-tap A5 note, a dedicated ebook library,
+  and direct access to AI and the other tools. Returning to a tool can reuse its open screen.
+- Home keeps its app and document lists between visits, refreshes the date only
+  while visible, and listens for floating window changes while it manages windows.
+- **Settings → Desktop → Hide Scriflow in Recent apps** hides Scriflow tool tasks from Android’s overview.
+- Android versionCode 154. [Release notes](docs/releases/0.51.1-rc.3.md)
+
 ## 0.51.1-rc.2 — Inline planner writing (2026-12-03)
 
 - Open a sticker to edit its entries in one scrollable dialog. Write directly on

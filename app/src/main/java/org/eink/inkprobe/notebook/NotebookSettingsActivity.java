@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -13,6 +14,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
@@ -27,6 +29,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private static final int CHOOSE_FONTS_FOLDER = 4305;
     private NotebookButton pinchChoice, screenChoice;
     private NotebookButton englishFont, chineseFont;
+    private CheckBox recentsChoice;
     private boolean choosingFont;
     private NotebookAiSettingsSection aiSettings;
     private NotebookAboutSection about;
@@ -384,6 +387,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private void updateChoices() {
         if (pinchChoice != null) pinchChoice.setText("Two-finger zoom: " + (NotebookSettings.pinchZoomEnabled(this) ? "On" : "Off"));
         if (screenChoice != null) screenChoice.setText("Keep screen on: " + (NotebookSettings.keepScreenOn(this) ? "On" : "Off"));
+        if (recentsChoice != null) recentsChoice.setChecked(NotebookSettings.hideFromRecents(this));
         for (Map.Entry<NotebookSettings.Orientation, NotebookButton> entry : choices.entrySet())
             choose(entry.getValue(), entry.getKey() == NotebookSettings.orientation(this),
                 entry.getKey() == NotebookSettings.Orientation.SENSOR ? "Sensor" : entry.getKey().label);
@@ -412,6 +416,18 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         NotebookUi.action(home, NotebookIconDrawable.Icon.HOME);
         home.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         body.addView(home, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        recentsChoice = new CheckBox(this);
+        recentsChoice.setText(R.string.desktop_hide_recents);
+        recentsChoice.setTextColor(Color.BLACK);
+        recentsChoice.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
+        recentsChoice.setMinHeight(dp(42));
+        recentsChoice.setOnCheckedChangeListener((button, hidden) -> {
+            if (hidden == NotebookSettings.hideFromRecents(this)) return;
+            NotebookSettings.setHideFromRecents(this, hidden);
+            NotebookDesktopTasks.updateRecents(this, true);
+        });
+        body.addView(recentsChoice, new LinearLayout.LayoutParams(-1, -2));
 
         SharedPreferences stickers = getSharedPreferences("desktop-stickers", MODE_PRIVATE);
         if (!stickers.contains("today") && !stickers.contains("ideas")) return;

@@ -5,10 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.CRC32;
 
 /** Immutable book originals and recoverable reading state, outside notebook page formats. */
 final class NotebookEbookStore {
+    private static final AtomicLong LIBRARY_REVISION = new AtomicLong();
     static final long MAX_BOOK_BYTES = 2L * 1024 * 1024 * 1024;
     static final int MAX_STATE_BYTES = 2 * 1024 * 1024;
     private static final int MAGIC = 0x45424b31;
@@ -30,6 +32,7 @@ final class NotebookEbookStore {
     }
     interface Progress { void copied(long bytes); }
     NotebookEbookStore(File files) { root = new File(files, "ebooks"); }
+    static long libraryRevision() { return LIBRARY_REVISION.get(); }
     static boolean supported(String name) { return !format(name).isEmpty(); }
     static String format(String name) {
         if (name == null) return "";
@@ -113,6 +116,7 @@ final class NotebookEbookStore {
             Properties metadata = new Properties(); metadata.setProperty("title", title(filename)); metadata.setProperty("format", type);
             metadata.setProperty("opened", Long.toString(System.currentTimeMillis())); writeProperties(new File(stage, "metadata"), metadata);
             if (!stage.renameTo(destination)) throw new IOException("Cannot publish the imported book.");
+            LIBRARY_REVISION.incrementAndGet();
             return id;
         } finally { if (stage.exists()) deleteTree(stage); }
     }
@@ -128,23 +132,28 @@ final class NotebookEbookStore {
         File file = new File(directory(id), "metadata"); Properties p = properties(file);
         if (title != null && !title.trim().isEmpty()) p.setProperty("title", clean(title, 240));
         if (author != null) p.setProperty("author", clean(author, 240));
-        p.setProperty("opened", Long.toString(System.currentTimeMillis())); writeProperties(file, p);
+        p.setProperty("opened", Long.toString(System.currentTimeMillis())); saveMetadata(file, p);
     }
     synchronized void rename(String id,String title)throws IOException {
         if(title==null||title.trim().isEmpty())throw new IOException("Enter a book name.");
         Properties p=properties(new File(directory(id),"metadata"));p.setProperty("label",clean(title,240));
-        writeProperties(new File(directory(id),"metadata"),p);
+        saveMetadata(new File(directory(id),"metadata"),p);
     }
     synchronized void move(String id,int folder)throws IOException {
         if(folder<0)throw new IOException("Invalid book folder.");
         Properties p=properties(new File(directory(id),"metadata"));p.setProperty("folder",Integer.toString(folder));
-        writeProperties(new File(directory(id),"metadata"),p);
+        saveMetadata(new File(directory(id),"metadata"),p);
     }
     synchronized void trash(String id,boolean value)throws IOException {
         Properties p=properties(new File(directory(id),"metadata"));p.setProperty("trashed",Boolean.toString(value));
-        writeProperties(new File(directory(id),"metadata"),p);
+        saveMetadata(new File(directory(id),"metadata"),p);
     }
-    void remove(String id) throws IOException { File dir = directory(id); if (dir.exists()) deleteTree(dir); }
+    void remove(String id) throws IOException {
+        File dir = directory(id);
+        if (!dir.exists()) return;
+        deleteTree(dir);
+        LIBRARY_REVISION.incrementAndGet();
+    }
     synchronized void purge(String id)throws IOException{
         if(!book(id).trashed)throw new IOException("Only ebooks in Trash can be deleted permanently.");
         remove(id);
@@ -163,6 +172,10 @@ final class NotebookEbookStore {
     }
     private static void writeProperties(File file, Properties values) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(); values.store(bytes, "Scriflow book"); writeFrame(file, bytes.toByteArray());
+    }
+    private static void saveMetadata(File file, Properties values) throws IOException {
+        writeProperties(file, values);
+        LIBRARY_REVISION.incrementAndGet();
     }
     static void writeFrame(File file, byte[] data) throws IOException {
         if (data.length > MAX_STATE_BYTES) throw new IOException("This book's annotations exceed the 2 MiB state limit. Export and trim older notes before adding more.");

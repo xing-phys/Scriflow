@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -26,9 +28,12 @@ import org.json.JSONObject;
 final class NotebookDesktopPlannerStore {
     static final int ALL_DAY = -1;
     static final int NO_END = -1;
+    // A recreated editor reads after the old instance's queued draft snapshot.
+    static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> new Thread(r, "planner-storage"));
     private static final long NO_DATE = Long.MIN_VALUE;
     private static final int MINUTES_PER_DAY = 24 * 60;
     private static final Object LOCK = new Object();
+    private static volatile long revision;
     private final SharedPreferences legacy;
     private final File metadata;
 
@@ -74,6 +79,8 @@ final class NotebookDesktopPlannerStore {
         legacy = context.getSharedPreferences("desktop-planner", Context.MODE_PRIVATE);
         metadata = new File(context.getFilesDir(), "desktop-planner/items.json");
     }
+
+    static long revision() { return revision; }
 
     List<Item> items() {
         synchronized (LOCK) {
@@ -222,6 +229,7 @@ final class NotebookDesktopPlannerStore {
             }
             Files.move(pending.toPath(), metadata.toPath(), StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING);
+            revision++;
         } finally {
             if (pending.exists()) pending.delete();
         }

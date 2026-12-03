@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.role.RoleManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -21,6 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 import org.eink.inkprobe.R;
 
 /** The system Home task. Scriflow tools open in the regular app task. */
@@ -38,6 +42,14 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     private int noteRequest;
     private boolean trackingSwipe, consumedSwipe, swipeOpensApps;
     private float touchX, touchY;
+    private final BroadcastReceiver packageChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            apps.invalidateCatalog();
+            if (!foreground) return;
+            if (page == Page.APPS) apps.refresh();
+            else dashboard.refreshRecentApps();
+        }
+    };
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -53,9 +65,13 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         pageIndicator.addView(appsDot, new LinearLayout.LayoutParams(ui.dp(38), -1));
         addWorkspaceHeader(root, pageIndicator);
 
-        apps = new NotebookDesktopApps(this, () -> { });
-        dashboard = new NotebookDesktopDashboard(this, apps, this::openBookshelf,
-            this::openWorkspace, this::openRecentNote, saved);
+        apps = new NotebookDesktopApps(this, () -> { }, this::refreshRecentApps);
+        dashboard = new NotebookDesktopDashboard(this, apps, saved);
+        IntentFilter filter = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        filter.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        filter.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        filter.addDataScheme("package");
+        registerReceiver(packageChanges, filter);
         FrameLayout content = new FrameLayout(this);
         content.addView(dashboard, new FrameLayout.LayoutParams(-1, -1));
         content.addView(apps, new FrameLayout.LayoutParams(-1, -1));
@@ -117,6 +133,7 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(packageChanges);
         NotebookDesktopFloatingService.detachDesktop(this);
         super.onDestroy();
     }
@@ -128,13 +145,13 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
             NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();
             if (service != null) service.homeShown();
             if (page != Page.HOME) showPage(Page.HOME);
-            else if (foreground) dashboard.refresh();
+            else if (foreground) dashboard.show();
         }
     }
 
     @Override public void onBackPressed() { showPage(Page.HOME); }
 
-    @Override protected void openAppSettings() { openWorkspace(new Intent(this, NotebookSettingsActivity.class)); }
+    @Override protected void openAppSettings() { openTool(NotebookSettingsActivity.class); }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
@@ -202,8 +219,12 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     }
 
     private void refreshPage() {
-        if (page == Page.HOME) dashboard.refresh();
+        if (page == Page.HOME) dashboard.show();
         if (page == Page.APPS) apps.refresh();
+    }
+
+    private void refreshRecentApps() {
+        if (foreground && page == Page.HOME) dashboard.refreshRecentApps();
     }
 
     void refreshFloatingBubble() {
@@ -235,17 +256,26 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         }
     }
 
-    private void openRecentNote(int id) {
+    void openRecentNote(int id) {
+        openNote(callback -> NotebookSession.get(this).openNotebook(id, callback), R.string.desktop_note_unavailable);
+    }
+
+    void newNote() {
+        openNote(callback -> NotebookSession.get(this).createNotebook(NotebookDefaultName.now(), callback),
+            R.string.desktop_note_create_failed);
+    }
+
+    private void openNote(Consumer<NotebookSession.Callback> requestNote, int failureMessage) {
         if (!foreground || page != Page.HOME || openingNote) return;
         openingNote = true;
         int request = ++noteRequest;
-        NotebookSession.get(this).openNotebook(id, (note, error) -> {
+        requestNote.accept((note, error) -> {
             if (request != noteRequest) return;
             openingNote = false;
-            if (error == null) openWorkspace(new Intent(this, NotebookActivity.class));
+            if (error == null) openTool(NotebookActivity.class);
             else {
-                Toast.makeText(this, R.string.desktop_note_unavailable, Toast.LENGTH_SHORT).show();
-                dashboard.refresh();
+                Toast.makeText(this, failureMessage, Toast.LENGTH_SHORT).show();
+                dashboard.refreshRecentNotes();
             }
         });
     }
@@ -255,14 +285,16 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         openingNote = false;
     }
 
-    private void openBookshelf() {
-        openWorkspace(new Intent(this, NotebookLibraryActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    void openTool(Class<? extends Activity> tool) {
+        NotebookDesktopTasks.open(this, new Intent(this, tool), true);
     }
 
     void openWorkspace(Intent intent) {
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        overridePendingTransition(0, 0);
+        NotebookDesktopTasks.open(this, intent, false);
+    }
+
+    void openAiChat() {
+        NotebookDesktopTasks.open(this, new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"), true);
     }
 
     void openChatChooser(View anchor) {

@@ -53,7 +53,7 @@ final class NotebookDesktopAppDrawer {
         hint.setPaddingRelative(ui.dp(14), 0, ui.dp(14), ui.dp(4));
         paper.addView(hint, new LinearLayout.LayoutParams(-1, -2));
 
-        NotebookDesktopApps grid = new NotebookDesktopApps(host, this::dismiss);
+        NotebookDesktopApps grid = new NotebookDesktopApps(host, this::dismiss, () -> { });
         grid.refresh();
         paper.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         int width = Math.min(ui.dp(648), display.x - ui.dp(44));

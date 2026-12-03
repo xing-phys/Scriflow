@@ -6,11 +6,8 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
-import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -35,9 +32,11 @@ import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import org.eink.inkprobe.R;
 
@@ -57,7 +56,12 @@ final class NotebookDesktopPlanner {
     private final ItemList agendaRows, taskRows;
     private final TextView monthTitle, agendaDate;
     private LocalDate today = LocalDate.now(), selected;
-    private LocalDate shownDay;
+    private LocalDate shownDay, shownToday;
+    private List<Item> items = Collections.emptyList(), shownItems;
+    private Map<LocalDate, Integer> shownCounts = Collections.emptyMap();
+    private final Set<String> pendingChecks = new HashSet<>();
+    private long revision = -1;
+    private boolean visible, loading;
 
     NotebookDesktopPlanner(NotebookDesktopActivity host, NotebookDesktopUi ui, Bundle saved, boolean compact) {
         this.host = host;
@@ -84,7 +88,7 @@ final class NotebookDesktopPlanner {
         calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, calendarHeaderHeight, 1));
         NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, () -> {
             selected = LocalDate.now();
-            refresh();
+            showSelection();
         });
         jumpToday.setTextSize(12);
         jumpToday.setPaddingRelative(ui.dp(6), 0, ui.dp(6), 0);
@@ -109,20 +113,49 @@ final class NotebookDesktopPlanner {
         tasks = card();
         addHeading(tasks, R.string.desktop_todo, R.string.desktop_add_task, () -> edit(null, null));
         taskRows = new ItemList(tasks, false);
-        refresh();
+        showSelection();
     }
 
     void save(Bundle state) { state.putLong("desktop-day", selected.toEpochDay()); }
 
     LocalDate today() { return today; }
 
-    void refresh() {
+    void show() {
+        visible = true;
+        showSelection();
+        loadItems();
+    }
+
+    void hide() { visible = false; }
+
+    void dateChanged() { if (visible) showSelection(); }
+
+    private void loadItems() {
+        if (!visible || loading || revision == NotebookDesktopPlannerStore.revision()) return;
+        loading = true;
+        NotebookDesktopPlannerStore.IO.execute(() -> {
+            long snapshotRevision = NotebookDesktopPlannerStore.revision();
+            List<Item> snapshot = store.items();
+            host.runOnUiThread(() -> {
+                loading = false;
+                if (host.isDestroyed()) return;
+                revision = snapshotRevision;
+                items = snapshot;
+                if (visible) showSelection();
+                loadItems();
+            });
+        });
+    }
+
+    private void showSelection() {
         LocalDate currentDay = LocalDate.now();
         if (selected.equals(today)) selected = currentDay;
         today = currentDay;
+        boolean selectedChanged = !selected.equals(shownDay), todayChanged = !today.equals(shownToday);
+        if (!selectedChanged && !todayChanged && items == shownItems) return;
         List<Item> selectedItems = new ArrayList<>(), checklist = new ArrayList<>();
         Map<LocalDate, Integer> agendaDays = new HashMap<>();
-        for (Item item : store.items()) {
+        for (Item item : items) {
             if (item.day == null) checklist.add(item);
             else {
                 agendaDays.merge(item.day, 1, Integer::sum);
@@ -131,11 +164,14 @@ final class NotebookDesktopPlanner {
         }
         selectedItems.sort(NotebookDesktopPlannerStore.displayOrder(true));
         checklist.sort(NotebookDesktopPlannerStore.displayOrder(false));
-        drawCalendar(agendaDays);
-        agendaDate.setText(shortDate.format(selected));
-        agendaRows.update(selectedItems, !selected.equals(shownDay));
+        if (selectedChanged || todayChanged || !agendaDays.equals(shownCounts)) drawCalendar(agendaDays);
+        if (selectedChanged) agendaDate.setText(shortDate.format(selected));
+        agendaRows.update(selectedItems, selectedChanged);
         taskRows.update(checklist, false);
         shownDay = selected;
+        shownToday = today;
+        shownItems = items;
+        shownCounts = agendaDays;
     }
 
     private void addHeading(LinearLayout target, int title, int addLabel, Runnable add) {
@@ -157,7 +193,7 @@ final class NotebookDesktopPlanner {
     private void changeMonth(int by) {
         YearMonth month = YearMonth.from(selected).plusMonths(by);
         selected = month.atDay(Math.min(month.lengthOfMonth(), selected.getDayOfMonth()));
-        refresh();
+        showSelection();
     }
 
     private void drawCalendar(Map<LocalDate, Integer> agendaDays) {
@@ -209,9 +245,9 @@ final class NotebookDesktopPlanner {
         if (current) day.setPaintFlags(day.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
         civil.addView(day, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT));
         StringJoiner description = new StringJoiner(", ").add(fullDate.format(date));
-        if (!lunar.lunarDate.isEmpty()) description.add("农历" + lunar.lunarDate);
         String occasions = lunar.occasions();
         if (!occasions.isEmpty()) description.add(occasions);
+        if (!lunar.lunarDate.isEmpty()) description.add("农历" + lunar.lunarDate);
         if (agendaCount > 0) {
             String count = number.format(agendaCount);
             TextView badge = cellLabel(count, 10, true);
@@ -227,40 +263,42 @@ final class NotebookDesktopPlanner {
             description.add(ui.context.getResources().getQuantityString(R.plurals.desktop_calendar_agenda_count,
                 agendaCount, count));
         }
-        if (!lunar.dayLabel.isEmpty()) {
-            SpannableStringBuilder vertical = new SpannableStringBuilder();
-            appendVertical(vertical, lunar.dayLabel);
-            if (!occasions.isEmpty()) {
-                int start = vertical.length();
-                appendVertical(vertical, occasions);
-                vertical.setSpan(new StyleSpan(Typeface.BOLD), start, vertical.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            int size = compact ? 10 : 11;
-            TextView label = ui.text(vertical, size);
-            label.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            label.setIncludeFontPadding(false);
-            label.setLineSpacing(0, .86f);
-            label.setAutoSizeTextTypeUniformWithConfiguration(5, size, 1, TypedValue.COMPLEX_UNIT_SP);
-            label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            tile.addView(label, new LinearLayout.LayoutParams(ui.dp(compact ? 12 : 14), -1));
+        if (!occasions.isEmpty() || !lunar.dayLabel.isEmpty()) {
+            LinearLayout dates = ui.column();
+            addVerticalDate(dates, occasions, true);
+            addVerticalDate(dates, lunar.dayLabel, false);
+            tile.addView(dates, new LinearLayout.LayoutParams(ui.dp(compact ? 12 : 14), -1));
         }
 
         tile.setContentDescription(description.toString());
         tile.setOnClickListener(view -> {
             if (selected.equals(date)) return;
             selected = date;
-            refresh();
+            showSelection();
         });
         return tile;
     }
 
-    private static void appendVertical(SpannableStringBuilder into, String text) {
+    private void addVerticalDate(LinearLayout dates, String text, boolean festival) {
+        if (text.isEmpty()) return;
+        StringBuilder vertical = new StringBuilder();
+        int characters = 0;
         for (int i = 0; i < text.length(); i++) {
             char character = text.charAt(i);
             if (Character.isWhitespace(character) || character == '·') continue;
-            if (into.length() > 0) into.append('\n');
-            into.append(character);
+            if (characters++ > 0) vertical.append('\n');
+            vertical.append(character);
         }
+        if (characters == 0) return;
+        int size = compact ? 10 : 11;
+        TextView label = ui.text(vertical, size);
+        label.setGravity((festival ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL);
+        if (festival) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label.setIncludeFontPadding(false);
+        label.setLineSpacing(0, .86f);
+        label.setAutoSizeTextTypeUniformWithConfiguration(5, size, 1, TypedValue.COMPLEX_UNIT_SP);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dates.addView(label, new LinearLayout.LayoutParams(-1, 0, characters));
     }
 
     private TextView cellLabel(CharSequence text, int size, boolean bold) {
@@ -312,6 +350,7 @@ final class NotebookDesktopPlanner {
         }
 
         void update(List<Item> next, boolean reset) {
+            if (!reset && next.equals(items)) return;
             View firstRow = view.getChildAt(0);
             int first = reset ? 0 : view.getFirstVisiblePosition();
             int top = reset || firstRow == null ? 0 : firstRow.getTop();
@@ -375,20 +414,33 @@ final class NotebookDesktopPlanner {
                 when.setText(NotebookDesktopAgendaTimePicker.label(ui, item.minute, item.endMinute));
             } else {
                 checked.setChecked(item.done);
+                checked.setEnabled(!pendingChecks.contains(item.id));
                 checked.setContentDescription(ui.context.getString(
                     item.done ? R.string.desktop_uncheck_task : R.string.desktop_check_task, label));
             }
         }
 
         private void toggleCheck() {
-            try {
-                store.check(item, checked.isChecked());
-            } catch (IOException failure) {
-                checked.setChecked(item.done);
-                Toast.makeText(ui.context, R.string.desktop_planner_update_failed, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            refresh();
+            Item target = item;
+            boolean done = checked.isChecked();
+            pendingChecks.add(target.id);
+            checked.setEnabled(false);
+            NotebookDesktopPlannerStore.IO.execute(() -> {
+                boolean saved = false;
+                try { store.check(target, done); saved = true; }
+                catch (IOException failure) { /* Restore the check box on the UI thread. */ }
+                boolean accepted = saved;
+                host.runOnUiThread(() -> {
+                    pendingChecks.remove(target.id);
+                    if (host.isDestroyed()) return;
+                    if (target.id.equals(item.id)) {
+                        if (!accepted) checked.setChecked(item.done);
+                        checked.setEnabled(true);
+                    }
+                    if (!accepted) Toast.makeText(ui.context, R.string.desktop_planner_update_failed, Toast.LENGTH_SHORT).show();
+                    loadItems();
+                });
+            });
         }
     }
 

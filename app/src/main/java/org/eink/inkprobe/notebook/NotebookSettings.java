@@ -120,6 +120,14 @@ final class NotebookSettings {
         preferences(context).edit().putBoolean("keepScreenOn", enabled).apply();
     }
 
+    static boolean hideFromRecents(Context context) {
+        return preferences(context).getBoolean("hideFromRecents", false);
+    }
+
+    static void setHideFromRecents(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("hideFromRecents", enabled).apply();
+    }
+
     static int aiTextSize(Context context) {
         return boundedPreference(context,"aiTextSize",DEFAULT_AI_TEXT_SIZE,MIN_TEXT_SIZE,MAX_TEXT_SIZE);
     }

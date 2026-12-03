@@ -30,10 +30,13 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.eink.inkprobe.R;
 
 /** Current-user launcher activities and the system Settings entry. */
 final class NotebookDesktopApps extends GridView {
+    private static final ExecutorService CATALOG = Executors.newSingleThreadExecutor(r -> new Thread(r, "desktop-apps"));
     private final Activity host;
     private final PackageManager packages;
     private final List<Entry> apps = new ArrayList<>();
@@ -41,13 +44,14 @@ final class NotebookDesktopApps extends GridView {
     private final ColorMatrixColorFilter grayIcons;
     private final NotebookDesktopUi ui;
     private final SharedPreferences history;
-    private final Runnable beforeOpen;
-    private boolean loaded;
+    private final Runnable beforeOpen, catalogChanged;
+    private boolean dirty = true, loading;
 
-    NotebookDesktopApps(Activity host, Runnable beforeOpen) {
+    NotebookDesktopApps(Activity host, Runnable beforeOpen, Runnable catalogChanged) {
         super(host);
         this.host = host;
         this.beforeOpen = beforeOpen;
+        this.catalogChanged = catalogChanged;
         packages = host.getPackageManager();
         ui = new NotebookDesktopUi(host);
         history = host.getSharedPreferences("desktop-apps", Activity.MODE_PRIVATE);
@@ -72,6 +76,26 @@ final class NotebookDesktopApps extends GridView {
     }
 
     void refresh() {
+        if (!dirty || loading) return;
+        dirty = false;
+        loading = true;
+        CATALOG.execute(() -> {
+            List<Entry> current = installedApps();
+            host.runOnUiThread(() -> {
+                loading = false;
+                if (host.isDestroyed()) return;
+                if (dirty) { catalogChanged.run(); if (isShown() && host.hasWindowFocus()) refresh(); return; }
+                apps.clear();
+                apps.addAll(current);
+                entries.notifyDataSetChanged();
+                catalogChanged.run();
+            });
+        });
+    }
+
+    void invalidateCatalog() { dirty = true; }
+
+    private List<Entry> installedApps() {
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         Intent settings = new Intent(Settings.ACTION_SETTINGS);
         ResolveInfo systemSettings = packages.resolveActivity(settings, PackageManager.MATCH_DEFAULT_ONLY);
@@ -96,17 +120,14 @@ final class NotebookDesktopApps extends GridView {
         });
         if (systemSettings != null)
             current.add(0, new Entry(settings, host.getString(R.string.desktop_system_settings), systemSettings));
-        apps.clear();
-        apps.addAll(current);
-        loaded = true;
-        entries.notifyDataSetChanged();
+        return current;
     }
 
     List<Entry> recent() {
         List<String> keys = recentKeys();
         List<Entry> result = new ArrayList<>();
         if (keys.isEmpty()) return result;
-        if (!loaded) refresh();
+        refresh();
         for (String key : keys) {
             for (Entry app : apps) {
                 if (key.equals(app.key())) { result.add(app); break; }
@@ -129,6 +150,7 @@ final class NotebookDesktopApps extends GridView {
             remember(app);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Toast.makeText(host, R.string.desktop_app_unavailable, Toast.LENGTH_SHORT).show();
+            invalidateCatalog();
             refresh();
         }
     }

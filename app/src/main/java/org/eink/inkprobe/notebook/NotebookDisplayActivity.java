@@ -40,7 +40,10 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        NotebookUpdates.get(this); // Recover interrupted downloads and clean up successful updates.
+        if (!(this instanceof NotebookDesktopActivity)) {
+            NotebookUpdates.get(this); // Recover interrupted downloads when opening the tools.
+            if (isTaskRoot() && NotebookSettings.hideFromRecents(this)) NotebookDesktopTasks.updateRecents(this, false);
+        }
         Display display = getWindowManager().getDefaultDisplay();
         int displayRotation = display.getRotation();
         Point physicalSize = new Point(); display.getRealSize(physicalSize);

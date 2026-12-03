@@ -29,13 +29,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import org.eink.inkprobe.R;
 import org.eink.inkprobe.notebook.NotebookDesktopInkFiles.Lines;
 import org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.Item;
 
 import static org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.ALL_DAY;
+import static org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.IO;
 import static org.eink.inkprobe.notebook.NotebookDesktopPlannerStore.NO_END;
 
 /** A floating, editable view of the current Agenda or To-do sticker. */
@@ -44,8 +43,6 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     private static final long NO_DATE = Long.MIN_VALUE;
     private static final int BAR = 38, PADDING = 10;
     private static final String PEN_THICKNESS = "penThickness";
-    // A replacement Activity reads state after the previous instance's last queued snapshot.
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
     private final List<Draft> entries = new ArrayList<>();
     private final List<Item> removed = new ArrayList<>();
@@ -147,6 +144,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
                 setWritingContact(down, tool == NotebookInkBackend.Tool.ERASER);
             }
             @Override public void edited(NotebookEdits line) { recordEdit(line); }
+            @Override public void historyChanged() { refreshHistory(); }
             @Override public void rejected() { toast(R.string.desktop_ink_save_failed); }
             @Override public void unavailable(String reason) {
                 Log.w(TAG, reason);
@@ -511,7 +509,6 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         undoStack.addLast(line);
         if (undoStack.size() > NotebookEdits.HISTORY_LIMIT) undoStack.removeFirst();
         redoStack.clear();
-        refreshHistory();
     }
 
     private void history(boolean forward) {

@@ -5,6 +5,7 @@
         <!-- Explicit adb entry points are available only in development builds. -->
         <activity android:name=".MainActivity" android:exported="true" />
         <activity android:name=".notebook.NotebookSelfTestActivity" android:exported="true" android:screenOrientation="portrait" />
+        <activity android:name=".notebook.NotebookPlannerSelfTestActivity" android:exported="true" android:screenOrientation="portrait" />
         <activity android:name=".notebook.NotebookBrowserDataSelfTestActivity" android:exported="true" />
         <activity android:name=".notebook.NotebookEbookSelfTestActivity" android:exported="true" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookReadingSelfTestActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />

@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
@@ -13,7 +14,9 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Ordinary scrolling rows beneath a single fixed, transparent Huawei writing surface. */
 final class NotebookDesktopPlannerViewport extends FrameLayout implements NotebookInkBackend.Listener {
@@ -21,17 +24,24 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         NotebookInkBackend create(NotebookPage page, NotebookInkBackend.Listener listener) throws Exception;
         void contact(boolean down);
         void edited(NotebookEdits line);
+        void historyChanged();
         void rejected();
         void unavailable(String message);
     }
 
     static final int LINE_ACTION_WIDTH = 34;
+    private static final int LIVE_POINT_BUDGET = 36_000;
     private final NotebookDesktopUi ui;
     private final Host host;
     private final ScrollView scroll;
     final LinearLayout rows;
     private final NotebookStrokeRenderer.Cache paths = new NotebookStrokeRenderer.Cache(36_000);
+    private final Set<Paper> dirtyPapers = new LinkedHashSet<>();
+    private final NotebookWritingGate writingGate;
     private final Runnable install = this::installSurface;
+    private final Runnable present = this::presentAfterWriting;
+    private final Runnable cleanUp = this::cleanUpAfterWriting;
+    private final Runnable afterPaperFrame = () -> postOnAnimation(cleanUp);
     private List<Paper> papers = Collections.emptyList();
     private List<Placement> visible = Collections.emptyList();
     private NotebookInkBackend ink;
@@ -39,21 +49,30 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     private float thickness, eraserWidth;
     private int maxHeight, stickerWidth, gutter;
     private int pendingScroll = -1;
+    private int livePoints;
     private View pendingReveal;
-    private boolean writable, failed, penDown, scrollingTouch, nativeStream, listStream, resetPending;
+    private boolean writable, failed, penDown, scrollingTouch, nativeStream, listStream;
+    private boolean needsInstall = true, needsCleanUp;
 
     NotebookDesktopPlannerViewport(NotebookDesktopUi ui, Host host) {
         super(ui.context);
         this.ui = ui;
         this.host = host;
+        writingGate = new NotebookWritingGate(SystemClock::uptimeMillis, new NotebookWritingGate.Scheduler() {
+            @Override public void postDelayed(Runnable task, long delay) {
+                NotebookDesktopPlannerViewport.this.postDelayed(task, delay);
+            }
+            @Override public void removeCallbacks(Runnable task) {
+                NotebookDesktopPlannerViewport.this.removeCallbacks(task);
+            }
+        }, () -> ink != null && ink.hasPendingInput());
         // Settle at finger-up so a subsequent pen stroke can start on the newly visible rows.
         scroll = new ScrollView(ui.context) {
             @Override public void fling(int velocityY) { }
             @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
                 super.onScrollChanged(x, y, oldX, oldY);
-                pauseSurface();
-                prepareVisiblePaths();
-                requestInstall(0);
+                if (!needsInstall) pauseSurface();
+                requestInstall();
             }
         };
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
@@ -73,7 +92,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
     void setPapers(List<Paper> papers) {
         this.papers = papers;
-        requestInstall(0);
+        requestInstall();
     }
 
     void brush(NotebookInkBackend.Tool tool, float thickness, float eraser) {
@@ -81,7 +100,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         this.thickness = thickness;
         eraserWidth = eraser;
         pauseSurface();
-        requestInstall(0);
+        requestInstall();
     }
 
     float previewScale() {
@@ -91,8 +110,13 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     void setWritable(boolean value) {
         if (writable == value) return;
         writable = value;
-        if (value) requestInstall(0);
-        else pauseSurface();
+        if (value) {
+            writingGate.resume();
+            requestInstall();
+        } else {
+            writingGate.suspend();
+            pauseSurface();
+        }
     }
 
     boolean gestureActive() {
@@ -101,19 +125,26 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
     void pauseSurface() {
         removeCallbacks(install);
-        if (ink == null || failed) return;
-        // Complete queued pen-ups against the old geometry before replacing the layout.
-        ink.pauseForEdit();
-        if (!failed && ink.hasGeometry(getWidth(), getHeight())) ink.showScrollPreview(null);
+        boolean wasInstalled = !needsInstall;
+        needsInstall = true;
+        if (ink != null && !failed && wasInstalled) {
+            // Complete queued pen-ups against the old geometry before replacing the layout.
+            ink.pauseForEdit();
+            if (!failed && ink.hasGeometry(getWidth(), getHeight())) ink.showScrollPreview(null);
+        }
+        presentEdits();
+        cancelPresentation();
     }
 
     void refreshInk() {
-        prepareVisiblePaths();
+        preparePaths(visible);
         for (Placement line : visible) line.paper.invalidate();
-        requestInstall(0);
+        requestInstall();
     }
 
     void release() {
+        writingGate.close();
+        cancelPresentation();
         removeCallbacks(install);
         if (ink == null) return;
         ink.release();
@@ -121,7 +152,8 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         ink = null;
         visible = Collections.emptyList();
         paths.clear();
-        resetPending = penDown = scrollingTouch = nativeStream = listStream = false;
+        dirtyPapers.clear();
+        penDown = scrollingTouch = nativeStream = listStream = false;
         removeCallbacks(install);
     }
 
@@ -149,6 +181,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        if (changed) pauseSurface();
         scroll.layout(0, 0, getWidth(), getHeight());
         if (ink != null) ink.view().layout(0, 0, getWidth(), getHeight());
         if (pendingScroll >= 0) {
@@ -161,18 +194,16 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             scroll.requestChildRectangleOnScreen(rows, area, true);
         }
         pendingReveal = null;
-        if (changed) pauseSurface();
-        requestInstall(0);
+        requestInstall();
     }
 
-    private void requestInstall(int delay) {
-        resetPending = true;
+    private void requestInstall() {
         removeCallbacks(install);
-        if (writable && !failed) postDelayed(install, delay);
+        if (needsInstall && writable && !failed && !scrollingTouch) post(install);
     }
 
     private void installSurface() {
-        if (!writable || failed || gestureActive() || scrollingTouch || getWidth() == 0 || getHeight() == 0
+        if (!needsInstall || !writable || failed || gestureActive() || scrollingTouch || getWidth() == 0 || getHeight() == 0
                 || !isAttachedToWindow()) return;
         if (ink == null) {
             if (papers.isEmpty()) return;
@@ -190,15 +221,50 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         if (!ink.hasGeometry(getWidth(), getHeight())) return;
         ink.pauseForEdit();
         if (failed) return;
+        presentEdits();
+        cancelPresentation();
         visible = placements();
-        prepareVisiblePaths();
+        preparePaths(visible);
         ink.setPage(NotebookPage.empty().withSize(getWidth(), getHeight()));
         ink.setTool(tool);
         ink.setPenWidth(Math.min(1024, thickness * previewScale()));
         ink.setEraserWidth(eraserWidth * previewScale() / 4);
         ink.setOverlayBounds(excludedAreas());
-        resetPending = false;
+        needsInstall = needsCleanUp = false;
+        livePoints = 0;
         if (!visible.isEmpty()) ink.start();
+    }
+
+    private void presentEdits() {
+        if (dirtyPapers.isEmpty()) return;
+        preparePaths(visible);
+        for (Paper paper : dirtyPapers) paper.invalidate();
+        dirtyPapers.clear();
+        host.historyChanged();
+    }
+
+    private void presentAfterWriting() {
+        presentEdits();
+        if (needsCleanUp && !needsInstall && !scrollingTouch) {
+            // Let the normal View publish the accepted ink before clearing a clipped native trail.
+            postOnAnimation(afterPaperFrame);
+        }
+    }
+
+    private void cleanUpAfterWriting() {
+        if (!needsCleanUp || needsInstall || !writable || failed || scrollingTouch) return;
+        if (!writingGate.isQuiet()) {
+            writingGate.defer(present);
+            return;
+        }
+        needsInstall = true;
+        installSurface();
+    }
+
+    private void cancelPresentation() {
+        writingGate.cancel(present);
+        removeCallbacks(afterPaperFrame);
+        removeCallbacks(cleanUp);
     }
 
     private List<Placement> placements() {
@@ -242,9 +308,9 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             areas.add(new Rect(left + origin[0], top + origin[1], right + origin[0], bottom + origin[1]));
     }
 
-    private void prepareVisiblePaths() {
+    private void preparePaths(List<Placement> placements) {
         List<NotebookPage> pages = new ArrayList<>();
-        for (Placement line : placements()) pages.add(line.paper.edits.current());
+        for (Placement line : placements) pages.add(line.paper.edits.current());
         paths.prepare(pages);
     }
 
@@ -277,51 +343,64 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
     private void sendToList(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_DOWN) {
-            scrollingTouch = true;
-            pauseSurface();
-        }
+        if (action == MotionEvent.ACTION_DOWN) scrollingTouch = true;
         scroll.dispatchTouchEvent(event);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             scrollingTouch = false;
-            requestInstall(0);
+            if (needsInstall) requestInstall();
+            else if (needsCleanUp) writingGate.defer(present);
         }
     }
 
-    @Override public void onGeometryReady(int width, int height) { requestInstall(0); }
+    @Override public void onGeometryReady(int width, int height) {
+        needsInstall = true;
+        requestInstall();
+    }
     @Override public void onReady() { }
 
     @Override public void onPenStateChanged(boolean down) {
         penDown = down;
-        if (!down && resetPending) requestInstall(45);
+        writingGate.contact(down);
+        if (!down && needsInstall) requestInstall();
         host.contact(down);
     }
 
     @Override public void onStrokeComplete(NotebookPage.Stroke stroke) {
         NotebookPage.Point start = stroke.points.get(0);
         Placement line = hit(start.x, start.y);
+        boolean intact = false;
         if (line != null) {
             try {
                 List<NotebookPage.Stroke> parts = new ArrayList<>();
                 RectF box = line.bounds;
-                for (List<NotebookPage.Point> piece : NotebookViewport.clip(stroke.points,
-                        box.left, box.top, box.right, box.bottom)) {
+                boolean inside = true;
+                for (NotebookPage.Point point : stroke.points) {
+                    if (!box.contains(point.x, point.y)) { inside = false; break; }
+                }
+                List<List<NotebookPage.Point>> pieces = inside ? Collections.singletonList(stroke.points)
+                    : NotebookViewport.clip(stroke.points, box.left, box.top, box.right, box.bottom);
+                for (List<NotebookPage.Point> piece : pieces) {
                     parts.add(new NotebookPage.Stroke(stroke.penType, stroke.width / line.scale, stroke.color,
                         line.local(piece, true), stroke.captureScale * line.scale, stroke.captureWidth));
                 }
-                if (line.paper.edits.appendAll(parts)) edited(line);
+                if (line.paper.edits.appendAll(parts)) {
+                    edited(line);
+                    intact = inside;
+                }
             } catch (IllegalArgumentException limit) {
                 host.rejected();
             }
         }
-        // Leave the live track until the ordinary View has drawn the accepted stroke.
-        requestInstall(45);
+        livePoints += stroke.points.size();
+        needsCleanUp |= !intact || livePoints >= LIVE_POINT_BUDGET;
+        // Keep the native pen armed throughout ordinary writing, as in Notes.
+        writingGate.defer(present);
     }
 
     @Override public void onEraseGesture(List<NotebookPage.Point> path, float radius) {
         Placement line = origin(path);
         if (line != null && line.paper.edits.erase(line.local(path, false), radius / line.scale)) edited(line);
-        requestInstall(0);
+        finishEraser();
     }
 
     @Override public void onLassoGesture(List<NotebookPage.Point> path) {
@@ -337,7 +416,13 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
                 edited(line);
             }
         }
-        requestInstall(0);
+        finishEraser();
+    }
+
+    private void finishEraser() {
+        // The backend pauses at eraser UP until its temporary track is removed.
+        needsInstall = true;
+        requestInstall();
     }
 
     private Placement origin(List<NotebookPage.Point> path) {
@@ -345,14 +430,15 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     }
 
     private void edited(Placement line) {
-        prepareVisiblePaths();
-        line.paper.invalidate();
+        dirtyPapers.add(line.paper);
         host.edited(line.paper.edits);
     }
 
     @Override public void onError(String message) {
         if (failed) return;
         failed = true;
+        presentEdits();
+        cancelPresentation();
         removeCallbacks(install);
         host.unavailable(message);
         post(this::release);

@@ -7,6 +7,7 @@ import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -22,11 +23,12 @@ import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Consumer;
-import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
 import org.eink.inkprobe.R;
 
@@ -40,27 +42,33 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final NotebookEbookStore ebooks;
     private final LinearLayout noteRows, ebookRows, recentAppRows;
     private final ScrollView recentAppRail;
-    private final IntConsumer openNote;
     private final NotebookDesktopPlannerLayout layout;
     private final boolean landscape, compact;
     private final int recentLimit;
-    private TextView lunarClockDate, lunarClockOccasions;
+    private final Locale locale;
+    private final DateTimeFormatter monthDayFormat;
+    private TextView clockWeekday, clockMonthDay, lunarClockDate, lunarClockOccasions;
     private LocalDate clockDay;
+    private List<NotebookCatalog.Entry> shownNotes = Collections.emptyList();
+    private List<NotebookDesktopApps.Entry> shownApps = Collections.emptyList();
+    private long ebookRevision = -1;
+    private boolean showing, notesLoaded;
     private int generation;
     private final BroadcastReceiver dateChanges = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (isShown() && !LocalDate.now().equals(clockDay)) refreshPlanner();
+            planner.dateChanged();
+            refreshClockDate();
         }
     };
 
-    NotebookDesktopDashboard(NotebookDesktopActivity host, NotebookDesktopApps apps, Runnable bookshelf,
-            Consumer<Intent> launch, IntConsumer openNote, Bundle saved) {
+    NotebookDesktopDashboard(NotebookDesktopActivity host, NotebookDesktopApps apps, Bundle saved) {
         super(host);
         this.host = host;
         this.apps = apps;
-        this.openNote = openNote;
         ui = new NotebookDesktopUi(host);
         Configuration size = getResources().getConfiguration();
+        locale = size.getLocales().get(0);
+        monthDayFormat = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMd"), locale);
         layout = new NotebookDesktopPlannerLayout(size);
         landscape = size.orientation == Configuration.ORIENTATION_LANDSCAPE && size.screenWidthDp >= 640;
         compact = size.screenHeightDp < (landscape ? 630 : 800) || size.screenWidthDp < 500;
@@ -121,45 +129,69 @@ final class NotebookDesktopDashboard extends LinearLayout {
         }
         LinearLayout.LayoutParams shortcuts = new LinearLayout.LayoutParams(-1, -2);
         shortcuts.topMargin = ui.dp(layout.gap);
-        addView(shortcuts(bookshelf, launch), shortcuts);
-        refreshLunarClock();
+        addView(shortcuts(), shortcuts);
+        refreshClockDate();
     }
 
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
+    void show() {
+        if (showing) return;
+        showing = true;
         IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        filter.addAction(Intent.ACTION_TIME_TICK);
         host.registerReceiver(dateChanges, filter);
+        planner.show();
+        refreshClockDate();
+        refreshRecentApps();
+        refreshRecentNotes();
+        refreshRecentEbooks();
     }
 
     @Override protected void onDetachedFromWindow() {
-        host.unregisterReceiver(dateChanges);
+        hide();
         super.onDetachedFromWindow();
     }
 
     void save(Bundle state) { planner.save(state); }
 
-    void hide() { ++generation; }
+    void hide() {
+        if (!showing) return;
+        showing = false;
+        ++generation;
+        planner.hide();
+        host.unregisterReceiver(dateChanges);
+    }
 
-    void refresh() {
-        refreshPlanner();
-        renderRecentApps();
-        int request = ++generation;
+    void refreshRecentNotes() {
+        if (notesLoaded) { renderRecentNotes(); return; }
+        int request = generation;
         session.list((page, error) -> {
             if (request != generation || error != null) return;
-            List<NotebookCatalog.Entry> recent = session.entries().stream()
-                .filter(entry -> entry.status == NotebookCatalog.ACTIVE && session.lastOpened(entry.id) > 0)
-                .sorted(Comparator.comparingLong((NotebookCatalog.Entry entry) -> session.lastOpened(entry.id)).reversed())
-                .limit(recentLimit).collect(Collectors.toList());
-            noteRows.removeAllViews();
-            if (recent.isEmpty()) empty(noteRows, R.string.desktop_recent_notes_empty);
-            for (NotebookCatalog.Entry entry : recent)
-                documentRow(noteRows, entry.name, NotebookIconDrawable.Icon.NOTEBOOK, () -> openNote.accept(entry.id));
+            notesLoaded = true;
+            renderRecentNotes();
         });
+    }
+
+    private void renderRecentNotes() {
+        List<NotebookCatalog.Entry> recent = session.entries().stream()
+            .filter(entry -> entry.status == NotebookCatalog.ACTIVE && session.lastOpened(entry.id) > 0)
+            .sorted(Comparator.comparingLong((NotebookCatalog.Entry entry) -> session.lastOpened(entry.id)).reversed())
+            .limit(recentLimit).collect(Collectors.toList());
+        if (recent.equals(shownNotes)) return;
+        shownNotes = recent;
+        noteRows.removeAllViews();
+        if (recent.isEmpty()) empty(noteRows, R.string.desktop_recent_notes_empty);
+        for (NotebookCatalog.Entry entry : recent)
+            documentRow(noteRows, entry.name, NotebookIconDrawable.Icon.NOTEBOOK, () -> host.openRecentNote(entry.id));
+    }
+
+    private void refreshRecentEbooks() {
+        long revision = NotebookEbookStore.libraryRevision();
+        if (revision == ebookRevision) return;
+        int request = generation;
         NotebookEbookTasks.run(ebooks::list, (books, error) -> {
             if (request != generation || error != null || books == null) return;
+            ebookRevision = revision;
             ebookRows.removeAllViews();
             int shown = 0;
             for (NotebookEbookStore.Book book : books) {
@@ -172,15 +204,12 @@ final class NotebookDesktopDashboard extends LinearLayout {
         });
     }
 
-    private void refreshPlanner() {
-        planner.refresh();
-        refreshLunarClock();
-    }
-
-    private void refreshLunarClock() {
+    private void refreshClockDate() {
         LocalDate date = planner.today();
         if (date.equals(clockDay)) return;
         clockDay = date;
+        clockWeekday.setText(date.getDayOfWeek().getDisplayName(TextStyle.FULL, locale));
+        clockMonthDay.setText(date.format(monthDayFormat));
         NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
         lunarClockDate.setText(lunar.lunarDate.isEmpty() ? "" : "农历" + lunar.lunarDate);
         lunarClockDate.setVisibility(lunar.lunarDate.isEmpty() ? GONE : VISIBLE);
@@ -217,9 +246,11 @@ final class NotebookDesktopDashboard extends LinearLayout {
         target.addView(row, new LinearLayout.LayoutParams(-1, ui.dp(compact || !landscape ? 27 : 34)));
     }
 
-    private void renderRecentApps() {
-        recentAppRows.removeAllViews();
+    void refreshRecentApps() {
         List<NotebookDesktopApps.Entry> recent = apps.recent();
+        if (recent.equals(shownApps)) return;
+        shownApps = recent;
+        recentAppRows.removeAllViews();
         recentAppRail.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
         for (NotebookDesktopApps.Entry app : recent) {
             ImageView icon = new ImageView(host);
@@ -238,7 +269,6 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private View clock() {
         LinearLayout card = ui.card();
         card.setGravity(Gravity.CENTER_VERTICAL);
-        Locale locale = getResources().getConfiguration().getLocales().get(0);
         String format = DateFormat.getBestDateTimePattern(locale, "hma");
         SpannableString twelveHour = new SpannableString(format);
         int marker = format.indexOf('a');
@@ -253,13 +283,14 @@ final class NotebookDesktopDashboard extends LinearLayout {
         underline.topMargin = ui.dp(3);
         underline.bottomMargin = ui.dp(10);
         card.addView(line, underline);
-        TextClock weekday = clockText(21, "EEEE", "EEEE");
-        weekday.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        card.addView(weekday, new LinearLayout.LayoutParams(-1, -2));
-        CharSequence date = DateFormat.getBestDateTimePattern(locale, "MMMMd");
-        TextClock monthDay = clockText(14, date, date);
-        monthDay.setTextColor(NotebookDesktopUi.MUTED);
-        card.addView(monthDay, new LinearLayout.LayoutParams(-1, -2));
+        clockWeekday = ui.text("", 21);
+        clockWeekday.setSingleLine(true);
+        clockWeekday.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        card.addView(clockWeekday, new LinearLayout.LayoutParams(-1, -2));
+        clockMonthDay = ui.text("", 14);
+        clockMonthDay.setSingleLine(true);
+        clockMonthDay.setTextColor(NotebookDesktopUi.MUTED);
+        card.addView(clockMonthDay, new LinearLayout.LayoutParams(-1, -2));
         lunarClockDate = ui.text("", 14);
         lunarClockDate.setTextColor(NotebookDesktopUi.MUTED);
         LinearLayout.LayoutParams lunarLine = new LinearLayout.LayoutParams(-1, -2);
@@ -282,40 +313,56 @@ final class NotebookDesktopDashboard extends LinearLayout {
         return clock;
     }
 
-    private View shortcuts(Runnable bookshelf, Consumer<Intent> launch) {
-        View library = shortcut(R.string.desktop_bookshelf, NotebookIconDrawable.Icon.LIBRARY, bookshelf);
-        View browser = shortcut(R.string.desktop_browser, NotebookIconDrawable.Icon.BROWSER,
-            () -> launch.accept(new Intent(host, NotebookBrowserActivity.class)));
-        View files = shortcut(R.string.desktop_files, NotebookIconDrawable.Icon.FILE_MANAGER,
-            () -> launch.accept(new Intent(host, NotebookFilesActivity.class)));
-        View websites = shortcut(R.string.desktop_websites, NotebookIconDrawable.Icon.SAVED_WEBSITES,
-            () -> launch.accept(new Intent(host, NotebookWebsitesActivity.class)));
-        View chats = shortcut(R.string.desktop_ai_chats, NotebookIconDrawable.Icon.AI_CHAT, () -> {});
-        chats.setOnClickListener(host::openChatChooser);
-        View settings = shortcut(R.string.desktop_app_settings, NotebookIconDrawable.Icon.SETTINGS,
-            () -> launch.accept(new Intent(host, NotebookSettingsActivity.class)));
-        if (getResources().getConfiguration().screenWidthDp >= 600)
-            return rowOfShortcuts(library, browser, files, websites, chats, settings);
+    private View shortcuts() {
+        View library = shortcut(R.string.desktop_bookshelf, R.drawable.desktop_notes,
+            () -> host.openTool(NotebookLibraryActivity.class));
+        View newNote = shortcut(R.string.desktop_new_note, R.drawable.desktop_new_note, host::newNote);
+        View books = shortcut(R.string.desktop_ebooks, R.drawable.desktop_ebooks,
+            () -> host.openTool(NotebookEbookLibraryActivity.class));
+        View browser = shortcut(R.string.desktop_browser, R.drawable.desktop_browser,
+            () -> host.openTool(NotebookBrowserActivity.class));
+        View files = shortcut(R.string.desktop_files, R.drawable.desktop_files,
+            () -> host.openTool(NotebookDesktopFilesActivity.class));
+        View websites = shortcut(R.string.desktop_saved_sites_short, R.drawable.desktop_saved_sites,
+            () -> host.openTool(NotebookWebsitesActivity.class));
+        websites.setContentDescription(host.getText(R.string.desktop_websites));
+        View chats = shortcut(R.string.desktop_ai_chats, R.drawable.desktop_chat, host::openAiChat);
+        chats.setOnLongClickListener(view -> { host.openChatChooser(view); return true; });
+        View settings = shortcut(R.string.desktop_app_settings, R.drawable.desktop_settings,
+            () -> host.openTool(NotebookSettingsActivity.class));
+        if (getResources().getConfiguration().screenWidthDp >= 660)
+            return rowOfShortcuts(library, newNote, books, browser, files, websites, chats, settings);
         LinearLayout strip = ui.column();
-        strip.addView(rowOfShortcuts(library, browser, files));
+        strip.addView(rowOfShortcuts(library, newNote, books, browser));
         LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
         spacing.topMargin = ui.dp(8);
-        strip.addView(rowOfShortcuts(websites, chats, settings), spacing);
+        strip.addView(rowOfShortcuts(files, websites, chats, settings), spacing);
         return strip;
     }
 
-    private View shortcut(int name, NotebookIconDrawable.Icon icon, Runnable open) {
-        NotebookIconButton tile = ui.iconButton(icon, name, open);
-        tile.setCircleVisible(false);
-        tile.setSymbolSize(compact ? 30 : 36);
+    private View shortcut(int name, int icon, Runnable open) {
+        NotebookButton tile = new NotebookButton(host);
+        tile.setText(name);
+        tile.setTextSize(compact ? 11 : 12);
+        tile.setGravity(Gravity.CENTER);
+        tile.setIncludeFontPadding(false);
+        tile.setSingleLine(true);
+        tile.setEllipsize(TextUtils.TruncateAt.END);
+        tile.setPaddingRelative(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4));
+        Drawable artwork = host.getDrawable(icon);
+        int size = ui.dp(compact ? 33 : 38);
+        artwork.setBounds(0, 0, size, size);
+        tile.setCompoundDrawables(null, artwork, null, null);
+        tile.setCompoundDrawablePadding(ui.dp(2));
         tile.setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 11));
+        tile.setOnClickListener(view -> open.run());
         return tile;
     }
 
     private View rowOfShortcuts(View... buttons) {
         LinearLayout row = ui.row();
         for (View button : buttons) {
-            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, ui.dp(compact ? 52 : 62), 1);
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, ui.dp(compact ? 58 : 66), 1);
             if (row.getChildCount() != 0) cell.setMarginStart(ui.dp(8));
             row.addView(button, cell);
         }
