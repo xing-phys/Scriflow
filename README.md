@@ -12,7 +12,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.0-rc.1">Get the release candidate</a></strong>
-  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases/latest">Stable release</a>
+  &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases">All releases</a>
   &nbsp; · &nbsp; <a href="docs/user-guide.md">User guide</a>
   &nbsp; · &nbsp; <a href="#build-and-contribute">Contribute</a>
 </p>
@@ -71,7 +71,7 @@ Scriflow can be your MatePad Paper Home launcher. Open **Settings → Desktop �
 
 ## Install and update
 
-1. On the supported tablet, download the signed **[0.51.0-rc.1 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.51.0-rc.1/scriflow-0.51.0-rc.1.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.51.0-rc.1/scriflow-0.51.0-rc.1.apk.sha256)**, or choose the [stable release](https://github.com/xing-phys/Scriflow/releases/latest).
+1. On the supported tablet, download the signed **[0.51.0-rc.1 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.51.0-rc.1/scriflow-0.51.0-rc.1.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.51.0-rc.1/scriflow-0.51.0-rc.1.apk.sha256)**.
 2. Open the APK on the tablet and follow Android's installation prompts. To update an existing installation, use an APK signed with the same certificate; do not uninstall the app to update it.
 3. In the RC, open **Settings → About** to see the installed version and check for updates. You can include preview releases and choose whether to delete a downloaded installer after a successful update. Scriflow verifies the download before Android asks you to confirm installation. [Update details](docs/updating.md)
 
