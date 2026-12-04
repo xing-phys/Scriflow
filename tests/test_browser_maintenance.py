@@ -85,6 +85,15 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'inside the AAR'):
             engine.refresh(NEW, self.aar, self.root)
 
+    def test_coordinate_may_omit_engine_patch_but_must_match_build(self):
+        archive(self.aar, '161.0.1.20261130185826')
+        version = '161.0.20261130185826'
+        engine.refresh(version, self.aar, self.root)
+        engine.verify(self.aar, self.root)
+        for mismatch in ('161.0.20261118180411', '161.1.20261130185826', '161.0.2.20261130185826'):
+            with self.subTest(version=mismatch), self.assertRaisesRegex(ValueError, 'inside the AAR'):
+                engine.inspect(self.aar, mismatch)
+
     def test_only_exact_stable_versions(self):
         for version in ['160.+', 'latest.release', '161.0a1.20261118081552', '160.0.20261399081552', '160.0-beta.1']:
             with self.subTest(version=version), self.assertRaises(ValueError): engine.version_parts(version)

@@ -83,13 +83,16 @@ def bounded_member(archive, name, limit):
 
 def inspect(aar, version):
     version_parts(version)
+    release, build_id = version.rsplit('.', 1)
+    # Mozilla's Maven coordinate can omit a patch present in MOZ_APP_VERSION.
+    patch_suffix = r'(?:\.\d+)?' if release.count('.') == 1 else ''
     with zipfile.ZipFile(aar) as outer:
         omni_bytes = bounded_member(outer, 'assets/omni.ja', 64 * 1024 * 1024)
     with zipfile.ZipFile(io.BytesIO(omni_bytes)) as omni:
         constants = bounded_member(omni, 'modules/AppConstants.sys.mjs', 1024 * 1024).decode('utf-8')
         app = re.findall(r'MOZ_APP_VERSION:\s*"([0-9.]+)"', constants)
         build = re.findall(r'MOZ_BUILDID:\s*"(\d{14})"', constants)
-        if len(app) != 1 or len(build) != 1 or app[0] + '.' + build[0] != version:
+        if len(app) != 1 or build != [build_id] or not re.fullmatch(re.escape(release) + patch_suffix, app[0]):
             raise ValueError('The engine inside the AAR does not match the requested version.')
         html = bounded_member(omni, BUILD, 1024 * 1024).decode('utf-8')
         sources = set(SOURCE.findall(html))

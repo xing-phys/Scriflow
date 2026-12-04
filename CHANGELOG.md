@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.4-rc.1 — Browser security update (2026-12-04)
+
+- Update the built-in browser to Gecko 161.0.1 (`161.0.20261130185826`)
+  for Mozilla’s Firefox 160.0.1 and 161 security fixes.
+- Android versionCode 159. [Release notes](docs/releases/0.51.4-rc.1.md)
+
 ## 0.51.3-rc.3 — Workspace tools and separate ebook folders (2026-12-04)
 
 - Open Browser and Ebooks from dedicated toolbox icons. The Notes and AI chat

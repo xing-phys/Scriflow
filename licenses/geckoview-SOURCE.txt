@@ -1,11 +1,11 @@
 Scriflow bundles the unmodified Mozilla GeckoView browser engine.
-Artifact: org.mozilla.geckoview:geckoview:160.0.20261104181552
-AAR: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552.aar
-AAR SHA-256: edb6b8ec37c329c070a4827d4910d2022a332a334a9421f6a87e3903eb5a8a12
-Source revision: 2887d9de1f69c0e9776413da80e7ba0d1225dd9b
-Complete engine source: https://github.com/mozilla-firefox/firefox/commit/2887d9de1f69c0e9776413da80e7ba0d1225dd9b
-Source archive: https://github.com/mozilla-firefox/firefox/archive/2887d9de1f69c0e9776413da80e7ba0d1225dd9b.zip
-Java sources: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/160.0.20261104181552/geckoview-160.0.20261104181552-sources.jar
+Artifact: org.mozilla.geckoview:geckoview:161.0.20261130185826
+AAR: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/161.0.20261130185826/geckoview-161.0.20261130185826.aar
+AAR SHA-256: 06b8b6b032964c99a7a73ef35efb15f9aca1239ee5c771f59cf3873e9da84e47
+Source revision: 33d569888c777e03a147c8318550602589eca55d
+Complete engine source: https://github.com/mozilla-firefox/firefox/commit/33d569888c777e03a147c8318550602589eca55d
+Source archive: https://github.com/mozilla-firefox/firefox/archive/33d569888c777e03a147c8318550602589eca55d.zip
+Java sources: https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview/161.0.20261130185826/geckoview-161.0.20261130185826-sources.jar
 
 Mozilla Public License 2.0: geckoview-MPL-2.0.txt
 Upstream engine/component license inventory: geckoview-third-party.html
