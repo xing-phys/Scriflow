@@ -27,6 +27,7 @@ final class NotebookStatusIslands {
     private final LinearLayout actions;
     private final EnumMap<Action, NotebookIconButton> actionButtons = new EnumMap<>(Action.class);
     private int actionColumns, actionMask = -1;
+    boolean hideDeviceWithoutNote;
     private boolean zenMode, noteVisible = true;
     private View anchor;
     private final View.OnLayoutChangeListener layoutListener =
@@ -228,6 +229,13 @@ final class NotebookStatusIslands {
     private void position() {
         if (anchor == null || !anchor.isAttachedToWindow() || anchor.getWidth() < 1
                 || anchor.getHeight() < 1) return;
+        if (hideDeviceWithoutNote && !noteVisible) {
+            leftWindow.dismiss(); rightWindow.dismiss();
+            if (!leftBounds.isEmpty() || !rightBounds.isEmpty()) {
+                leftBounds.setEmpty(); rightBounds.setEmpty(); listener.onBoundsChanged(new Rect(),new Rect());
+            }
+            return;
+        }
         Rect available = new Rect();
         anchor.getWindowVisibleDisplayFrame(available);
         int[] origin = new int[2];

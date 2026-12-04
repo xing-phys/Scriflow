@@ -31,7 +31,16 @@ public final class NotebookAiWorkspaceTest {
         workspace.place(other,NotebookWorkspace.Position.FLOATING);
         check(!workspace.mainChat()&&workspace.geometry.base().notebookId==1,"floating the new main returns to the note even after switching main chats");
         workspace.makeMain(main);workspace.place(other,NotebookWorkspace.Position.RIGHT);
-        check(!workspace.mainChat()&&workspace.geometry.base().notebookId==1&&other.pane.position==NotebookWorkspace.Position.RIGHT,"docking another chat restores the note workspace and its complementary split");
+        check(workspace.mainChat()&&workspace.geometry.base()==main.pane&&workspace.box(main,1200,1000).width==600
+            &&workspace.box(other,1200,1000).x==600,"two chats share complementary split rectangles");
+        NotebookAiWorkspace split=new NotebookAiWorkspace();split.restore(workspace.encode());
+        check(split.box(split.session(other.sessionId),1200,1000).x==600,"restored second chat stays docked");
+        workspace.notes = new NotebookWorkspace();
+        workspace.notes.setExternalBase(true);
+        workspace.notes.add(9,NotebookWorkspace.Position.TOP);
+        NotebookWorkspace.Box mainBox = workspace.box(main,1200,1000);
+        check(mainBox.x==0 && mainBox.y==500 && mainBox.width==600 && mainBox.height==500,
+            "a docked note occupies its part of the main chat while a second chat stays alongside");
         workspace.makeMain(main);
         workspace.close(main);check(!workspace.mainChat()&&workspace.geometry.base().notebookId==1,"closing main chat returns to the note workspace");
         NotebookWorkspace notes=new NotebookWorkspace();NotebookWorkspace.Pane note=notes.add(42,NotebookWorkspace.Position.FLOATING);

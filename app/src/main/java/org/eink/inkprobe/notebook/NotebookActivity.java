@@ -68,6 +68,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private NotebookRestingPaper restingPaper;
     private FrameLayout canvas, workspaceRoot, workspaceArea;
     private View workspaceBackground;
+    private NotebookDocumentWindows documentWindows;
     private final NotebookWorkspace workspace = new NotebookWorkspace();
     private final Map<NotebookWorkspace.Pane, NotebookCompanion> noteWindows = new LinkedHashMap<>();
     private NotebookWorkspace.Pane frontNote;
@@ -210,9 +211,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        independentAi = isIndependentAiWorkspace() || isBrowserWorkspace();
+        independentAi = isIndependentAiWorkspace() || isBrowserWorkspace() || isEbookWorkspace();
         parkBrowserNotesOnLaunch = isBrowserWorkspace() && saved == null && NotebookDesktopTasks.fromHome(this);
-        workspace.setExternalBase(isBrowserWorkspace());
+        workspace.setExternalBase(independentAi);
         independentEditorId = independentAi && saved != null ? saved.getInt("independentEditorId", 0) : 0;
         pendingIndependentNoteId = independentAi && saved != null ? saved.getInt("pendingIndependentNoteId", 0) : 0;
         restoredIndependentNotes = independentAi && saved != null ? saved.getString("independentNotes") : null;
@@ -286,7 +287,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         root.addView(workspaceArea, new FrameLayout.LayoutParams(-1, -1));
         canvas = new FrameLayout(this); canvas.setBackgroundColor(Color.WHITE);
         workspaceArea.addView(canvas, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
+        documentWindows = new NotebookDocumentWindows(this, root, saved == null ? null : saved.getBundle("documentWindows"));
+        setContentView(documentWindows.root());
         scrollMotion = new NotebookScrollMotion(this);
         root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateAiKeyboardBounds);
         pdfTextTools=new NotebookPdfTextTools(canvas,this::lookupPdfText,this::updateOverlayBounds);
@@ -404,7 +406,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         selectionTools = new NotebookSelectionTools(this, this::performSelectionAction, this::updateOverlayBounds);
         pendingAiLaunch=saved==null?getIntent().getStringExtra("aiLaunch"):saved.getString("pendingAiLaunch");
         pendingHideNotes=saved!=null&&saved.getBoolean("pendingHideNotes",false);getIntent().removeExtra("aiLaunch");
+        statusIslands.hideDeviceWithoutNote = isEbookWorkspace();
         initializeAiWindows();initializeWorkspace();
+        // Popup coordinates are screen-relative. An equal split can change sides
+        // without changing a descendant's measured width or height.
+        View.OnLayoutChangeListener movedWorkspace = (v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
+            if (active && (l != oldL || t != oldT)) {
+                layoutWorkspace();
+                onWorkspaceOriginChanged();
+            }
+        };
+        workspaceRoot.addOnLayoutChangeListener(movedWorkspace);
+        workspaceArea.addOnLayoutChangeListener(movedWorkspace);
         toolHint = new NotebookToolHint(this, bounds -> { toolHintBounds.set(bounds); updateOverlayBounds(); });
         stylusGesture = new NotebookStylusGesture(this, this::stylusDoubleTap);
         deviceStatus.setZenMode(zenMode); statusIslands.setZenMode(zenMode); updateZenButton();
@@ -413,14 +426,66 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     /** The standalone AI activity has its own lifecycle and starts with no notes. */
     protected boolean isIndependentAiWorkspace() { return false; }
+    protected boolean isEbookWorkspace() { return false; }
+    String baseBook() { return null; }
+    protected void ebookEditorVisible(boolean visible) { }
+    protected final boolean hasWindowEditor() { return independentEditorId != 0; }
+    protected final void showWindowChooser() { documentWindows.chooser(); }
+    void chooseWindowNote() { openCompanion(true); }
+    void chooseWindowChat() { aiWindows.newFloating(); }
+    void addMinimizedWindowChoices(List<String> names, List<Runnable> actions) {
+        for (NotebookWorkspace.Pane pane : workspace.panes()) if (pane.collapsed) {
+            names.add("Restore note · " + notebookName(pane.notebookId));
+            actions.add(() -> trayAction(() -> reopenNote(pane)));
+        }
+        aiWindows.addMinimizedChoices(names,actions);
+    }
+    NotebookMicrophone windowMicrophone() { return documentWindows.microphone(); }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (!documentWindows.permissionResult(request)) super.onRequestPermissionsResult(request,permissions,results);
+    }
+    void openLinkedWindowNote(int id) {
+        if (!workspaceInteractive() || id <= 0) return;
+        NotebookWorkspace.Pane existing = workspace.find(id);
+        if (existing != null) { reopenNote(existing); return; }
+        if (independentWithoutEditor()) { openIndependentNote(id); return; }
+        if (notebookName(id) != null) changeWorkspace(() -> addWorkspacePane(id,NotebookWorkspace.Position.FLOATING));
+    }
+    long documentWindowRaised() {
+        frontNote = null;
+        if (aiWindows != null) aiWindows.noteRaised();
+        if (floatingTools.isShowing()) floatingTools.raise();
+        if (isEbookWorkspace() && !hasWindowEditor()) raiseEbookTools();
+        return ++windowStackRevision;
+    }
+    protected void raiseEbookTools() { }
+    protected void onWorkspaceOriginChanged() { }
+    long editorWindowOrder() {
+        NotebookWorkspace.Pane editor = workspace.find(session.notebookId());
+        if (editor == null || !workspace.floatingBase() || !workspace.floating(editor)) return 0;
+        NotebookCompanion window = noteWindows.get(editor);
+        return window == null ? 0 : window.stackOrder;
+    }
+    private final List<Rect> documentExclusions = new ArrayList<>();
+    void documentBoundsChanged() {
+        List<Rect> current = new ArrayList<>();
+        documentWindows.exclusions(current);
+        if (current.equals(documentExclusions)) return;
+        documentExclusions.clear(); documentExclusions.addAll(current);
+        boolean resume = canEdit();
+        if (resume) ink.pauseForEdit();
+        updateOverlayBounds();
+        if (resume) { ink.redrawAfterOverlayChange(); ink.start(); }
+    }
+
     protected boolean isBrowserWorkspace() { return false; }
 
     /** Share the real note editor, status islands and popup windows with the browser. */
     protected final void attachWorkspaceBackground(View background) {
         workspaceBackground = background;
-        workspaceRoot.addView(background, 0, new FrameLayout.LayoutParams(-1, -1));
+        workspaceArea.addView(background, 0, new FrameLayout.LayoutParams(-1, -1));
         canvas.setVisibility(View.GONE);
-        workspaceRoot.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> positionWorkspaceBackground());
+        workspaceArea.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> positionWorkspaceBackground());
         positionWorkspaceBackground();
     }
     protected final NotebookIconButton workspaceToolButton(NotebookFloatingTools.Action action) { return floatingTools.button(action); }
@@ -464,6 +529,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
         floatingTools.appendDebug(result);
         aiWindows.appendDebug(result);
+        documentWindows.appendDebug(result);
         result.put("workspaceZen", zenMode).put("noteEditorReady", canEdit())
             .put("noteSurface", ink == null ? 0 : System.identityHashCode(ink))
             .put("penWidth", penWidth).put("eraserWidth", eraserWidth);
@@ -477,7 +543,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     private void positionWorkspaceBackground() {
         if (workspaceBackground == null || workspaceRoot.getWidth() < 1 || workspaceRoot.getHeight() < 1) return;
-        NotebookWorkspace.Box box = workspace.backgroundBox(workspaceRoot.getWidth(), workspaceRoot.getHeight());
+        NotebookWorkspace.Box box = workspace.backgroundBox(workspaceArea.getWidth(), workspaceArea.getHeight());
         FrameLayout.LayoutParams old = (FrameLayout.LayoutParams) workspaceBackground.getLayoutParams();
         if (old.width != box.width || old.height != box.height || old.leftMargin != box.x || old.topMargin != box.y) {
             FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(box.width, box.height);
@@ -501,6 +567,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     @Override protected void onResume() {
         super.onResume();
+        documentWindows.active(true);
         resumeBrowserNotes();
         if (discardReplacedPanes().contains(viewNotebookId)) viewNotebookId = 0;
         resumeToolSettings();
@@ -1454,6 +1521,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void showFloatingTools() {
+        if (isEbookWorkspace()) {
+            ebookEditorVisible(hasWindowEditor());
+            if (!hasWindowEditor()) { floatingTools.hide(); return; }
+        }
         if (isBrowserWorkspace() && (zenMode || !floatingTools.hasBrowserControls())) return;
         if (floatingTools != null && !floatingTools.isShowing() && workspaceInteractive() && overview == null) {
             floatingTools.show(workspaceRoot, toolsX, toolsY);
@@ -1474,6 +1545,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (selectionTools != null) bounds.add(selectionTools.bounds());
         if(pdfTextTools!=null)bounds.add(pdfTextTools.bounds());
         if(aiWindows!=null)bounds.addAll(aiWindows.exclusions());
+        bounds.addAll(documentExclusions);
         NotebookWorkspace.Pane editor=workspace.find(session.notebookId());
         if(editor!=null&&editor.collapsed&&aiWindows!=null&&aiWindows.mainChat()){
             int[] origin=new int[2];workspaceRoot.getLocationOnScreen(origin);
@@ -1554,6 +1626,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void performToolAction(NotebookFloatingTools.Action action) {
         if(action!=NotebookFloatingTools.Action.AI_CHAT&&aiWindows!=null)aiWindows.hideTray();
         if (!workspaceInteractive()) return;
+        if (action == NotebookFloatingTools.Action.WINDOWS) { showWindowChooser(); return; }
         if (independentWithoutEditor()) {
             if (action == NotebookFloatingTools.Action.AI_CHAT) toggleAiChat();
             else if (action == NotebookFloatingTools.Action.NOTES) toggleNotes();
@@ -1592,7 +1665,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
             public void contactEnd(){finishAiContact();}
             public void attachNotebook(NotebookAiChat chat){chooseAiNotebook(chat);}
-            public void chatRaised(){frontNote=null;++windowStackRevision;}
+            public void chatRaised(){frontNote=null;++windowStackRevision;documentWindows.anotherWindowRaised();}
             public void overlaysRaised(){chatOverlaysPending=true;writingGate.defer(restoreChatOverlays);}
             public void boundsChanged(){
                 List<Rect> current=aiWindows==null?java.util.Collections.emptyList():aiWindows.exclusions();
@@ -1603,10 +1676,12 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             public void workspaceChanged(){if(aiWindows!=null&&aiWindows.consumeShelfMain()&&!independentAi)pendingHideNotes=true;main.removeCallbacks(refreshAiDock);main.post(refreshAiDock);}
             public boolean mainDismissed(){return dismissAiWorkspace();}
         },restoredAiWindows,independentAi);
+        if (independentAi) aiWindows.workspace.notes = workspace;
         if(legacyAiOpen)aiWindows.migrate(legacyAiId,legacyAiProfile);
     }
     private boolean dismissAiWorkspace() {
-        if (!isIndependentAiWorkspace()) return false;
+        if (!isIndependentAiWorkspace() || documentWindows.hasWindows() || !workspace.panes().isEmpty()
+                || aiWindows.workspace.windows().size() > 1) return false;
         finish(); overridePendingTransition(0, 0); return true;
     }
 
@@ -1614,6 +1689,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void restoreChatOverlays() {
         if (!active || !chatOverlaysPending || toolsContact || aiContact) return;
         chatOverlaysPending = false;
+        if (isEbookWorkspace() && !hasWindowEditor()) raiseEbookTools();
         boolean resume = canEdit();
         if (resume) ink.pauseForEdit();
         statusIslands.raise();
@@ -1653,9 +1729,19 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         NotebookUi.show(aiNotebookPicker);
     }
     private void pauseAiChat(){if(aiWindows!=null)aiWindows.suspend();}
-    private boolean applyChatDock(){return applyChatDock(false);}
+    private boolean applyChatDock(){
+        if (active && independentWithoutEditor() && workspaceRoot.getWidth() > 0) {
+            NotebookWorkspace.Box box = aiWindows.background();
+            FrameLayout.LayoutParams current = (FrameLayout.LayoutParams) workspaceArea.getLayoutParams();
+            if (current.width == box.width && current.height == box.height && current.leftMargin == box.x && current.topMargin == box.y) return false;
+            FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(box.width,box.height);
+            size.leftMargin = box.x; size.topMargin = box.y;
+            workspaceArea.setLayoutParams(size);
+            return true;
+        }
+        return applyChatDock(false);
+    }
     private boolean applyChatDock(boolean paused){
-        if (isBrowserWorkspace()) return false;
         if(aiWindows==null||!active||changingWorkspace||ink==null||shownError!=null||(!paused&&!canEdit())||workspaceRoot.getWidth()<1||workspaceRoot.getHeight()<1)return false;
         NotebookWorkspace.Box box=aiWindows.background();
         boolean floatingBase=independentAi||aiWindows.mainChat();
@@ -3200,6 +3286,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
             public void raised() {
                 frontNote=pane;++windowStackRevision;noteStackRaised=true;
+                NotebookCompanion raised = noteWindows.get(pane);
+                if (raised != null) raised.stackOrder = windowStackRevision;
+                documentWindows.anotherWindowRaised();
+                documentBoundsChanged();
                 if(!layingOutWorkspace&&!changingWorkspace&&!editing){raiseNoteStack();noteStackRaised=false;}
                 if(aiWindows!=null)aiWindows.noteRaised();
             }
@@ -3225,6 +3315,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void layoutWorkspace() {
         if (workspaceRoot.getWidth() < 1 || workspaceRoot.getHeight() < 1) return;
         positionWorkspaceBackground();
+        if (aiWindows != null) aiWindows.positionMain();
         layingOutWorkspace = true;
         if (independentAi && independentEditorId == 0) {
             for (NotebookWorkspace.Pane pane : new ArrayList<>(noteWindows.keySet())) if (!workspace.panes().contains(pane))
@@ -3356,7 +3447,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             NotebookWorkspace.Pane replacement = workspace.replacement(pane);
             if (replacement == null) {
                 if (independentAi && close) { closeIndependentNote(pane); return; }
-                if (isBrowserWorkspace()) { retireIndependentNote(pane, false); return; }
+                if (independentAi) { retireIndependentNote(pane, false); return; }
                 if (aiWindows != null && aiWindows.mainChat()) changeWorkspace(() -> workspace.minimize(pane));
                 return;
             }
@@ -4191,6 +4282,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     @Override protected void onPause() {
+        documentWindows.active(false);
         NotebookReadingSettings pendingReading = readingMenu != null ? readingMenu.selectedSettings() : cropCancellationSettings;
         if (pendingReading != null) {
             int book = session.notebookId();
@@ -4261,6 +4353,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     @Override public void onLowMemory() { super.onLowMemory(); trimRenderCaches(); }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBundle("documentWindows",documentWindows.save());
         if (isBrowserWorkspace()) {
             Bundle tools = new Bundle(); tools.putBoolean("collapsed", floatingTools.isCollapsed()); tools.putBoolean("zen", zenMode);
             tools.putFloat("horizontal", toolsX); tools.putFloat("vertical", toolsY); state.putBundle("browserTools", tools);
@@ -4326,6 +4419,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     @Override protected void onDestroy() {
+        documentWindows.close();
         if (browserNotes != null) browserNotes.release(browserNotesOwner);
         writingGate.close();
         if(aiWindows!=null)aiWindows.suspend();main.removeCallbacks(refreshAiDock);

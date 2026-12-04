@@ -286,7 +286,7 @@ function typography() {
   }
   if(view.isFixedLayout){choice('Zoom','zoom',[['Fit page','fit-page'],['Fit width','fit-width'],['100%','1'],['150%','1.5'],['200%','2']]);return;}
   choice('Font','font',[['App defaults','default'],['Book font','publisher'],['Serif','serif'],['Sans serif','sans'],['Monospace','mono'],...(config.fontSize>0?[['Imported font','custom']]:[])]);
-  button(body,'Import TTF / OTF font',()=>send('import-font'));
+  if (!config.companion) button(body,'Import TTF / OTF font',()=>send('import-font'));
   choice('Size','size',[['App defaults',0],...Array.from({length:19},(_,i)=>[String(12+i*2)+' px',12+i*2])]);
   choice('Weight','weight',[['Normal',400],['Medium',500],['Semibold',600],['Bold',700]]);
   choice('Line spacing','line',[[1,1],[1.2,1.2],[1.4,1.4],[1.5,1.5],[1.6,1.6],[1.8,1.8],[2,2]]);

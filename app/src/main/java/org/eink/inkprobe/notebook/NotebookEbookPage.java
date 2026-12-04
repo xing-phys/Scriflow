@@ -31,7 +31,7 @@ final class NotebookEbookPage extends FrameLayout {
     private final NotebookEbookStore store;
     private final String book;
     private final Consumer<JSONObject> listener;
-    private final boolean debug, conversionOnly;
+    private final boolean debug, conversionOnly, companion;
     private final NotebookBrowserPrompts prompts;
     private WebExtension.Port port;
     private String page, origin;
@@ -42,7 +42,10 @@ final class NotebookEbookPage extends FrameLayout {
     private long latestModified;
 
     NotebookEbookPage(Activity context, NotebookEbookStore store, String book, boolean conversionOnly, Consumer<JSONObject> listener) {
-        super(context); this.store = store; this.book = book; this.listener = listener;
+        this(context, store, book, conversionOnly, false, listener);
+    }
+    NotebookEbookPage(Activity context, NotebookEbookStore store, String book, boolean conversionOnly, boolean companion, Consumer<JSONObject> listener) {
+        super(context); this.companion = companion; this.store = store; this.book = book; this.listener = listener;
         this.conversionOnly = conversionOnly;
         debug=(context.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
         session = new GeckoSession(new GeckoSessionSettings.Builder().allowJavascript(true).suspendMediaWhenInactive(true).build());
@@ -122,7 +125,7 @@ final class NotebookEbookPage extends FrameLayout {
                 .put("displayTitle",entry.label==null?"":entry.title)
                 .put("format", entry.format).put("size", entry.bytes).put("fontSize", store.font(book).isFile() ? store.font(book).length() : 0)
                 .put("typography", typography()).put("conversionOnly", conversionOnly)
-                .put("debug",debug).put("state", new JSONObject(store.state(book)));
+                .put("companion",companion).put("debug",debug).put("state", new JSONObject(store.state(book)));
         }, (value, error) -> { if (!closed) { if (error != null) fail(error.getMessage()); else {
             latestModified=value.optJSONObject("state").optLong("modified");pendingConfig = value; send(value);
         } } });

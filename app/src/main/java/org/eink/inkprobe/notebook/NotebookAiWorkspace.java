@@ -30,6 +30,13 @@ final class NotebookAiWorkspace {
         NotebookWorkspace.Pane pane=geometry.add(next++,NotebookWorkspace.Position.FLOATING);
         Window window=new Window(pane,sessionId,provider,providerId,url,model,rebind);windows.put(pane.notebookId,window);active=pane.notebookId;return window;
     }
+    NotebookWorkspace notes;
+    NotebookWorkspace.Box box(Window window,int width,int height) {
+        NotebookWorkspace.Box box = geometry.box(window.pane,width,height);
+        if (notes == null || window.pane != geometry.base()) return box;
+        NotebookWorkspace.Box free = notes.backgroundBox(box.width,box.height);
+        return new NotebookWorkspace.Box(box.x + free.x,box.y + free.y,free.width,free.height);
+    }
     void focus(Window window){require(window);window.pane.collapsed=false;windows.remove(window.pane.notebookId);windows.put(window.pane.notebookId,window);active=window.pane.notebookId;}
     boolean mainChat(){return geometry.base()!=null&&geometry.base().notebookId!=1;}
     void makeMain(Window window){
@@ -40,9 +47,9 @@ final class NotebookAiWorkspace {
     }
     void place(Window window,NotebookWorkspace.Position position){
         require(window);
-        // Splits reserve space beside the note workspace; demoting the main chat
-        // also returns the note placeholder to the base, even after switching mains.
-        if(mainChat()&&(window.pane==geometry.base()||position!=NotebookWorkspace.Position.FLOATING))geometry.makeBase(geometry.find(1));
+        // Moving the main chat returns its space to the note workspace.
+        // Docking a second conversation keeps the main chat in the opposite pane.
+        if(mainChat() && window.pane==geometry.base())geometry.makeBase(geometry.find(1));
         geometry.place(window.pane,position);
     }
     void minimize(Window window){require(window);if(window.pane==geometry.base())geometry.makeBase(geometry.find(1));geometry.minimize(window.pane);}

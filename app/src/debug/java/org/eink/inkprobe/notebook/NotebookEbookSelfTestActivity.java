@@ -16,9 +16,13 @@ public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
     private boolean uiActive;
     private final Runnable uiTick=new Runnable(){public void run(){
         if(!uiActive||isDestroyed())return;
-        try(FileOutputStream output=new FileOutputStream(new File(getCacheDir(),"ebook-chrome-check.json"))){output.write(readerUi().toString().getBytes(StandardCharsets.UTF_8));}catch(Exception ignored){}
+        try(FileOutputStream output=new FileOutputStream(new File(getCacheDir(),"ebook-chrome-check.json"))){JSONObject ui=readerUi(),workspace=new JSONObject();appendWorkspaceDebug(workspace);ui.put("workspace",workspace);output.write(ui.toString().getBytes(StandardCharsets.UTF_8));}catch(Exception ignored){}
         handler.postDelayed(this,400);
     }};
+    @Override protected NotebookInkBackend createWritingSurface(NotebookPage initial, NotebookInkBackend.Listener listener) throws Exception {
+        return getIntent().getBooleanExtra("softwareInk", false) ? new NotebookBrowserTestInk(this, initial, listener)
+            : super.createWritingSurface(initial,listener);
+    }
     @Override protected void onResume(){super.onResume();uiActive=true;handler.post(uiTick);}
     @Override public void onCreate(Bundle saved){
         mode=getIntent().getStringExtra("mode");if(mode==null)mode="read";

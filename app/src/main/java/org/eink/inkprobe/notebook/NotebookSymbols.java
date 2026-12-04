@@ -3,7 +3,7 @@ package org.eink.inkprobe.notebook;
 /** Shared, resolution-independent line art in a 24 by 24 coordinate space. */
 public final class NotebookSymbols {
     public static final float SIZE = 24f;
-    public static final float STROKE_WIDTH = 1.8f;
+    public static final float STROKE_WIDTH = 1.55f;
 
     /** A deliberately small path API, usable by Android Canvas and host SVG previews. */
     public interface Sink {
@@ -21,6 +21,14 @@ public final class NotebookSymbols {
     public static void draw(String icon, Sink out) {
         if (icon == null || out == null) throw new IllegalArgumentException("Missing icon or sink");
         switch (icon) {
+            case "WINDOWS":
+                line(out, 4, 16, 2.5f, 16, 2.5f, 4, 16, 4, 16, 6);
+                out.begin(); out.moveTo(8, 8); out.lineTo(20, 8); out.quadTo(22, 8, 22, 10);
+                out.lineTo(22, 19); out.quadTo(22, 21, 20, 21); out.lineTo(8, 21);
+                out.quadTo(6, 21, 6, 19); out.lineTo(6, 10); out.quadTo(6, 8, 8, 8);
+                out.close(); out.end(false);
+                line(out, 7, 12, 21, 12);
+                break;
             case "DOWNLOAD":
                 line(out, 12, 3, 12, 15); line(out, 7, 10, 12, 15, 17, 10);
                 line(out, 4, 16, 4, 21, 20, 21, 20, 16);
@@ -230,9 +238,10 @@ public final class NotebookSymbols {
                 line(out, 7, 3, 21, 3, 21, 17);
                 break;
             case "OPEN_NOTES":
-                // A lined notebook and plus sign communicate opening another note.
-                polygon(out, false, 3, 5, 15, 5, 15, 21, 3, 21);
-                line(out, 7, 9, 12, 9); line(out, 7, 12, 12, 12); line(out, 7, 15, 11, 15);
+                out.begin(); out.moveTo(13, 4); out.lineTo(5, 4); out.quadTo(3, 4, 3, 6);
+                out.lineTo(3, 19); out.quadTo(3, 21, 5, 21); out.lineTo(16, 21);
+                out.quadTo(18, 21, 18, 19); out.lineTo(18, 13); out.end(false);
+                line(out, 7, 5, 7, 20);
                 line(out, 18, 2, 18, 10); line(out, 14, 6, 22, 6);
                 break;
             case "MINIMIZE":

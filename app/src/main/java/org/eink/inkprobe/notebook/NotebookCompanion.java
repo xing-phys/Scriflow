@@ -36,6 +36,7 @@ final class NotebookCompanion {
     private final NotebookIconButton historyBack, historyForward;
     private final LinearLayout history;
     private final NotebookReader reader;
+    long stackOrder;
     private boolean visible, editor, editorPrepared, editorCornersVisible, historyBackAvailable, historyForwardAvailable;
     private int popupLayer = -1;
     private final NotebookWindowControls controls;

@@ -368,6 +368,15 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     }
     @Override String getUrl() { return url; }
     @Override String getTitle() { return title; }
+    private boolean texture;
+    @Override void contentSize(int value) {
+        if (value != 100 && !texture) {
+            surface.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
+            texture = true;
+        }
+        super.contentSize(value);
+    }
+
     @Override void loadUrl(String value) { if (closed) return; if (ready) session.loadUri(value); else pendingUrl = value; }
     @Override void reload() { if (!closed && ready) session.reload(); }
     @Override boolean canGoBack() { return ready && !fresh && back; }

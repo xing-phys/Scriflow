@@ -33,6 +33,34 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) listener.onUserInteraction(this);
         return super.onInterceptTouchEvent(event);
     }
+    private int percent = 100;
+
+    // Render a wider logical viewport at small sizes. Android maps pointer events
+    // through the inverse child transform, including links and text selection.
+    void contentSize(int value) {
+        if (value == percent) return;
+        percent = value;
+        if (getChildCount() != 0) {
+            android.view.View page = getChildAt(0);
+            page.setPivotX(0); page.setPivotY(0);
+            page.setScaleX(percent / 100f); page.setScaleY(percent / 100f);
+        }
+        requestLayout();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (percent == 100 || getChildCount() == 0 || MeasureSpec.getMode(widthSpec) != MeasureSpec.EXACTLY
+                || MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) {
+            super.onMeasure(widthSpec, heightSpec);
+            return;
+        }
+        int width = MeasureSpec.getSize(widthSpec), height = MeasureSpec.getSize(heightSpec);
+        setMeasuredDimension(width, height);
+        float factor = percent / 100f;
+        getChildAt(0).measure(MeasureSpec.makeMeasureSpec(Math.round(width / factor), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(Math.round(height / factor), MeasureSpec.EXACTLY));
+    }
+
     abstract String getUrl();
     abstract String getTitle();
     abstract void loadUrl(String url);

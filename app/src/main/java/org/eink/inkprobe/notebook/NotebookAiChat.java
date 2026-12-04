@@ -341,7 +341,7 @@ final class NotebookAiChat {
             popupLayer=layer;popup.setWindowLayoutType(layer);
             if(popup.isShowing()){raise(composer.hasFocus());return;}
         }
-        NotebookWorkspace.Box box=workspace.geometry.box(window.pane,anchor.getWidth(),anchor.getHeight());
+        NotebookWorkspace.Box box=workspace.box(window,anchor.getWidth(),anchor.getHeight());
         int[] origin=new int[2];anchor.getLocationOnScreen(origin);int x=origin[0]+box.x,y=origin[1]+box.y;
         publish(new Rect(x,y,x+box.width,y+box.height));
         if(popup.isShowing())popup.update(x,y,box.width,box.height);else{popup.setWidth(box.width);popup.setHeight(box.height);}

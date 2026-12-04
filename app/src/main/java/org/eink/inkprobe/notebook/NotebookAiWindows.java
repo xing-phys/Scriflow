@@ -125,6 +125,16 @@ final class NotebookAiWindows {
         NotebookAiWorkspace.Window deleted=workspace.session(sessionId);if(deleted==null)return;
         NotebookAiChat view=windows.get(deleted.pane.notebookId);if(view!=null)view.close();else{workspace.close(deleted);persist();listener.workspaceChanged();}
     }
+    void newFloating() {
+        resume();
+        trayAction(() -> open(NotebookAiSettings.publicConfig(activity),null,false));
+    }
+    void addMinimizedChoices(List<String> names, List<Runnable> actions) {
+        for (NotebookAiWorkspace.Window window : workspace.windows()) if (window.pane.collapsed) {
+            names.add("Restore chat · " + windowName(window));
+            actions.add(() -> trayAction(() -> restore(window)));
+        }
+    }
     private void trayAction(Runnable action){if(!listener.allowed()||!listener.contactStart())return;for(NotebookAiChat chat:windows.values())chat.saveDraft();tray.hide();action.run();listener.contactEnd();}
     private void open(NotebookAiConfig config,String sessionId,boolean rebind){
         if(suspended)return;
@@ -186,10 +196,13 @@ final class NotebookAiWindows {
     void noteRaised(){frontId=0;}
     private void restore(NotebookAiWorkspace.Window state){if(state==null)return;workspace.focus(state);show(state,true);persist();positionAll();listener.workspaceChanged();}
     private String windowName(NotebookAiWorkspace.Window state){if(state==null)return "Chat";String name=state.title;if(name.equals("New chat"))name+=" "+(state.pane.notebookId-1);return name+" · "+state.model;}
+    void positionMain() {
+        if (mainChat()) { NotebookAiChat main = windows.get(workspace.geometry.base().notebookId); if (main != null) main.position(); }
+    }
     private void positionAll(){if(suspended)return;for(NotebookAiChat chat:new ArrayList<>(windows.values()))chat.position();listener.boundsChanged();}
     boolean mainChat(){return !suspended&&workspace.mainChat();}
-    NotebookWorkspace.Box background(){return suspended||mainChat()?new NotebookWorkspace.Box(0,0,root.getWidth(),root.getHeight())
-        :workspace.geometry.box(workspace.geometry.find(1),root.getWidth(),root.getHeight());}
+    NotebookWorkspace.Box background(){return suspended?new NotebookWorkspace.Box(0,0,root.getWidth(),root.getHeight())
+        :workspace.geometry.box(workspace.geometry.base(),root.getWidth(),root.getHeight());}
     void persist(){
         for(NotebookAiWorkspace.Window state:workspace.windows())sync(state,windows.get(state.pane.notebookId));
         String encoded=workspace.encode();if(!encoded.equals(saved)){saved=encoded;if(!independent)prefs.edit().putString("aiWindows",encoded).apply();}

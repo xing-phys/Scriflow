@@ -50,9 +50,9 @@ final class NotebookBrowserIconButton extends NotebookButton {
         float diameter = Math.min(NotebookBrowserUi.dp(getContext(), compact ? 32 : 36), Math.min(getWidth(), getHeight()));
         float radius = Math.max(0, (diameter - stroke) / 2);
         circle.setColor(android.graphics.Color.WHITE); circle.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, circle);
+        if (!compact) canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, circle);
         circle.setColor(android.graphics.Color.BLACK); circle.setStyle(Paint.Style.STROKE); circle.setStrokeWidth(stroke);
-        canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, circle);
+        if (!compact) canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, circle);
         super.onDraw(canvas);
         int size = NotebookBrowserUi.dp(getContext(), 20);
         int left = (getWidth() - size) / 2, top = (getHeight() - size) / 2;

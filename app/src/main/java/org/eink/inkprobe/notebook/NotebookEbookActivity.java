@@ -19,7 +19,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Native shell for offline books. Linked ink uses the established native notebook editor. */
-public class NotebookEbookActivity extends NotebookDisplayActivity {
+public class NotebookEbookActivity extends NotebookActivity {
     private static final int EXPORT = 2472, FONT = 2473;
     private NotebookEbookStore store;
     private NotebookEbookPage page;
@@ -34,6 +34,14 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
     private NotebookDjvuExport djvuExport;
     private NotebookPdfImport djvuImport;
     private boolean isDjvu;
+
+    @Override protected boolean isEbookWorkspace() { return true; }
+    @Override protected void onWorkspaceOriginChanged() { if (chrome != null) chrome.show(); }
+    @Override protected void raiseEbookTools() { if (chrome != null) chrome.raiseTools(); }
+    @Override String baseBook() { return book; }
+    @Override protected void ebookEditorVisible(boolean visible) {
+        if (chrome != null) chrome.active(resumed && !visible);
+    }
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -56,13 +64,13 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         chrome=new NotebookEbookChrome(this,root,()->resumed&&!busy,this::action);
         FrameLayout.LayoutParams notice=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);notice.setMargins(dp(12),0,dp(12),dp(10));
         status.setBackground(NotebookUi.statusIsland(this).getBackground());root.addView(status,notice);
-        setContentView(root);
+        attachWorkspaceBackground(root);
         if (djvuStage != null) showStatus("Opening DjVu…");
     }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
         if (page != null) { page.active(true); page.refreshTypography(); }
-        if (chrome != null) chrome.active(true);
+        if (chrome != null) chrome.active(!hasWindowEditor());
         if (djvuImport != null) finishDjvuImport();
     }
     @Override protected void onPause() { resumed=false;if(chrome!=null)chrome.active(false);if(page!=null)page.active(false);if(dialog!=null){dialog.dismiss();dialog=null;}super.onPause(); }
@@ -230,6 +238,7 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         page.replaceState(state,error->{if(!isDestroyed()){busy=false;working(false);page.command("snapshot-done");if(error!=null)problem(error.getMessage());else{status.setVisibility(View.GONE);if(resumed)ready.run();}}});
     }
     private void openNote(int id) {
+        if (hasWindowEditor()) { openLinkedWindowNote(id); return; }
         if(id<1)return;busy=true;showStatus("Opening handwritten notebook…");
         NotebookSession session=NotebookSession.get(this);session.openNotebook(id,(loaded,error)->{
             busy=false;if(error!=null){problem("Couldn’t open that notebook. It may be in the bookshelf Trash. "+error.getMessage());return;}
@@ -294,7 +303,9 @@ public class NotebookEbookActivity extends NotebookDisplayActivity {
         }
     }
     private void action(String action){
-        if(busy)return;try{if(page!=null)page.send(new JSONObject().put("type","command").put("action",action));else if(action.equals("close"))leave();}
+        if(busy)return;
+        if(action.equals("windows")) { showWindowChooser(); return; }
+        try{if(page!=null)page.send(new JSONObject().put("type","command").put("action",action));else if(action.equals("close"))leave();}
         catch(Exception error){problem(error.getMessage());}
     }
     private void leave() {

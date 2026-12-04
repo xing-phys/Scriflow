@@ -50,6 +50,7 @@ final class NotebookEbookChrome {
                     case SEARCH_BOOK:command.accept("search");break;
                     case BOOKMARK:command.accept("bookmark");break;
                     case NOTES:command.accept("notes");break;
+                    case WINDOWS:command.accept("windows");break;
                     case HANDWRITE:command.accept("handwrite");break;
                     case ZEN:command.accept("focus");break;
                     case HIGHLIGHT:command.accept("highlight");break;
@@ -87,8 +88,9 @@ final class NotebookEbookChrome {
     }
     void panel(boolean value){panel=value;show();}
     void zen(boolean value){zen=value;device.setZenMode(value);islands.setZenMode(value);show();}
-    void active(boolean value){active=value;if(value){device.start();root.post(this::show);}else{device.stop();islands.hide();tools.hide();}}
-    private void show(){
+    void raiseTools() { if (tools.isShowing()) tools.raise(); }
+    void active(boolean value){if(active==value)return;active=value;if(value){device.start();root.post(this::show);}else{device.stop();islands.hide();tools.hide();}}
+    void show(){
         if(!active||!root.isAttachedToWindow())return;
         if(panel){islands.hide();tools.hide();return;}
         islands.show(root);if(zen){tools.hide();return;}

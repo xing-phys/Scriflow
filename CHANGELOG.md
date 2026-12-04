@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.3-rc.1 — Document windows and browser content size (2026-12-04)
+
+- Open additional notes, ebooks, chats and websites from the toolbox. Move a
+  floating document window by its lower-left corner or drag the lower-right
+  corner to resize. The position menu docks it on any edge.
+- Browser companions start at 80% content size. Choose 50–150% independently
+  of the main browser. Browser and notebook toolboxes use lighter line icons.
+- Android versionCode 156. [Release notes](docs/releases/0.51.3-rc.1.md)
+
 ## 0.51.2-rc.1 — Independent desktop tools and faster DjVu opening (2026-12-03)
 
 - Open DjVu files directly in Ebooks. Full conversion for page-by-page native

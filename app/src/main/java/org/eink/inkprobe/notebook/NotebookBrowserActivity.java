@@ -64,6 +64,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private final Runnable dataReset = this::forgetBrowserData;
     private Runnable previewUpdate;
     private NotebookMicrophone microphone;
+    @Override NotebookMicrophone windowMicrophone() { return microphone; }
 
     private void schedulePreview() {
         if (previewUpdate != null) content.removeCallbacks(previewUpdate);
@@ -142,6 +143,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         tools.addView(toolIcon(NotebookIconDrawable.Icon.SETTINGS, "Browser data settings", this::openBrowserData));
         NotebookIconButton notes = workspaceToolButton(NotebookFloatingTools.Action.NOTES);
         notes.setContentDescription("Floating or split notes"); notes.setTooltipText("Floating or split notes"); tools.addView(notes);
+        tools.addView(workspaceToolButton(NotebookFloatingTools.Action.WINDOWS));
+        tools.addView(workspaceToolButton(NotebookFloatingTools.Action.AI_CHAT));
+        tools.addView(toolIcon(NotebookIconDrawable.Icon.FONT_SIZE, "Browser content size", this::chooseContentSize));
         controls.addView(tools, new LinearLayout.LayoutParams(-1, -2));
         status = label("", 12); status.setMaxLines(3); status.setVisibility(View.GONE);
         status.setPadding(0, dp(8), 0, 0); controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -153,7 +157,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         NotebookBrowserActions writingActions = new NotebookBrowserActions(this);
         for (NotebookFloatingTools.Action action : new NotebookFloatingTools.Action[] {
                 NotebookFloatingTools.Action.PEN, NotebookFloatingTools.Action.ERASER, NotebookFloatingTools.Action.LASSO,
-                NotebookFloatingTools.Action.ADD_PAGE, NotebookFloatingTools.Action.OUTLINE, NotebookFloatingTools.Action.AI_CHAT }) {
+                NotebookFloatingTools.Action.ADD_PAGE, NotebookFloatingTools.Action.OUTLINE }) {
             NotebookIconButton button = workspaceToolButton(action);
             button.setTooltipText(button.getContentDescription()); writingActions.addView(button);
         }
@@ -212,12 +216,20 @@ public class NotebookBrowserActivity extends NotebookActivity {
         updateTabButton(); updateControls();
     }
 
+    private void chooseContentSize() {
+        NotebookBrowserSize.choose(this, false, percent -> {
+            if (web != null) web.contentSize(percent);
+            for (NotebookBrowserEngine engine : engines.values()) engine.contentSize(percent);
+        });
+    }
+
     private void createWebView() {
         try {
             if (NotebookBrowserData.clearing()) { Toast.makeText(this, "Wait for browser data clearing to finish", Toast.LENGTH_SHORT).show(); return; }
             BrowserClient client = new BrowserClient(offline ? "offline" : tabs.current().id);
             web = offline && savedPage != null && savedPage.format == NotebookWebsites.Format.MHTML
                 ? new NotebookLegacyWebPage(this, archiveUrl, client) : new NotebookGeckoPage(this, offline, archiveUrl, client, microphone, () -> resumed);
+            web.contentSize(NotebookBrowserSize.read(this, false));
             if (!offline) engines.put(tabs.current().id, web);
             content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
             if (resumed) web.onResume();
@@ -521,6 +533,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 tab=tabs.add();tab.home=false;tab.url=NotebookBrowserAddress.isWebUrl(url)?url:view.getUrl();tab.title="New window";
                 child=((NotebookGeckoPage)view).newPopup(NotebookBrowserActivity.this,new BrowserClient(tab.id),microphone,()->resumed,url);
                 if(child==null){tabs.close(tab.id);if(tabs.find(owner)!=null)tabs.select(owner);return null;}
+                child.contentSize(NotebookBrowserSize.read(NotebookBrowserActivity.this, false));
                 engines.put(tab.id,child);popupParents.put(tab.id,owner);child.setVisibility(View.GONE);
                 content.addView(child,0,new FrameLayout.LayoutParams(-1,-1));
                 final String id=tab.id;final NotebookGeckoPage attached=child;
