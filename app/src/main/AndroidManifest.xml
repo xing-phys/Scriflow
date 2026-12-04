@@ -27,8 +27,6 @@
             android:exported="false" android:grantUriPermissions="true" />
         <provider android:name=".notebook.NotebookFileProvider" android:authorities="${applicationId}.tabletfiles"
             android:exported="false" android:grantUriPermissions="true" />
-        <provider android:name=".notebook.NotebookEbookSnapshotProvider" android:authorities="${applicationId}.ebookviews"
-            android:exported="false" android:grantUriPermissions="true" />
         <provider android:name=".notebook.NotebookUpdateProvider" android:authorities="${applicationId}.updates"
             android:exported="false" android:grantUriPermissions="true" />
         <!-- This optional dependency entry is removed, never instantiated. -->

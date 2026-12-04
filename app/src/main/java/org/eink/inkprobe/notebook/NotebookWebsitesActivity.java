@@ -21,6 +21,7 @@ import java.util.List;
 
 /** The offline website collection. Listing never contacts the network. */
 public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
+    static final String PICK = "pickSavedWebsite";
     private final List<NotebookWebsites.Saved> entries = new ArrayList<>();
     private final WebsiteAdapter adapter = new WebsiteAdapter();
     private TextView status;
@@ -36,7 +37,9 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN); getWindow().setWindowAnimations(0);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Color.WHITE);
-        LinearLayout header = desktopHeader(this, desktopTitle(this, "Saved websites"), () -> NotebookDesktopTasks.returnHome(this));
+        boolean pick = getIntent().getBooleanExtra(PICK, false);
+        Runnable exit = pick ? this::finish : () -> NotebookDesktopTasks.returnHome(this);
+        LinearLayout header = desktopHeader(this, desktopTitle(this, "Saved websites"), exit);
         addDesktopStatus(header); screen.addView(header);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), 0, dp(18), dp(10));
@@ -46,7 +49,7 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
             NotebookDesktopTasks.open(this, new Intent(this, NotebookBrowserActivity.class), true);
         });
         LinearLayout actions = new LinearLayout(this); actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.addView(browser, new LinearLayout.LayoutParams(dp(160), dp(42)));
+        if (!pick) actions.addView(browser, new LinearLayout.LayoutParams(dp(160), dp(42)));
         actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         presentation = button("", NotebookIconDrawable.Icon.OVERVIEW, () -> {
             thumbnails = !thumbnails; NotebookCollectionLayout.setThumbnails(this, "websites", thumbnails); updatePresentation();
@@ -94,6 +97,11 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
 
     private void open(NotebookWebsites.Saved entry) {
         if (!active || busy) return;
+        if (getIntent().getBooleanExtra(PICK, false)) {
+            setResult(RESULT_OK, new Intent().putExtra(NotebookBrowserActivity.SAVED_ID, entry.id));
+            finish();
+            return;
+        }
         startActivity(new Intent(this, NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.SAVED_ID, entry.id));
         overridePendingTransition(0, 0);
     }

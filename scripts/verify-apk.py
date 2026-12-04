@@ -350,10 +350,9 @@ def verify_manifest(manifest, badging, variant, version):
         schemes = {child.attributes['android:scheme'] for child in intent.children if child.tag == 'data' and 'android:scheme' in child.attributes}
         require(types == ebook_types and (actions == {'android.intent.action.VIEW'} and schemes == {'content', 'file'}
                 or actions == {'android.intent.action.SEND'} and not schemes), 'Unexpected ebook opening types or URI schemes.')
-    snapshot = next((item for item in components if component_name(item) == PACKAGE + '.notebook.NotebookEbookSnapshotProvider'), None)
-    require(snapshot is not None and snapshot.tag == 'provider' and snapshot.attributes.get('android:exported') == 0
-            and bool(snapshot.attributes.get('android:grantUriPermissions'))
-            and snapshot.attributes.get('android:authorities') == PACKAGE + '.ebookviews', 'Reading snapshots require an unexported, individually granted provider.')
+    require(not any(component_name(item) == PACKAGE + '.notebook.NotebookEbookSnapshotProvider'
+                    or item.attributes.get('android:authorities') == PACKAGE + '.ebookviews' for item in components),
+            'The retired ebook snapshot provider must stay out of the APK.')
     pdf_import = next(component for component in components if component_name(component) == PDF_IMPORT)
     pdf_filters = [child for child in pdf_import.children if child.tag == 'intent-filter']
     require(len(pdf_filters) == 2, 'Expected PDF Open with and Share filters.')

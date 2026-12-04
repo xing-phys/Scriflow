@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.CRC32;
 
 /** Single-writer notebook names and selection. Names are metadata, never directory names. */
@@ -237,6 +238,16 @@ public final class NotebookCatalog {
         if (entries == null || entries.isEmpty() || entries.size() > MAX_NOTEBOOKS
                 || selectedId < 1 || selectedId > entries.size()) throw new IOException("Invalid notebook library count or selection");
         List<Entry> copy = new ArrayList<Entry>(entries);
+        Set<Integer> folderIds = validateFolders(folders);
+        for (int i = 0; i < copy.size(); i++) {
+            Entry entry = copy.get(i);
+            if (entry == null || entry.id != i + 1) throw new IOException("Notebook IDs must remain consecutive and ordered");
+            if (entry.folderId != 0 && !folderIds.contains(entry.folderId)) throw new IOException("Notebook folder is missing");
+        }
+        return new State(copy, selectedId, folders);
+    }
+
+    static Set<Integer> validateFolders(List<Folder> folders) throws IOException {
         if (folders == null || folders.size() > MAX_NOTEBOOKS) throw new IOException("Invalid folder count");
         java.util.Set<Integer> folderIds = new java.util.HashSet<>();
         java.util.Set<String> names = new java.util.HashSet<>();
@@ -254,12 +265,7 @@ public final class NotebookCatalog {
                 cursor = NotebookFolders.find(folders, cursor.parentId);
             }
         }
-        for (int i = 0; i < copy.size(); i++) {
-            Entry entry = copy.get(i);
-            if (entry == null || entry.id != i + 1) throw new IOException("Notebook IDs must remain consecutive and ordered");
-            if (entry.folderId != 0 && !folderIds.contains(entry.folderId)) throw new IOException("Notebook folder is missing");
-        }
-        return new State(copy, selectedId, folders);
+        return folderIds;
     }
 
     private static State read(File source) throws IOException {

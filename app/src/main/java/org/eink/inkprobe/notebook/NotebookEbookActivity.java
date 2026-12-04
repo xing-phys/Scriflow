@@ -2,9 +2,7 @@ package org.eink.inkprobe.notebook;
 
 import android.app.AlertDialog;
 import android.content.*;
-import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -14,11 +12,9 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Native shell for offline books. Linked ink uses the established native notebook editor. */
+/** Native shell for offline ebook reading. */
 public class NotebookEbookActivity extends NotebookActivity {
     private static final int EXPORT = 2472, FONT = 2473;
     private NotebookEbookStore store;
@@ -28,8 +24,6 @@ public class NotebookEbookActivity extends NotebookActivity {
     private TextView status;
     private boolean resumed, busy;
     private AlertDialog dialog;
-    private NotebookPdfImport snapshotImport;
-    private JSONObject snapshotLink;
     private File djvuStage;
     private NotebookDjvuExport djvuExport;
     private NotebookPdfImport djvuImport;
@@ -76,7 +70,6 @@ public class NotebookEbookActivity extends NotebookActivity {
     @Override protected void onPause() { resumed=false;if(chrome!=null)chrome.active(false);if(page!=null)page.active(false);if(dialog!=null){dialog.dismiss();dialog=null;}super.onPause(); }
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) { super.onConfigurationChanged(configuration); }
     @Override protected void onDestroy() {
-        if (snapshotImport != null) snapshotImport.detach();
         if (djvuImport != null) djvuImport.detach();
         if (chrome != null) chrome.close();
         if (page != null) page.close();
@@ -115,9 +108,6 @@ public class NotebookEbookActivity extends NotebookActivity {
                 case "copy":
                     String selected=message.optString("text","");getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Book text",selected));break;
                 case "lookup":lookup(message.optString("text",""));break;
-                case "handwrite":if(!busy)handwrite(message);break;
-                case "open-note":if(!busy)openNote(message.optInt("notebook"));break;
-                case "snapshot":if(!busy)snapshot(message);break;
                 case "export":if(!busy)export(message);break;
                 case "import-font":if(!busy)pickFont();break;
                 case "zen":chrome.zen(message.optBoolean("enabled"));break;
@@ -209,77 +199,7 @@ public class NotebookEbookActivity extends NotebookActivity {
         dialog=new AlertDialog.Builder(this).setTitle("Open link in Browser?").setMessage(url).setNegativeButton("Cancel",null)
             .setPositiveButton("Open",(d,n)->startActivity(new Intent(this,NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.INITIAL_URL,url))).create();NotebookUi.show(dialog);
     }
-    private void handwrite(JSONObject link) throws Exception {
-        JSONObject state=link.getJSONObject("state");String value=link.optString("value");
-        if(value.isEmpty()||value.length()>16384)throw new IOException("Select a passage or wait for the book to finish opening.");
-        JSONArray annotations=state.optJSONArray("annotations");
-        if(annotations!=null)for(int i=0;i<annotations.length();i++){
-            JSONObject item=annotations.optJSONObject(i);if(item!=null&&value.equals(item.optString("value"))&&item.optInt("notebook")>0){openNote(item.optInt("notebook"));return;}
-        }
-        busy=true;showStatus("Creating linked handwritten notebook…");
-        working(true);
-        NotebookSession session=NotebookSession.get(this);String noteTitle="Notes — "+title.substring(0,Math.min(70,title.length()));
-        session.list((ignored,error)->{
-            if(error!=null){busy=false;working(false);problem(error.getMessage());return;}
-            session.createNotebook(noteTitle,NotebookPaperSize.A5,(loaded,failure)->{
-                if(failure!=null){busy=false;working(false);problem(failure.getMessage());return;}
-                try { linkNotebook(link,session.notebookId(),false,()->launchNote()); }
-                catch(Exception linkError){busy=false;working(false);problem(linkError.getMessage());}
-            });
-        });
-    }
-    private void linkNotebook(JSONObject link,int notebook,boolean snapshot,Runnable ready) throws Exception {
-        JSONObject state=link.getJSONObject("state");JSONArray annotations=state.optJSONArray("annotations");
-        if(annotations==null){annotations=new JSONArray();state.put("annotations",annotations);}
-        String value=link.optString("value");JSONObject item=null;
-        if(!snapshot)for(int i=0;i<annotations.length();i++){JSONObject candidate=annotations.optJSONObject(i);if(candidate!=null&&value.equals(candidate.optString("value"))){item=candidate;break;}}
-        if(item==null){item=new JSONObject().put("id",UUID.randomUUID().toString()).put("value",value).put("text",link.optString("text",title)).put("created",System.currentTimeMillis());annotations.put(item);}
-        item.put("notebook",notebook);if(snapshot)item.put("snapshot",true);else if(link.optBoolean("mark"))item.put("mark",true);
-        page.replaceState(state,error->{if(!isDestroyed()){busy=false;working(false);page.command("snapshot-done");if(error!=null)problem(error.getMessage());else{status.setVisibility(View.GONE);if(resumed)ready.run();}}});
-    }
-    private void openNote(int id) {
-        if (hasWindowEditor()) { openLinkedWindowNote(id); return; }
-        if(id<1)return;busy=true;showStatus("Opening handwritten notebook…");
-        NotebookSession session=NotebookSession.get(this);session.openNotebook(id,(loaded,error)->{
-            busy=false;if(error!=null){problem("Couldn’t open that notebook. It may be in the bookshelf Trash. "+error.getMessage());return;}
-            if(resumed&&!isDestroyed())launchNote();
-        });
-    }
     private void launchNote() { if(!resumed||isDestroyed())return;status.setVisibility(View.GONE);startActivity(new Intent(this,NotebookActivity.class));overridePendingTransition(0,0); }
-    private void snapshot(JSONObject link) {
-        busy=true;showStatus("Creating a fixed copy of this reading view…");
-        page.snapshot(bitmap->{
-            if(bitmap==null){busy=false;page.command("snapshot-done");problem("Could not capture the reading view. Wait for the page to finish drawing and retry.");return;}
-            snapshotLink=link;
-            NotebookEbookTasks.run(()->{
-                Bitmap image=bitmap;
-                try {
-                    JSONObject box=link.getJSONObject("box");double ratio=bitmap.getWidth()/box.getDouble("viewportWidth");
-                    int x=Math.max(0,(int)Math.round(box.getDouble("x")*ratio)),y=Math.max(0,(int)Math.round(box.getDouble("y")*ratio));
-                    int w=Math.min(bitmap.getWidth()-x,(int)Math.round(box.getDouble("width")*ratio)),h=Math.min(bitmap.getHeight()-y,(int)Math.round(box.getDouble("height")*ratio));
-                    if(w<1||h<1)throw new IOException("Invalid reading-view bounds.");
-                    image=Bitmap.createBitmap(bitmap,x,y,w,h);
-                    File file=new File(getCacheDir(),"ebook-view-"+UUID.randomUUID()+".pdf");
-                    PdfDocument pdf=new PdfDocument();try{
-                        PdfDocument.Page output=pdf.startPage(new PdfDocument.PageInfo.Builder(w,h,1).create());output.getCanvas().drawBitmap(image,0,0,null);pdf.finishPage(output);
-                        try(FileOutputStream stream=new FileOutputStream(file)){pdf.writeTo(stream);stream.getFD().sync();}
-                    }finally{pdf.close();}return file;
-                }finally{if(image!=bitmap)image.recycle();bitmap.recycle();}
-            },(file,error)->{
-                if(isDestroyed())return;
-                if(error!=null){busy=false;page.command("snapshot-done");problem(error.getMessage());return;}
-                Uri uri=new Uri.Builder().scheme("content").authority(getPackageName()+".ebookviews").appendPath(file.getName()).build();
-                snapshotImport=new NotebookPdfImport(this);snapshotImport.flow.beginPicker();
-                snapshotImport.message="Preparing fixed reading copy…";snapshotImport.observe(()->{
-                    showStatus(snapshotImport.message);
-                    if(snapshotImport.flow.phase()==NotebookPdfImportFlow.Phase.ERROR){busy=false;page.command("snapshot-done");problem(snapshotImport.message);snapshotImport.detach();file.delete();}
-                    else if(snapshotImport.flow.phase()==NotebookPdfImportFlow.Phase.READY&&snapshotImport.flow.beginOpen()){
-                        snapshotImport.detach();file.delete();try{linkNotebook(snapshotLink,snapshotImport.flow.notebookId(),true,this::launchNote);}catch(Exception failure){busy=false;page.command("snapshot-done");problem(failure.getMessage());}
-                    }
-                });snapshotImport.importPdf(uri);
-            });
-        });
-    }
     private void pickFont() {
         try{startActivityForResult(NotebookFilePicker.open(this, "font"),FONT);}
         catch(ActivityNotFoundException error){problem("Could not open Files.");}
@@ -304,7 +224,6 @@ public class NotebookEbookActivity extends NotebookActivity {
     }
     private void action(String action){
         if(busy)return;
-        if(action.equals("windows")) { showWindowChooser(); return; }
         try{if(page!=null)page.send(new JSONObject().put("type","command").put("action",action));else if(action.equals("close"))leave();}
         catch(Exception error){problem(error.getMessage());}
     }

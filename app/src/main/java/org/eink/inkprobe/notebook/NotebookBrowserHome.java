@@ -1,5 +1,6 @@
 package org.eink.inkprobe.notebook;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -9,6 +10,8 @@ import android.view.View;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import static org.eink.inkprobe.notebook.NotebookBrowserUi.*;
 
 /** Native start page. Previews are local and never fetch a website or favicon. */
@@ -16,10 +19,11 @@ final class NotebookBrowserHome extends ScrollView {
     interface Actions {
         void open(String url); void add(); void manage(NotebookBrowserLibrary.Link link);
         void bookmarks(); void history(); void downloads(); void settings(); void tabs(); void newTab();
-        void savedWebsites(); void exitToHome(); void openTab(String id); void closeTab(String id);
+        void savedWebsites(); void openSaved(String id); void exitToHome(); void openTab(String id); void closeTab(String id);
     }
     private final Actions actions;
-    private final LinearLayout body, shortcuts, pinsGrid, tabsGrid;
+    private final LinearLayout body, shortcuts, pinsGrid, tabsGrid, savedGrid;
+    private final LinearLayout tabsHeading;
     private final TextView tabsCount;
     private final NotebookBrowserIconButton pinsPresentation, tabsPresentation;
     private NotebookBrowserLibrary.Snapshot snapshot;
@@ -27,16 +31,21 @@ final class NotebookBrowserHome extends ScrollView {
     private String selectedTab;
     private boolean pinThumbnails, tabThumbnails;
 
-    NotebookBrowserHome(Context context, Actions actions) {
+    NotebookBrowserHome(Context context, boolean companion, Actions actions) {
         super(context); this.actions = actions; setBackgroundColor(Color.WHITE); setOverScrollMode(OVER_SCROLL_NEVER);
         LinearLayout screen = column(context);
+        screen.setFocusableInTouchMode(true);
         addView(screen, new LayoutParams(-1, -2));
-        TextView title = NotebookDisplayActivity.desktopTitle(context, "Browser");
-        screen.addView(NotebookDisplayActivity.desktopHeader(context, title, actions::exitToHome));
+        if (!companion) {
+            TextView title = NotebookDisplayActivity.desktopTitle(context, "Browser");
+            screen.addView(NotebookDisplayActivity.desktopHeader(context, title, actions::exitToHome));
+        }
         FrameLayout center = new FrameLayout(context); screen.addView(center, new LinearLayout.LayoutParams(-1, -2));
-        body = column(context); body.setPadding(dp(context, 24), dp(context, 8), dp(context, 24), dp(context, 28));
+        int inset = dp(context, companion ? 10 : 24);
+        body = column(context); body.setPadding(inset, dp(context, 8), inset, dp(context, 20));
         center.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         LinearLayout search = row(context); EditText query = input(context, "Search or enter a website", ""); field(query);
+        query.setHintTextColor(Color.BLACK);
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         Runnable go = () -> { if (!query.getText().toString().trim().isEmpty()) actions.open(query.getText().toString()); };
@@ -53,23 +62,74 @@ final class NotebookBrowserHome extends ScrollView {
         pinsPresentation = icon(context, NotebookIconDrawable.Icon.OVERVIEW, "Show thumbnails", () -> {
             pinThumbnails = !pinThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("pinsThumbnails", pinThumbnails).apply(); render();
         }); pinHeading.addView(pinsPresentation, beside(context, 44, 44)); body.addView(pinHeading);
-        TextView help = label(context, "Hold a shortcut to edit, unpin or reorder it.", 12); help.setTextColor(0xff555555); body.addView(help);
+        body.addView(label(context, "Hold a shortcut to edit, unpin or reorder it.", 12));
         pinsGrid = column(context); body.addView(pinsGrid);
 
         space(body, dp(context, 22));
-        LinearLayout tabsHeading = row(context); TextView titleTabs = label(context, "Open tabs", 18); titleTabs.setTypeface(null, Typeface.BOLD);
+        tabsHeading = row(context); TextView titleTabs = label(context, "Open tabs", 18); titleTabs.setTypeface(null, Typeface.BOLD);
         tabsHeading.addView(titleTabs, new LinearLayout.LayoutParams(0, dp(context, 44), 1));
-        tabsCount = label(context, "", 12); tabsCount.setTextColor(0xff555555); tabsHeading.addView(tabsCount);
+        tabsCount = label(context, "", 12); tabsHeading.addView(tabsCount);
         tabsPresentation = icon(context, NotebookIconDrawable.Icon.OVERVIEW, "Show tab thumbnails", () -> {
             tabThumbnails = !tabThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("homeTabsThumbnails", tabThumbnails).apply(); render();
         }); tabsHeading.addView(tabsPresentation, beside(context, 44, 44)); body.addView(tabsHeading);
         tabsGrid = column(context); body.addView(tabsGrid);
-        space(body, dp(context, 24)); body.addView(label(context, "Save keeps a page for offline reading. Bookmarks open the live website.", 13));
+        savedGrid = column(context); body.addView(savedGrid);
         renderShortcuts();
     }
 
-    void show(NotebookBrowserLibrary.Snapshot value) { snapshot = value; render(); }
+    void refresh(BooleanSupplier alive, Consumer<String> failure) {
+        Context context = getContext();
+        NotebookWebsiteTasks.run(() -> new NotebookBrowserLibrary(context.getFilesDir()).initialize(), (value, error) -> {
+            if (!alive.getAsBoolean()) return;
+            if (error != null) failure.accept(error.getMessage());
+            else { snapshot = value; render(); }
+        });
+        NotebookWebsiteTasks.run(() -> new NotebookWebsites(context.getFilesDir()).list(), (value, error) -> {
+            if (!alive.getAsBoolean()) return;
+            if (error != null) failure.accept(error.getMessage()); else showSaved(value);
+        });
+    }
+
+    AlertDialog pinMenu(NotebookBrowserLibrary.Link link, Runnable edit, Runnable changed, Consumer<String> failure) {
+        Context context = getContext();
+        return new AlertDialog.Builder(context).setTitle(link.title)
+            .setItems(new String[]{"Open website", "Edit bookmark", "Move earlier", "Move later", "Unpin"}, (dialog, which) -> {
+                if (which == 0) actions.open(link.url);
+                else if (which == 1) edit.run();
+                else NotebookWebsiteTasks.run(() -> {
+                    NotebookBrowserLibrary library = new NotebookBrowserLibrary(context.getFilesDir());
+                    if (which == 4) library.pin(link.id, false); else library.movePin(link.id, which == 2 ? -1 : 1);
+                    return null;
+                }, (value, error) -> { if (error == null) changed.run(); else failure.accept(error.getMessage()); });
+            }).create();
+    }
+
+    private void showSaved(List<NotebookWebsites.Saved> saved) {
+        savedGrid.removeAllViews();
+        if (saved.isEmpty()) return;
+        Context context = getContext();
+        space(savedGrid, dp(context, 20));
+        TextView heading = label(context, "Saved websites", 18);
+        heading.setTypeface(null, Typeface.BOLD); heading.setAccessibilityHeading(true);
+        savedGrid.addView(heading, new LinearLayout.LayoutParams(-1, dp(context, 38)));
+        for (NotebookWebsites.Saved page : saved.subList(0, Math.min(4, saved.size()))) {
+            NotebookButton item = button(context, page.title, () -> actions.openSaved(page.id));
+            item.setSingleLine(true); item.setEllipsize(TextUtils.TruncateAt.END);
+            item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); item.setPaddingRelative(dp(context, 10), 0, dp(context, 10), 0);
+            item.setContentDescription("Read offline: " + page.title);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(context, 40));
+            size.topMargin = dp(context, 4); savedGrid.addView(item, size);
+        }
+    }
+
     void showTabs(List<NotebookBrowserTabs.Tab> value, String selected) { openTabs = new ArrayList<>(value); selectedTab = selected; render(); }
+
+    void focusTabs() {
+        android.graphics.Rect target = new android.graphics.Rect();
+        tabsHeading.getDrawingRect(target);
+        offsetDescendantRectToMyCoords(tabsHeading, target);
+        smoothScrollTo(0, target.top);
+    }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);

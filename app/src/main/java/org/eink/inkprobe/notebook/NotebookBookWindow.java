@@ -71,7 +71,6 @@ final class NotebookBookWindow implements NotebookDocumentWindows.Document {
                 break;
             case "copy":
                 host.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Book text",msg.optString("text"))); break;
-            case "open-note": host.openLinkedWindowNote(msg.optInt("notebook")); break;
             case "error": Toast.makeText(host,msg.optString("message"),Toast.LENGTH_LONG).show(); break;
         }
     }

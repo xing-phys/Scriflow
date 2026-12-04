@@ -26,7 +26,7 @@ final class NotebookEbookChrome {
     private float x,y;
     private static final NotebookFloatingTools.Action[] SELECTION={NotebookFloatingTools.Action.HIGHLIGHT,NotebookFloatingTools.Action.TEXT_NOTE,NotebookFloatingTools.Action.COPY_TEXT,NotebookFloatingTools.Action.LOOKUP,NotebookFloatingTools.Action.CLEAR_SELECTION};
 
-    NotebookEbookChrome(Activity activity,FrameLayout root,BooleanSupplier interactive,Consumer<String> command){
+    NotebookEbookChrome(NotebookEbookActivity activity,FrameLayout root,BooleanSupplier interactive,Consumer<String> command){
         this.activity=activity;this.root=root;this.command=command;
         settings=activity.getSharedPreferences("ebook-tools",Activity.MODE_PRIVATE);
         x=settings.getFloat("x",.5f);y=settings.getFloat("y",0);
@@ -49,9 +49,9 @@ final class NotebookEbookChrome {
                     case OUTLINE:command.accept("contents");break;
                     case SEARCH_BOOK:command.accept("search");break;
                     case BOOKMARK:command.accept("bookmark");break;
-                    case NOTES:command.accept("notes");break;
-                    case WINDOWS:command.accept("windows");break;
-                    case HANDWRITE:command.accept("handwrite");break;
+                    case READING_NOTES:command.accept("notes");break;
+                    case NOTES:case AI_CHAT:case OPEN_BROWSER:case OPEN_EBOOK:
+                        activity.workspaceWindowTool(action,tools.button(action),tools.bounds(),tools.isVertical());break;
                     case ZEN:command.accept("focus");break;
                     case HIGHLIGHT:command.accept("highlight");break;
                     case TEXT_NOTE:command.accept("text-note");break;

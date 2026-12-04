@@ -21,13 +21,20 @@ public final class NotebookSymbols {
     public static void draw(String icon, Sink out) {
         if (icon == null || out == null) throw new IllegalArgumentException("Missing icon or sink");
         switch (icon) {
-            case "WINDOWS":
-                line(out, 4, 16, 2.5f, 16, 2.5f, 4, 16, 4, 16, 6);
-                out.begin(); out.moveTo(8, 8); out.lineTo(20, 8); out.quadTo(22, 8, 22, 10);
-                out.lineTo(22, 19); out.quadTo(22, 21, 20, 21); out.lineTo(8, 21);
-                out.quadTo(6, 21, 6, 19); out.lineTo(6, 10); out.quadTo(6, 8, 8, 8);
-                out.close(); out.end(false);
-                line(out, 7, 12, 21, 12);
+            case "OPEN_BROWSER":
+                out.begin(); out.moveTo(4.5f, 4); out.lineTo(19.5f, 4); out.quadTo(22, 4, 22, 6.5f);
+                out.lineTo(22, 17.5f); out.quadTo(22, 20, 19.5f, 20); out.lineTo(4.5f, 20);
+                out.quadTo(2, 20, 2, 17.5f); out.lineTo(2, 6.5f); out.quadTo(2, 4, 4.5f, 4); out.close(); out.end(false);
+                line(out, 2, 9.5f, 22, 9.5f);
+                circle(out, 5.5f, 6.8f, .85f, true); circle(out, 8.6f, 6.8f, .85f, true);
+                line(out, 12, 13, 12, 17); line(out, 10, 15, 14, 15);
+                break;
+            case "OPEN_EBOOK":
+                out.begin(); out.moveTo(12, 6); out.quadTo(8, 2.6f, 2.5f, 4.5f); out.lineTo(2.5f, 18);
+                out.quadTo(8, 16.5f, 12, 20); out.quadTo(16, 16.5f, 21.5f, 18); out.lineTo(21.5f, 4.5f);
+                out.quadTo(16, 2.6f, 12, 6); out.close(); out.end(false);
+                line(out, 12, 6, 12, 20); line(out, 6, 8.5f, 8.5f, 9); line(out, 6, 12, 8.5f, 12.5f);
+                line(out, 15.5f, 9, 18, 8.5f); line(out, 15.5f, 12.5f, 18, 12);
                 break;
             case "DOWNLOAD":
                 line(out, 12, 3, 12, 15); line(out, 7, 10, 12, 15, 17, 10);

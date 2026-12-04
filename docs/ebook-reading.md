@@ -1,16 +1,16 @@
 # Books and adjustable text
 
-Scriflow shows ebooks directly on the homepage alongside PDF
-notebooks and handwritten notes, in the same list or thumbnail layout. Existing
-imports appear automatically; there is no separate Books folder and no reimport
-is needed. Open a supported file from **Files**, or use Android's **Open with** /
-**Share** menu.
+Open **Ebooks** from Home to browse your library in a list or as thumbnails.
+You can also open a supported file from **Files** or use Android's **Open with**
+or **Share** menu.
 
 Import copies the original into private storage. Moving or deleting the tablet
 file does not break the imported book. Identical imports reuse its reading data.
-The item's **⋮** menu renames it, moves it to a normal folder, or moves it to
-**Trash**. Hold to select ebooks and notebooks together. Restore from Trash, or
-confirm permanent deletion. Removing a folder keeps its items on the homepage.
+The item's **⋮** menu renames it, moves it to an ebook folder, or moves it to
+**Trash**. Hold to select several ebooks. Restore from Trash or confirm permanent
+deletion. Removing a folder moves its items to its parent. Ebooks has its own
+folder tree. On upgrade, ebook folders and their ancestors carry over wherever
+they contain existing books.
 
 | Files | Reading behavior |
 | --- | --- |
@@ -54,12 +54,13 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
   and italic files. Scriflow keeps a local copy of each selected font for
   offline reading. Each font can be up to 48 MiB.
 - Use the **contents**, **search**, **bookmark** and **notes** icons for navigation,
-  highlights, text notes and handwritten-note links. Scans need an existing text
+  highlights and text notes. Scans need an existing text
   layer for search; Scriflow does not perform OCR. Contents opens around the
   current heading, with disclosure arrows for expanding and collapsing branches.
 - Selecting text reveals contextual **highlight**, **text note**, **copy**,
-  **dictionary** and **clear selection** icons in the toolbox. The pen icon opens
-  a handwritten note linked to the selection or current position.
+  **dictionary** and **clear selection** icons in the toolbox.
+- Use the dedicated **Notes**, **AI chat**, **Browser** and **Ebooks** buttons
+  to open a companion window while you read.
 - The **focus icon** hides controls. Android Back or the small clock restores
   them; Back also dismisses a selection or panel before leaving the book.
 - Tap the right half or bottom half of the reading area to
@@ -73,49 +74,18 @@ the tablet does not depend on a screen page number. Book images and MathML are
 rendered by the bundled browser engine. Fonts and book quality still determine
 which glyphs and layouts are available.
 
-## Handwriting with adjustable text
-
-Select a passage and tap the **pen icon**, or use it without a selection to
-link a note to the current reading position. Scriflow creates an ordinary native
-handwritten notebook and links it to that text location. All existing notebook pen, eraser, lasso and
-page tools remain available there. Android Back returns to the book.
-**Notes → Go to text** follows the passage after a font/layout change;
-**Open handwriting** reopens the linked notebook. Repeating Handwrite at the
-same anchor opens the existing notebook.
-
-For direct writing on the displayed text, choose **More → Write on a fixed
-copy of this view → Create copy and annotate**. Scriflow captures the visible
-reading area, makes a one-page PDF and opens it in the native notebook editor.
-The copy has the current layout at screen resolution. It is not a whole-book
-conversion, and later changes to the ebook font do not change that PDF.
-Its link in Notes returns to the original reading position.
-
-This design follows the owner's preference for passage-linked handwriting plus
-optional fixed copies. It avoids tying freehand coordinates to temporary ebook
-page numbers. It does not place an editable ink overlay inside flowing paragraphs.
-
-There are precedents for handwriting in reflowable books. [Kobo documents
-handwriting with its stylus](https://help.kobo.com/hc/en-us/articles/1500001927562-Write-notes-in-your-book-with-Kobo-Stylus),
-including markers and returning to the original display settings after layout
-changes. [Kindle Scribe's Active Canvas](https://www.aboutamazon.com/news/devices/kindle-scribe)
-instead anchors a handwritten area while text flows around it. Scriflow's
-linked native notebooks implement a simpler model with independent writing space.
-
 ## Storage, export and limits
 
 **More → Export reading notes** saves JSON annotations/settings or Markdown
 notes through Scriflow's Files browser. JSON includes book identity, text
-anchors, bookmarks, notes and native notebook IDs; importing that JSON is not
-implemented in this alpha. Handwriting remains in ordinary notebooks and can be
-backed up as `.inkbook` files from the bookshelf. Those backups do not include
-the original ebook or its reading state. Keep original books and exported
-annotations outside private app storage before uninstalling or clearing data.
+anchors, highlights, bookmarks and text notes. Previously created handwriting
+and fixed copies are ordinary notebooks and can be backed up as `.inkbook`
+files from Notebooks. Keep original books and exported annotations outside
+private app storage before uninstalling or clearing data.
 
 Moving an ebook to Trash retains its private original, custom font and reading
-data. Confirmed permanent deletion removes those private files, while keeping
-the tablet's original file and linked handwritten notebooks. Removing an
-annotation also keeps its handwritten notebook. Custom shelf names remain after
-reopening a book; publisher metadata does not overwrite them.
+data. Confirmed permanent deletion removes those private files. The tablet's
+original file stays in place. Custom shelf names remain after reopening a book.
 
 Imports are limited to 2 GiB, custom fonts to 16 MiB, saved reading state to
 2 MiB and annotations to 2,000 per book. ZIP entries are limited to 32 MiB before
@@ -123,11 +93,9 @@ decompression; individual buffered resources are limited to 64 MiB. Split very
 large text chapters or images if a limit is reached.
 
 Open a bundled DjVu from **Files** or import it into **Ebooks**. Scriflow copies
-the original and renders pages as you read. **Reading tools → Convert entire
-DjVu to a notebook** renders up to 1,000 pages into a separate image-based PDF
-notebook for native handwriting. Full conversion takes longer and preserves the
-book and its reading position. Smaller DjVu books can expose a bundled text layer
-in the reader.
+the original and renders pages as you read. **Reading tools → Export DjVu as a
+PDF notebook** renders up to 1,000 pages into a separate image-based PDF notebook.
+Smaller DjVu books can expose a bundled text layer in the reader.
 
 Book rendering is offline. Book scripts, embedded browsing frames, forms and
 network content are blocked. External HTTPS links offer an explicit opening in
@@ -145,14 +113,13 @@ assets are bundled; opening a book downloads no code or fonts. The existing PDF
 engine and notebook storage formats are retained.
 
 Original books are hashed and stored immutably. Reading data uses CRC-framed
-snapshots with recoverable previous/interrupted copies. Handwriting links are
-saved before opening the native notebook. A book has no access to arbitrary
+snapshots with recoverable previous/interrupted copies. A book has no access to arbitrary
 native paths; bounded range reads serve only its original and custom font.
 
 Run `./scripts/test.sh` for host regressions, `node scripts/test-ebooks.cjs` for
 real format parsing/layout/security checks in Chromium, and
 `python3 scripts/check-ebooks.py` with the debug APK on an Android emulator for
-the real Gecko reader, reflow/reopen, custom font and native notebook workflows.
+the real Gecko reader, reflow, reopening, custom fonts and legacy annotations.
 `python3 scripts/check-ebook-controls.py` verifies full-screen reading, floating
 controls, toolbox movement and actual font/size selection.
 `python3 scripts/check-ebook-home.py` checks direct opening, rename, selection,

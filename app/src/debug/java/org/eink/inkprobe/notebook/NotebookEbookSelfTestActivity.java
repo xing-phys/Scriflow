@@ -11,7 +11,7 @@ import org.json.*;
 public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private String identity,mode,anchor;
-    private boolean waitingNotebook,finished;
+    private boolean finished;
     private int paints;
     private boolean uiActive;
     private final Runnable uiTick=new Runnable(){public void run(){
@@ -33,6 +33,15 @@ public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
             NotebookEbookStore store=new NotebookEbookStore(getFilesDir());
             try(InputStream input=new FileInputStream(file)){identity=store.importBook(input,name,n->{});}
             if(!mode.equals("restore")&&!mode.equals("reopen-title")){store.state(identity,"{}");store.metadata(identity,NotebookEbookStore.title(name),"");}
+            if (mode.equals("legacy-annotations")) {
+                String anchor = "epubcfi(/6/2!/4/2)";
+                JSONArray annotations = new JSONArray()
+                    .put(new JSONObject().put("value", anchor).put("notebook", 11))
+                    .put(new JSONObject().put("value", anchor).put("notebook", 12).put("snapshot", true))
+                    .put(new JSONObject().put("value", anchor).put("notebook", 13).put("bookmark", true)
+                        .put("highlight", true).put("note", "Typed note"));
+                store.state(identity, new JSONObject().put("version", 1).put("annotations", annotations).toString());
+            }
             String label=getIntent().getStringExtra("label");if(label!=null)store.rename(identity,label);
             getIntent().putExtra("book",identity);
         }catch(Exception error){writeError(error);}
@@ -72,6 +81,15 @@ public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
                     if(getIntent().getStringExtra("fixture").endsWith(".cbz")&&!message.optString("title").equals("comic"))throw new IOException("The CBZ shelf title changed on reopening.");
                     writeResult(message);return;
                 }
+                if (mode.equals("legacy-annotations")) {
+                    JSONArray annotations = message.getJSONArray("annotations");
+                    if (annotations.length() != 1) throw new IOException("Legacy handwriting-only annotations are still visible.");
+                    JSONObject kept = annotations.getJSONObject(0);
+                    if (kept.has("notebook") || kept.has("snapshot") || !kept.optBoolean("bookmark")
+                            || !kept.optBoolean("highlight") || !"Typed note".equals(kept.optString("note")))
+                        throw new IOException("The preserved text annotation could not be read.");
+                    writeResult(message); return;
+                }
                 if(mode.equals("restore")){
                     if(message.getJSONObject("settings").optInt("size")!=34||message.getJSONArray("annotations").length()!=1)throw new IOException("Saved reflow settings or annotations were lost.");
                     writeResult(message);return;
@@ -82,11 +100,9 @@ public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
                     readerCommand(new JSONObject().put("type","font-imported").put("size",store.font(identity).length()));
                     handler.postDelayed(()->{try{probe("font");}catch(Exception e){writeError(e);}},1200);return;
                 }
-                if(mode.equals("snapshot")){waitingNotebook=true;action("capture","snapshot");return;}
                 readerCommand(new JSONObject().put("type","probe").put("id","selected").put("action","select").put("text","The uncertainty principle"));
             }else if(id.equals("selected")){
-                if(mode.equals("ink")){waitingNotebook=true;action("ink","handwrite");}
-                else action("highlighted","highlight");
+                action("highlighted","highlight");
             }else if(id.equals("highlighted")){
                 anchor=message.getJSONArray("annotations").getJSONObject(0).getString("value");
                 readerCommand(new JSONObject().put("type","probe").put("id","styled").put("action","settings").put("settings",new JSONObject().put("size",34).put("font","serif").put("margin",40)));
@@ -106,20 +122,7 @@ public final class NotebookEbookSelfTestActivity extends NotebookEbookActivity {
     @Override protected void onPause(){
         uiActive=false;handler.removeCallbacks(uiTick);
         super.onPause();
-        if(waitingNotebook&&!finished)handler.postDelayed(()->{
-            try{
-                JSONObject state=new JSONObject(new NotebookEbookStore(getFilesDir()).state(identity));JSONArray notes=state.getJSONArray("annotations");JSONObject linked=notes.getJSONObject(notes.length()-1);
-                if(linked.optInt("notebook")<1||mode.equals("snapshot")&&!linked.optBoolean("snapshot"))throw new IOException("Missing durable handwritten-note link.");
-                NotebookSession session=NotebookSession.get(this);
-                if(mode.equals("snapshot")&&(session.pdfSource()==null||session.pageCount()!=1))throw new IOException("The fixed reading view was not imported as a PDF notebook.");
-                if(mode.equals("snapshot")){
-                    android.graphics.Bitmap pixels=NotebookPdfEngine.render(session.pdfSource(),1,96,128);int ink=0;
-                    for(int y=0;y<pixels.getHeight();y++)for(int x=0;x<pixels.getWidth();x++)if(pixels.getPixel(x,y)!=android.graphics.Color.WHITE)ink++;
-                    pixels.recycle();if(ink<5)throw new IOException("The fixed reading copy is blank.");
-                }
-                writeResult(new JSONObject().put("linked",linked).put("notebook",session.notebookId()).put("pageCount",session.pageCount()).put("pdf",session.pdfSource()==null?JSONObject.NULL:session.pdfSource().getName()));
-            }catch(Exception error){writeError(error);}
-        },900);
+
     }
     private void writeResult(JSONObject value){
         if(finished)return;finished=true;

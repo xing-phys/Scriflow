@@ -14,7 +14,7 @@ final class NotebookEbookStore {
     static final long MAX_BOOK_BYTES = 2L * 1024 * 1024 * 1024;
     static final int MAX_STATE_BYTES = 2 * 1024 * 1024;
     private static final int MAGIC = 0x45424b31;
-    private final File root;
+    private final File root, folderFile, legacyLibrary;
     static final class Book {
         final String id, title, documentTitle, label, format, author;
         final int folderId;
@@ -31,7 +31,11 @@ final class NotebookEbookStore {
         }
     }
     interface Progress { void copied(long bytes); }
-    NotebookEbookStore(File files) { root = new File(files, "ebooks"); }
+    NotebookEbookStore(File files) {
+        root = new File(files, "ebooks");
+        folderFile = new File(root, "folders");
+        legacyLibrary = new File(files, "notebook");
+    }
     static long libraryRevision() { return LIBRARY_REVISION.get(); }
     static boolean supported(String name) { return !format(name).isEmpty(); }
     static String format(String name) {
@@ -88,6 +92,123 @@ final class NotebookEbookStore {
         books.sort(Comparator.comparingLong((Book b) -> b.opened).reversed().thenComparing(b -> b.title.toLowerCase(Locale.ROOT)));
         return books;
     }
+
+    private static final class FolderState {
+        final List<NotebookCatalog.Folder> folders = new ArrayList<>();
+        long nextId = 1;
+
+        int index(int id) throws IOException {
+            for (int i = 0; i < folders.size(); i++) if (folders.get(i).id == id) return i;
+            throw new IOException("This ebook folder is unavailable.");
+        }
+
+        String checkedName(String name, int id, int parent) throws IOException {
+            String checked = NotebookCatalog.normalizedName(name);
+            for (NotebookCatalog.Folder folder : folders)
+                if (folder.id != id && folder.parentId == parent && folder.name.equalsIgnoreCase(checked))
+                    throw new IOException("A folder with this name already exists.");
+            return checked;
+        }
+    }
+
+    List<NotebookCatalog.Folder> folders(List<Book> books) throws IOException { return readFolders(books).folders; }
+
+    void preserveLegacyFolders() throws IOException {
+        if (!hasFolderFile()) readFolders(list());
+    }
+
+    private boolean hasFolderFile() {
+        return folderFile.exists() || new File(folderFile + ".next").exists() || new File(folderFile + ".bak").exists();
+    }
+
+    private FolderState readFolders(List<Book> books) throws IOException {
+        FolderState state = new FolderState();
+        if (hasFolderFile()) {
+            try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(readFrame(folderFile)))) {
+                state.nextId = input.readLong();
+                int count = input.readInt();
+                if (state.nextId < 1 || state.nextId > 1L + Integer.MAX_VALUE || count < 0 || count > NotebookCatalog.MAX_NOTEBOOKS)
+                    throw new IOException("Invalid ebook folder catalog.");
+                for (int i = 0; i < count; i++) {
+                    int id = input.readInt(), parent = input.readInt();
+                    if (id >= state.nextId) throw new IOException("Invalid ebook folder ID.");
+                    state.folders.add(new NotebookCatalog.Folder(id, input.readUTF(), parent));
+                }
+                if (input.read() != -1) throw new IOException("Invalid ebook folder catalog.");
+                NotebookCatalog.validateFolders(state.folders);
+                return state;
+            } catch (IllegalArgumentException error) { throw new IOException("Invalid ebook folder catalog.", error); }
+        }
+
+        // Keep only the legacy branches that actually contain ebooks, including books in Trash.
+        Set<Integer> assigned = new HashSet<>();
+        for (Book book : books) if (book.folderId != 0) {
+            assigned.add(book.folderId);
+            state.nextId = Math.max(state.nextId, 1L + book.folderId);
+        }
+        if (assigned.isEmpty()) return state;
+        List<NotebookCatalog.Folder> legacy;
+        try { legacy = new NotebookCatalog(legacyLibrary).load().folders; }
+        catch (IOException unavailable) { return state; }
+        Set<Integer> used = new HashSet<>();
+        for (int id : assigned) {
+            NotebookCatalog.Folder folder = NotebookFolders.find(legacy, id);
+            while (folder != null && used.add(folder.id)) folder = NotebookFolders.find(legacy, folder.parentId);
+        }
+        for (NotebookCatalog.Folder folder : legacy) if (used.contains(folder.id)) {
+            state.folders.add(folder);
+            state.nextId = Math.max(state.nextId, 1L + folder.id);
+        }
+        saveFolders(state);
+        return state;
+    }
+
+    private void saveFolders(FolderState state) throws IOException {
+        NotebookCatalog.validateFolders(state.folders);
+        if (!root.isDirectory() && !root.mkdirs()) throw new IOException("Cannot create the book library.");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream output = new DataOutputStream(bytes)) {
+            output.writeLong(state.nextId);
+            output.writeInt(state.folders.size());
+            for (NotebookCatalog.Folder folder : state.folders) {
+                output.writeInt(folder.id);
+                output.writeInt(folder.parentId);
+                output.writeUTF(folder.name);
+            }
+        }
+        writeFrame(folderFile, bytes.toByteArray());
+        LIBRARY_REVISION.incrementAndGet();
+    }
+
+    void createFolder(String name, int parent) throws IOException {
+        FolderState state = readFolders(hasFolderFile() ? Collections.emptyList() : list());
+        if (state.folders.size() >= NotebookCatalog.MAX_NOTEBOOKS || state.nextId > Integer.MAX_VALUE)
+            throw new IOException("The ebook library supports up to 200 folders.");
+        if (parent != 0) state.index(parent);
+        String checked = state.checkedName(name, 0, parent);
+        state.folders.add(new NotebookCatalog.Folder((int) state.nextId++, checked, parent));
+        saveFolders(state);
+    }
+
+    void renameFolder(int id, String name) throws IOException {
+        FolderState state = readFolders(Collections.emptyList());
+        int index = state.index(id), parent = state.folders.get(index).parentId;
+        state.folders.set(index, new NotebookCatalog.Folder(id, state.checkedName(name, id, parent), parent));
+        saveFolders(state);
+    }
+
+    void deleteFolder(int id) throws IOException {
+        FolderState state = readFolders(Collections.emptyList());
+        int parent = state.folders.remove(state.index(id)).parentId;
+        for (int i = 0; i < state.folders.size(); i++) {
+            NotebookCatalog.Folder child = state.folders.get(i);
+            if (child.parentId == id) state.folders.set(i, new NotebookCatalog.Folder(child.id, child.name, parent));
+        }
+        NotebookCatalog.validateFolders(state.folders);
+        // Move books while the old folder still exists so a failed write can be retried safely.
+        for (Book book : list()) if (book.folderId == id) move(book.id, parent);
+        saveFolders(state);
+    }
     String importBook(InputStream input, String filename, Progress progress) throws IOException {
         String type = format(filename);
         if (type.isEmpty()) throw new IOException("Choose an EPUB, MOBI, AZW3, DjVu, FB2, CBZ, HTML or text book.");
@@ -141,6 +262,7 @@ final class NotebookEbookStore {
     }
     synchronized void move(String id,int folder)throws IOException {
         if(folder<0)throw new IOException("Invalid book folder.");
+        if(folder!=0)readFolders(Collections.emptyList()).index(folder);
         Properties p=properties(new File(directory(id),"metadata"));p.setProperty("folder",Integer.toString(folder));
         saveMetadata(new File(directory(id),"metadata"),p);
     }

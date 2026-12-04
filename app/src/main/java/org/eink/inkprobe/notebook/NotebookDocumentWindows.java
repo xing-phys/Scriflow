@@ -1,6 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -15,6 +16,7 @@ import java.util.List;
 
 /** Browser and ebook companions surround the existing note/chat workspace. */
 final class NotebookDocumentWindows {
+    private static final int BROWSER_PICKER = 6202;
     interface Document {
         View view();
         String title();
@@ -29,7 +31,7 @@ final class NotebookDocumentWindows {
     private final LinkedHashMap<Integer, Window> windows = new LinkedHashMap<>();
     private boolean resumed;
     private NotebookMicrophone microphone;
-    private int nextId = 1;
+    private int nextId = 1, pickingFor;
     private Window front;
     private final Runnable clearBrowserWindows = () -> {
         for (Window window : new ArrayList<>(windows.values())) if (!window.state.containsKey("book")) window.remove();
@@ -43,6 +45,7 @@ final class NotebookDocumentWindows {
         root.addView(background, new FrameLayout.LayoutParams(-1, -1));
         geometry.setExternalBase(true);
         if (saved != null) {
+            pickingFor = saved.getInt("browserPicker");
             geometry.restore(saved.getString("layout"));
             for (NotebookWorkspace.Pane pane : new ArrayList<>(geometry.panes())) {
                 Bundle state = saved.getBundle(Integer.toString(pane.notebookId));
@@ -61,74 +64,73 @@ final class NotebookDocumentWindows {
     FrameLayout root() { return root; }
     boolean hasWindows() { return !windows.isEmpty(); }
 
-    void chooser() {
+    void browsers() {
         List<String> names = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        names.add("Note"); actions.add(host::chooseWindowNote);
-        names.add("Ebook"); actions.add(this::books);
-        names.add("AI chat"); actions.add(host::chooseWindowChat);
-        names.add("Browser"); actions.add(() -> address(null, this::openWeb));
-        host.addMinimizedWindowChoices(names,actions);
-        for (Window window : windows.values()) {
+        names.add("New browser window"); actions.add(() -> openWeb(null));
+        addOpenWindows(false, names, actions);
+        if (actions.size() == 1) openWeb(null);
+        else choose("Browser windows", names, actions);
+    }
+
+    private void addOpenWindows(boolean ebooks, List<String> names, List<Runnable> actions) {
+        for (Window window : windows.values()) if (window.state.containsKey("book") == ebooks) {
             names.add((window.pane.collapsed ? "Restore · " : "Show · ") + window.title());
             actions.add(() -> {
+                if (!windows.containsKey(window.pane.notebookId)) return;
                 window.pane.collapsed = false;
                 geometry.place(window.pane, window.pane.position);
                 window.raise();
                 layout();
             });
         }
-        NotebookUi.show(new AlertDialog.Builder(host).setTitle("Open workspace window")
+    }
+
+    private void choose(String title, List<String> names, List<Runnable> actions) {
+        NotebookUi.show(new AlertDialog.Builder(host).setTitle(title)
             .setItems(names.toArray(new String[0]), (d,i) -> actions.get(i).run())
             .setNegativeButton("Cancel",null).create());
     }
 
-    void address(String current, java.util.function.Consumer<String> opened) {
-        android.widget.EditText field = new android.widget.EditText(host);
-        field.setSingleLine(); field.setSelectAllOnFocus(true); field.setHint("Search or enter a website");
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        field.setText(current);
-        AlertDialog dialog = new AlertDialog.Builder(host).setTitle("Website address").setView(field)
-            .setPositiveButton("Open", null).setNegativeButton("Cancel",null).create();
-        NotebookUi.show(dialog);
-        Runnable go = () -> {
-            try {
-                String url = NotebookBrowserAddress.destination(field.getText().toString(),
-                    host.getSharedPreferences("browser-data", 0).getInt("search",0));
-                dialog.dismiss(); opened.accept(url);
-            } catch (IllegalArgumentException error) { field.setError(error.getMessage()); }
-        };
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> go.run());
-        field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
-        field.setOnEditorActionListener((v,id,event) -> { if (id != android.view.inputmethod.EditorInfo.IME_ACTION_GO) return false; go.run(); return true; });
-    }
-
-    private void books() {
+    void books() {
         NotebookEbookStore store = new NotebookEbookStore(host.getFilesDir());
         NotebookEbookTasks.run(store::list, (entries, error) -> {
             if (!resumed || host.isFinishing()) return;
             if (error != null) { notice(error.getMessage()); return; }
-            List<NotebookEbookStore.Book> choices = new ArrayList<>();
             List<String> names = new ArrayList<>();
+            List<Runnable> actions = new ArrayList<>();
+            addOpenWindows(true, names, actions);
             for (NotebookEbookStore.Book book : entries) {
                 if (book.trashed || book.id.equals(host.baseBook())) continue;
                 boolean open = false;
                 for (Window window : windows.values()) if (book.id.equals(window.state.getString("book"))) open = true;
-                if (!open) { choices.add(book); names.add(book.title); }
+                if (!open) {
+                    names.add(book.title);
+                    actions.add(() -> {
+                        Bundle state = new Bundle(); state.putString("book", book.id); state.putString("title", book.title);
+                        add(state);
+                    });
+                }
             }
-            if (choices.isEmpty()) { notice("No other ebooks available. Import a book in Ebooks."); return; }
-            NotebookUi.show(new AlertDialog.Builder(host).setTitle("Open ebook")
-                .setItems(names.toArray(new String[0]), (d,i) -> {
-                    NotebookEbookStore.Book book = choices.get(i);
-                    Bundle state = new Bundle(); state.putString("book", book.id); state.putString("title", book.title);
-                    add(state);
-                }).setNegativeButton("Cancel",null).create());
+            if (actions.isEmpty()) { notice("No other ebooks available. Import a book in Ebooks."); return; }
+            choose("Open ebook", names, actions);
         });
     }
 
     void openWeb(String url) {
         if (NotebookBrowserData.clearing()) { notice("Browser data is being cleared. Try again in a moment."); return; }
         Bundle state = new Bundle(); state.putString("url",url); add(state);
+    }
+
+    boolean pickerResult(int request, int result, Intent data) {
+        if (request != BROWSER_PICKER) return false;
+        Window window = windows.get(pickingFor); pickingFor = 0;
+        if (window != null && result == android.app.Activity.RESULT_OK && data != null) {
+            window.state.putString("pickedUrl", data.getStringExtra(NotebookBrowserActivity.INITIAL_URL));
+            window.state.putString("pickedSavedPage", data.getStringExtra(NotebookBrowserActivity.SAVED_ID));
+            if (window.visible) window.applyBrowserSelection();
+        }
+        return true;
     }
 
     private void add(Bundle state) {
@@ -162,6 +164,7 @@ final class NotebookDocumentWindows {
     }
     Bundle save() {
         Bundle saved = new Bundle();
+        saved.putInt("browserPicker", pickingFor);
         saved.putLong("browserRevision", NotebookBrowserData.revision(host));
         saved.putString("layout",geometry.encode());
         for (Window window : windows.values()) {
@@ -174,9 +177,11 @@ final class NotebookDocumentWindows {
         org.json.JSONArray items = new org.json.JSONArray();
         for (Window window : windows.values()) {
             Rect box = window.bounds;
-            items.put(new org.json.JSONObject().put("title",window.title()).put("kind",window.state.containsKey("book") ? "ebook" : "browser")
+            org.json.JSONObject detail = new org.json.JSONObject().put("title",window.title()).put("kind",window.state.containsKey("book") ? "ebook" : "browser")
                 .put("visible",window.popup.isShowing()).put("position",window.pane.position.name())
-                .put("x",box.left).put("y",box.top).put("width",box.width()).put("height",box.height()));
+                .put("x",box.left).put("y",box.top).put("width",box.width()).put("height",box.height());
+            if (window.document instanceof NotebookWebWindow) ((NotebookWebWindow) window.document).appendDebug(detail);
+            items.put(detail);
         }
         result.put("documentWindows",items).put("workspaceWidth",background.getWidth()).put("workspaceHeight",background.getHeight());
     }
@@ -234,11 +239,13 @@ final class NotebookDocumentWindows {
             popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL);
             popup.setTouchModal(false); popup.setOutsideTouchable(false);
             popup.setIsLaidOutInScreen(true); popup.setAnimationStyle(0);
-            popup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+            boolean ebook = state.containsKey("book");
+            popup.setSoftInputMode(ebook ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             popup.setOnDismissListener(() -> {
                 if (!hiding && resumed && windows.containsKey(pane.notebookId)) minimize();
             });
-            controls = new NotebookWindowControls(host, root, frame, geometry, pane, this, state.containsKey("book") ? "Ebook" : "Browser");
+            controls = new NotebookWindowControls(host, root, frame, geometry, pane, this, ebook ? "Ebook" : "Browser", !ebook);
             frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> controls.presented());
         }
         String title() { return document == null ? state.getString("title",state.getString("url","Browser")) : document.title(); }
@@ -247,10 +254,10 @@ final class NotebookDocumentWindows {
             if (document == null) {
                 try {
                     document = state.containsKey("book") ? new NotebookBookWindow(host, state, NotebookDocumentWindows.this::openWeb)
-                        : new NotebookWebWindow(host, state, NotebookDocumentWindows.this::address, this::remove);
+                        : new NotebookWebWindow(host, state, controls, this::pickBrowserItem, this::remove);
                 } catch (RuntimeException error) { notice("Could not open this window."); remove(); return; }
                 FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(-1,-1);
-                fill.bottomMargin = Math.round(32 * host.getResources().getDisplayMetrics().density);
+                if (state.containsKey("book")) fill.bottomMargin = Math.round(32 * host.getResources().getDisplayMetrics().density);
                 frame.addView(document.view(),0,fill);
             }
             NotebookWorkspace.Box box = geometry.box(pane,root.getWidth(),root.getHeight());
@@ -264,8 +271,19 @@ final class NotebookDocumentWindows {
                 front = this;
                 order = host.documentWindowRaised();
             }
-            if (!visible) { visible = true; document.active(true); }
+            if (!visible) { visible = true; document.active(true); applyBrowserSelection(); }
             host.documentBoundsChanged();
+        }
+        void pickBrowserItem(Intent intent) {
+            pickingFor = pane.notebookId;
+            host.startActivityForResult(intent, BROWSER_PICKER);
+            host.overridePendingTransition(0, 0);
+        }
+        void applyBrowserSelection() {
+            if (!(document instanceof NotebookWebWindow)) return;
+            String url = state.getString("pickedUrl"), savedPage = state.getString("pickedSavedPage");
+            state.remove("pickedUrl"); state.remove("pickedSavedPage");
+            ((NotebookWebWindow) document).openSelection(url, savedPage);
         }
         void hide() {
             if (visible) { visible = false; document.active(false); }
@@ -284,12 +302,19 @@ final class NotebookDocumentWindows {
         public void save() { layout(); }
         public void minimize() { geometry.minimize(pane); layout(); }
         public void menu() {
+            String[] options = NotebookWindowControls.options("window");
+            NotebookWebWindow browser = document instanceof NotebookWebWindow ? (NotebookWebWindow) document : null;
+            if (browser != null) {
+                options = java.util.Arrays.copyOf(options, options.length + 1);
+                options[options.length - 1] = "Browser controls…";
+            }
             NotebookUi.show(new AlertDialog.Builder(host).setTitle(title())
-                .setItems(NotebookWindowControls.options("window"), (d,i) -> {
+                .setItems(options, (d,i) -> {
                     if (i == 0) choosePosition();
                     else if (i == 1) minimize();
                     else if (i == 2) remove();
-                    else { geometry.resize(pane,i == 3 ? -.1f : .1f,i == 4); layout(); }
+                    else if (i <= 5) { geometry.resize(pane,i == 3 ? -.1f : .1f,i == 4); layout(); }
+                    else if (browser != null) browser.menu();
                 }).setNegativeButton("Cancel",null).create());
         }
         private void choosePosition() {

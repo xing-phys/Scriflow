@@ -6,6 +6,19 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.3-rc.3 — Workspace tools and separate ebook folders (2026-12-04)
+
+- Open Browser and Ebooks from dedicated toolbox icons. The Notes and AI chat
+  icons also appear in the ebook toolbox.
+- Browser windows use the main start page with shared tabs, pinned shortcuts and
+  saved websites. Floating and split windows put their controls in one bottom row.
+- Ebooks has its own folders. Existing folders used by ebooks carry over with
+  their parent folders. Ebooks keeps highlights, text notes and bookmarks, and
+  removes its handwriting links and fixed-copy writing tools.
+- The Home calendar uses compact month arrows, a plain Today button, smaller
+  date numbers and fine black rules between days.
+- Android versionCode 158. [Release notes](docs/releases/0.51.3-rc.3.md)
+
 ## 0.51.3-rc.2 — Notebook access after an unavailable selection (2026-12-04)
 
 - Opening an unavailable notebook leaves Recent Notes and Notebooks usable. You

@@ -49,9 +49,11 @@ public final class NotebookEbookStoreTest {
             fails(()->store.font(html,new ByteArrayInputStream(new byte[]{1,2,3,4,5})),"Nonfont files are rejected");
             check(Arrays.equals(font,Files.readAllBytes(store.font(html).toPath())),"Rejected font imports keep the previous font");
             store.metadata(html,"Updated title","Test author");check(store.book(html).title.equals("Updated title")&&store.book(html).author.equals("Test author"),"Parsed metadata updates the shelf independently of the original bytes");
-            store.rename(html,"Personal reading name");store.move(html,7);store.trash(html,true);
+            store.createFolder("Reading", 0);
+            int readingFolder = store.folders(store.list()).get(0).id;
+            store.rename(html,"Personal reading name");store.move(html,readingFolder);store.trash(html,true);
             NotebookEbookStore reopened=new NotebookEbookStore(directory);
-            check(reopened.book(html).title.equals("Personal reading name")&&reopened.book(html).folderId==7&&reopened.book(html).trashed,"Shared-shelf name, folder and Trash survive restart");
+            check(reopened.book(html).title.equals("Personal reading name")&&reopened.book(html).folderId==readingFolder&&reopened.book(html).trashed,"Ebook name, folder and Trash survive restart");
             reopened.metadata(html,"Publisher metadata","Author");
             check(reopened.book(html).title.equals("Personal reading name")&&reopened.book(html).documentTitle.equals("Publisher metadata"),"Reopening a book cannot replace the owner's shelf name with publisher metadata");
             check(reopened.state(html).equals(first)&&Arrays.equals(source,Files.readAllBytes(reopened.source(html).toPath())),"Shelf changes preserve the original bytes and reading annotations");
@@ -62,8 +64,41 @@ public final class NotebookEbookStoreTest {
             fails(()->store.purge(html),"A stale Trash action cannot permanently delete an active ebook");
             check(store.state(html).equals(first)&&store.source(html).isFile(),"Refusing active-book deletion preserves reading state and the original");
             store.trash(html,true);store.purge(html);check(notebook.isDirectory()&&store.source(id).isFile(),"Removing one book cannot delete linked notebooks or other originals");
+            migrateFolders(new File(directory, "old-library"), source);
             System.out.println("NotebookEbookStore: "+assertions+" assertions passed.");
         }finally{delete(directory);}
+    }
+    private static void migrateFolders(File directory, byte[] source) throws Exception {
+        NotebookEbookStore books = new NotebookEbookStore(directory);
+        NotebookCatalog notes = new NotebookCatalog(new File(directory, "notebook"));
+        NotebookCatalog.State initial = notes.load();
+        List<NotebookCatalog.Folder> original = Arrays.asList(new NotebookCatalog.Folder(1, "Research"),
+            new NotebookCatalog.Folder(2, "Quantum physics", 1), new NotebookCatalog.Folder(3, "Notes only"));
+        notes.save(initial.entries, initial.selectedId, original);
+        String id = books.importBook(new ByteArrayInputStream(source), "Book.epub", n -> {});
+        File metadata = new File(directory, "ebooks/" + id + "/metadata");
+        Properties legacy = new Properties();
+        legacy.load(new ByteArrayInputStream(NotebookEbookStore.readFrame(metadata)));
+        legacy.setProperty("folder", "2"); legacy.setProperty("trashed", "true");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream(); legacy.store(bytes, "Before separate ebook folders");
+        NotebookEbookStore.writeFrame(metadata, bytes.toByteArray());
+
+        books.preserveLegacyFolders();
+        notes.save(initial.entries, initial.selectedId, Collections.singletonList(original.get(2)));
+        NotebookEbookStore reopened = new NotebookEbookStore(directory);
+        List<NotebookCatalog.Folder> migrated = reopened.folders(reopened.list());
+        check(migrated.equals(original.subList(0, 2)), "Only branches with ebooks migrate, including books in Trash");
+        check(reopened.book(id).folderId == 2 && reopened.book(id).trashed, "Legacy book placement and Trash status survive note folder removal");
+        reopened.renameFolder(1, "Reference");
+        reopened.createFolder("Notes only", 0);
+        check(notes.load().folders.equals(Collections.singletonList(original.get(2))), "Ebook folder edits are independent of notebooks");
+        reopened.deleteFolder(1);
+        check(NotebookFolders.path(reopened.folders(reopened.list()), 2).equals("Quantum physics"), "Deleting an ebook folder promotes its children");
+        reopened.deleteFolder(2);
+        check(reopened.book(id).folderId == 0, "Deleting an ebook folder moves its trashed books to the parent");
+        reopened.createFolder("Quantum physics", 0);
+        check(NotebookFolders.find(reopened.folders(reopened.list()), 2) == null, "Deleted folder IDs are not reused");
+        fails(() -> reopened.move(id, 2), "A stale ebook move cannot put a book into a removed folder");
     }
     private interface Action{void run()throws IOException;}
     private static void fails(Action action,String message)throws IOException{try{action.run();}catch(IOException expected){check(true,message);return;}throw new AssertionError(message);}

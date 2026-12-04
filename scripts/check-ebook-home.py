@@ -18,6 +18,7 @@ import zipfile
 ROOT=Path(__file__).resolve().parent.parent
 PACKAGE='org.eink.inkprobe';SERIAL=os.environ.get('ANDROID_SERIAL','emulator-5554')
 TITLE='Homepage Reader Check '+str(os.getpid());RENAMED='Homepage_reader_'+str(os.getpid());FOLDER='Reader_shelf_'+str(os.getpid())
+NOTES_FOLDER='Notebooks_shelf_'+str(os.getpid())
 
 def adb(*args,check=True):
     if args and args[0]=='shell':args=('shell',shlex.join(args[1:]))
@@ -95,6 +96,12 @@ try:
     find(label(RENAMED),scroll=True)
     print('PASS: Ebooks Rename changes the ebook label.',flush=True)
     tap(label('+ Folder'));adb('shell','input','text',FOLDER);positive();find(label(FOLDER),scroll=True)
+    desktop();tap(label('Notebooks'));find(label('+ Folder'))
+    assert not any(label(FOLDER)(node) for node in tree().iter('node'))
+    tap(label('+ Folder'));adb('shell','input','text',NOTES_FOLDER);positive();find(label(NOTES_FOLDER),scroll=True)
+    desktop();tap(label('Ebooks'));find(label(FOLDER),scroll=True)
+    assert not any(label(NOTES_FOLDER)(node) for node in tree().iter('node'))
+    print('PASS: Ebooks and Notebooks display separate folders.',flush=True)
     tap(label(RENAMED),scroll=True,hold=True);find(label('1 selected'))
     tap(label('Actions'));tap(label('Move to folder…'));tap(label(FOLDER))
     tap(label('Open folder '+FOLDER),scroll=True);find(label(RENAMED))
@@ -103,7 +110,7 @@ try:
     tap(lambda n:bool(re.fullmatch(r'Trash \(\d+\)',n.get('text','') or n.get('content-desc',''))))
     tap(label('Manage ebook '+RENAMED),scroll=True);tap(label('Restore ebook'))
     ebook_root();tap(label('Open folder '+FOLDER),scroll=True);find(label(RENAMED))
-    print('PASS: Shared Trash restores the ebook to its original folder.',flush=True)
+    print('PASS: Ebook Trash restores the ebook to its original folder.',flush=True)
     ebook_root();tap(label('Manage folder '+FOLDER),scroll=True);tap(label('Remove folder (keep items)'))
     find(label(RENAMED),scroll=True)
     assert frame(state_path)[0]==before,'Shelf actions modified reading data.'
@@ -111,7 +118,7 @@ try:
     assert b'folder=0' in frame('files/ebooks/'+report['book']+'/metadata')[1]
     (ROOT/'build/ebook-homepage-android.png').write_bytes(adb('exec-out','screencap','-p').stdout)
     print('PASS: Removing the folder returns its ebook home and preserves original/reading bytes.',flush=True)
-    (ROOT/'build/ebook-home-result.json').write_text(json.dumps({'passed':True,'checks':5,'book':report['book']},indent=2)+'\n')
+    (ROOT/'build/ebook-home-result.json').write_text(json.dumps({'passed':True,'checks':6,'book':report['book']},indent=2)+'\n')
 finally:
     adb('shell','rm','-f',fixture,'/sdcard/scriflow-ebook-home.xml',check=False)
     adb('shell','run-as',PACKAGE,'rm','-rf','cache/ebook-check-input',check=False)

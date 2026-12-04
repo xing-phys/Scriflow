@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.3-rc.2">Get the release candidate</a></strong>
+  <strong><a href="https://github.com/xing-phys/Scriflow/releases/tag/v0.51.3-rc.3">Get the release candidate</a></strong>
   &nbsp; · &nbsp; <a href="https://github.com/xing-phys/Scriflow/releases">All releases</a>
   &nbsp; · &nbsp; <a href="docs/user-guide.md">User guide</a>
   &nbsp; · &nbsp; <a href="#build-and-contribute">Contribute</a>
@@ -55,7 +55,7 @@ Scriflow brings handwriting, documents, books, and the web into one e-ink worksp
 ## A workspace for curious minds
 
 - **Write naturally.** Use pressure-sensitive handwriting, blank or lined paper, adjustable pen and eraser tools, lasso selection, images, and Markdown blocks. Choose standard or custom paper sizes, zoom, and organize pages as you work.
-- **Read and annotate.** Open a PDF or DjVu document as a notebook and write directly on its pages. Read DRM-free EPUB, MOBI/AZW3, FB2, CBZ, HTML, and TXT books with adjustable reading settings and linked handwritten notes. [PDFs](docs/pdf-reading.md) · [Ebooks](docs/ebook-reading.md)
+- **Read and annotate.** Open a PDF or DjVu document as a notebook and write directly on its pages. Read DRM-free EPUB, MOBI/AZW3, FB2, CBZ, HTML, and TXT books with adjustable reading settings and text highlights, notes and bookmarks. [PDFs](docs/pdf-reading.md) · [Ebooks](docs/ebook-reading.md)
 - **Think across pages.** Open notes in split or floating windows, arrange the movable toolbox, and keep a reference beside the page you are working on.
 - **Organize your work.** Browse notebooks and ebooks in list or thumbnail view, create nested folders, recover items from Trash, and manage tablet files in the built-in Files browser. [Notebooks and Ebooks](docs/bookshelf-settings.md) · [Files](docs/file-manager.md)
 - **Explore beyond the page.** Use the built-in browser, save individual pages for offline reading, download files, and manage downloads. Optional AI chat connects to a provider you configure and keeps local conversation history. [Browser](docs/browser.md) · [AI chat](docs/ai-chat.md)
@@ -65,13 +65,13 @@ Scriflow brings handwriting, documents, books, and the web into one e-ink worksp
 
 Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W09**, running **Android 10 / API 29** and firmware **HMW-W09 2.1.0.222(C00E170R1P8)**. Its native handwriting and pressure rendering rely on Huawei APIs supplied by that firmware. Other devices and firmware versions are unverified.
 
-The current release candidate is **0.51.3-rc.2**. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.51.3-rc.2.md) · [Changelog](CHANGELOG.md)
+The current release candidate is **0.51.3-rc.3**. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.51.3-rc.3.md) · [Changelog](CHANGELOG.md)
 
 Scriflow can be your MatePad Paper Home launcher. Open **Settings → Desktop → Default Home app** to choose it. Swipe left from Home and touch and hold an icon on the Apps page to open a floating window. Repeat for another app in portrait or landscape. Android asks you to enable Scriflow’s floating app controls in Accessibility settings. Huawei’s title bar provides Full screen and Close. [Desktop and floating window controls](docs/releases/0.51.0-rc.1.md)
 
 ## Install and update
 
-1. On the supported tablet, download the signed **[0.51.3-rc.2 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.51.3-rc.2/scriflow-0.51.3-rc.2.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.51.3-rc.2/scriflow-0.51.3-rc.2.apk.sha256)**.
+1. On the supported tablet, download the signed **[0.51.3-rc.3 APK](https://github.com/xing-phys/Scriflow/releases/download/v0.51.3-rc.3/scriflow-0.51.3-rc.3.apk)** and its **[SHA-256 checksum](https://github.com/xing-phys/Scriflow/releases/download/v0.51.3-rc.3/scriflow-0.51.3-rc.3.apk.sha256)**.
 2. Open the APK on the tablet and follow Android's installation prompts. To update an existing installation, use an APK signed with the same certificate; do not uninstall the app to update it.
 3. In the RC, open **Settings → About** to see the installed version and check for updates. You can include preview releases and choose whether to delete a downloaded installer after a successful update. Scriflow verifies the download before Android asks you to confirm installation. [Update details](docs/updating.md)
 

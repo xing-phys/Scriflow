@@ -22,7 +22,7 @@ final class NotebookDesktopUi {
         density = context.getResources().getDisplayMetrics().density;
     }
 
-    int dp(int value) { return Math.round(value * density); }
+    int dp(float value) { return Math.round(value * density); }
 
     LinearLayout column() {
         LinearLayout view = new LinearLayout(context);

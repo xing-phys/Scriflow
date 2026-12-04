@@ -58,6 +58,7 @@ final class NotebookBrowserData {
         final String selected;try{selected=host==null?null:host(host);}catch(IllegalArgumentException error){callback.complete(null,error.getMessage());return;}
         if(!cookies&&!cache&&!history){callback.complete(null,"Choose data to clear.");return;}
         GeckoRuntime runtime=NotebookBrowserRuntime.get(context);StorageController storage=runtime.getStorageController();clearing=true;NotebookBrowserPreviews.invalidate();
+        NotebookBrowserTabStore.clear();
         // Close every live engine before clearing; paused pages can also hold script timers.
         for(Runnable reset:new ArrayList<>(owners))reset.run();
         for(NotebookGeckoPage page:new ArrayList<>(pages))page.retireForDataClear();

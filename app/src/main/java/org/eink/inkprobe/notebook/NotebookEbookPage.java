@@ -1,7 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.Activity;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.util.Base64;
 import android.widget.FrameLayout;
@@ -187,23 +186,12 @@ final class NotebookEbookPage extends FrameLayout {
     }
     void send(JSONObject message) { if (!closed && port != null) port.postMessage(message); }
     void command(String type) { try { send(new JSONObject().put("type", type)); } catch (org.json.JSONException impossible) { throw new AssertionError(impossible); } }
-    void replaceState(JSONObject state, Consumer<Exception> completed) {
-        try {
-            latestModified=Math.max(System.currentTimeMillis(),latestModified+1);state.put("modified",latestModified);
-            pendingState=null;removeCallbacks(saveState);String json=state.toString();
-            NotebookEbookTasks.run(()->{store.state(book,json);return null;},(value,error)->{if(error!=null)fail(error.getMessage());completed.accept(error);});
-            if(pendingConfig!=null)pendingConfig.put("state",state);
-            send(new JSONObject().put("type", "state-updated").put("state", state));
-        }
-        catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
-    }
     void active(boolean value) {
         if (closed) return;
         if (!value) { prompts.close();command("flush"); removeCallbacks(saveState); writeState(); }
         session.setActive(value);
         runtime.getWebExtensionController().setTabActive(session,value);
     }
-    void snapshot(Consumer<Bitmap> callback) { if (closed) callback.accept(null); else surface.capturePixels().accept(callback::accept, error -> callback.accept(null)); }
     void close() {
         if (closed) return; prompts.close();removeCallbacks(saveState); writeState(); closed = true;
         OWNERS.remove(session); if (port != null) port.disconnect(); port = null; surface.releaseSession(); session.close();

@@ -32,5 +32,4 @@ dialog label input, dialog label select { flex: 1; min-width: 0; }
 .contents-row .contents-title { flex: 1; min-width: 0; border: 0; text-align: left; white-space: normal; }
 .contents-row .contents-title.current { font-weight: bold; }
 .muted { font-size: 13px; color: #444; }
-.snapshot #notice { visibility: hidden; }
-.snapshot, .working { pointer-events: none; }
+.working { pointer-events: none; }

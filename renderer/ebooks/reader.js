@@ -33,7 +33,10 @@ function normalize(input) {
   }
   // A continuously scrolling book is a single flowing column, not a page spread.
   if(settings.flow==='scrolled')settings.columns=1;
-  return {version:1, ...value, settings, annotations:Array.isArray(value.annotations)?value.annotations:[], location:typeof value.location==='string'?value.location:'', fraction:Number(value.fraction)||0};
+  const annotations = Array.isArray(value.annotations) ? value.annotations
+    .filter(item => item?.value && (item.bookmark || item.highlight || item.note))
+    .map(({notebook, snapshot, ...annotation}) => annotation) : [];
+  return {version:1, ...value, settings, annotations, location:typeof value.location==='string'?value.location:'', fraction:Number(value.fraction)||0};
 }
 function text(value) {
   if (typeof value === 'string') return value;
@@ -65,7 +68,7 @@ function ensureAnnotation(target,add=true) {
 }
 async function draw(item, remove=false) {
   if (!view || !item?.value) return;
-  const visible=a=>!a.snapshot&&(a.highlight||a.mark&&(a.note||a.notebook));
+  const visible=a=>a.highlight||a.mark&&a.note;
   if(!remove&&!visible(item))return;
   if(remove){const other=annotations().find(a=>a!==item&&a.value===item.value&&visible(a));if(other)return draw(other);}
   try { await view.addAnnotation({value:item.value,color:item.highlight?'#cccccc':'#777777',...item},remove); }
@@ -295,7 +298,7 @@ function typography() {
   choice('Columns','columns',[['One',1],['Two',2]]);
   choice('Reading','flow',[['Page turns','paginated'],['Continuous scroll','scrolled']]);
   para(body,'Two columns use page turns. Continuous scroll uses one column.','muted');
-  para(body,'Settings apply to this book. Bookmarks, highlights and handwritten-note links follow the text.','muted');
+  para(body,'Settings apply to this book. Bookmarks, highlights and text notes follow the text.','muted');
   button(body,'Reset text settings',async()=>{state.settings={...defaults};await restyle();changed();typography();});
 }
 function contents() {
@@ -341,22 +344,20 @@ async function find() {
 }
 function listNotes() {
   if(!view)return;const body=panel('Bookmarks and notes');
-  if(!annotations().length){para(body,'Bookmark the current position, or select text to highlight it and attach a note. Handwritten notes open in the native Scriflow editor.');return;}
+  if(!annotations().length){para(body,'Bookmark the current position, or select text to highlight it and attach a note.');return;}
   for(const item of annotations()){
     const row=document.createElement('article');row.className='annotation';body.append(row);
-    para(row,(item.bookmark?'Bookmark · ':'')+(item.snapshot?'Fixed copy · ':item.notebook?'Handwriting · ':'')+(item.text||'Reading position'));
+    para(row,(item.bookmark?'Bookmark · ':'')+(item.text||'Reading position'));
     if(item.note)para(row,item.note);const actions=document.createElement('div');row.append(actions);
     button(actions,'Go to text',async()=>{closePanel();clearSelection();await view.goTo(item.value);});
-    if(item.notebook)button(actions,'Open handwriting',()=>{flush();send('open-note',{notebook:item.notebook});});
     button(actions,'Edit note',()=>editNote(item));
-    button(actions,'Remove link / highlight',()=>confirmRemove(item));
+    button(actions,'Remove annotation',()=>confirmRemove(item));
   }
 }
 function showAnnotation(item){const body=panel('Annotation');para(body,item.text||'Reading position');if(item.note)para(body,item.note);
-  if(item.notebook)button(body,'Open handwriting',()=>{closePanel();flush();send('open-note',{notebook:item.notebook});});
   button(body,'Edit note',()=>editNote(item));button(body,'All notes',listNotes);
 }
-function confirmRemove(item){const body=panel('Remove annotation?');para(body,'Remove this bookmark, highlight and note link? Linked handwritten notebooks remain on the bookshelf.');
+function confirmRemove(item){const body=panel('Remove annotation?');para(body,'Remove the saved bookmark, highlight or text note at this location?');
   button(body,'Remove',async()=>{state.annotations=annotations().filter(a=>a!==item);await draw(item,true);changed();listNotes();});button(body,'Cancel',listNotes);
 }
 function editNote(item) {
@@ -364,35 +365,22 @@ function editNote(item) {
   button(body,'Save note',async()=>{
     item.note=input.value.trim();
     if(item.note&&!annotations().includes(item))state.annotations.push(item);
-    if(!item.note&&!item.highlight&&!item.bookmark&&!item.notebook)state.annotations=annotations().filter(a=>a!==item);
-    changed();await draw(item,!item.note&&!item.highlight&&!item.notebook);closePanel();clearSelection();
+    if(!item.note&&!item.highlight&&!item.bookmark)state.annotations=annotations().filter(a=>a!==item);
+    changed();await draw(item,!item.note&&!item.highlight);closePanel();clearSelection();
   });
 }
-function bookmark(){if(!view)return;const item=ensureAnnotation(target());item.bookmark=!item.bookmark;if(!item.bookmark&&!item.highlight&&!item.note&&!item.notebook)state.annotations=annotations().filter(a=>a!==item);changed();readingState();notice(item.bookmark?'Bookmarked.':'Bookmark removed.');}
-function handwrite(){if(!view)return;const current=target();clearSelection();flush();send('handwrite',{...current,state});}
-function fixedCopy(){
-  if(!view)return;const body=panel('Write on a fixed copy');
-  para(body,'Create a PDF copy of the current visible reading view. You can write directly on it with Scriflow’s pen tools. This copy keeps today’s text layout; the ebook remains adjustable.');
-  button(body,'Create copy and annotate',captureSnapshot);button(body,'Cancel',closePanel);
-}
-async function captureSnapshot(){
-  if($('panel').open)closePanel();clearSelection();flush();const current=target();
-  document.body.classList.add('snapshot');await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
-  const box=$('reader').getBoundingClientRect();send('snapshot',{...current,state,box:{x:box.x,y:box.y,width:box.width,height:box.height,viewportWidth:innerWidth}});
-}
+function bookmark(){if(!view)return;const item=ensureAnnotation(target());item.bookmark=!item.bookmark;if(!item.bookmark&&!item.highlight&&!item.note)state.annotations=annotations().filter(a=>a!==item);changed();readingState();notice(item.bookmark?'Bookmarked.':'Bookmark removed.');}
 function exports() {
-  const body=panel('Export reading notes');para(body,'JSON includes reading settings, text anchors, bookmarks and text notes. Linked handwriting is stored in ordinary Scriflow notebooks; export those separately from the bookshelf.');
+  const body=panel('Export reading notes');para(body,'JSON includes reading settings, text anchors, bookmarks and text notes.');
   button(body,'Save JSON annotations',()=>{flush();send('export',{name:'reading-notes.json',mime:'application/json',text:JSON.stringify({book:config.id,title:text(book.metadata?.title),...state},null,2)});});
   button(body,'Save Markdown notes',()=>{
     const title=text(book.metadata?.title)||config.name,lines=['# '+title,''];
-    for(const item of annotations()){lines.push('> '+String(item.text||'Reading position').replace(/\n/g,'\n> '),'',item.note||'',item.notebook?'Handwritten notebook: '+item.notebook:'','Location: `'+item.value+'`','');}
+    for(const item of annotations()){lines.push('> '+String(item.text||'Reading position').replace(/\n/g,'\n> '),'',item.note||'','Location: `'+item.value+'`','');}
     send('export',{name:'reading-notes.md',mime:'text/markdown',text:lines.join('\n')});
   });
 }
 function more(){if(!view)return;const body=panel('Reading tools');
-  if (config.format === 'djvu') button(body, 'Convert entire DjVu to a notebook', () => { closePanel(); send('convert-djvu'); });
-  button(body,'Handwritten note at this position',()=>{closePanel();handwrite();});
-  button(body,'Write on a fixed copy of this view',fixedCopy);
+  if (config.format === 'djvu') button(body, 'Export DjVu as a PDF notebook', () => { closePanel(); send('convert-djvu'); });
   button(body,'Export reading notes',exports);
   button(body,'Focus reading / show controls',()=>{closePanel();document.body.classList.toggle('zen');send('zen',{enabled:document.body.classList.contains('zen')});});
   para(body,'Press Android Back to show reading controls while focus reading is active. Reading positions and annotations are stored with this book.','muted');
@@ -407,10 +395,10 @@ const actions={type:typography,contents,search:find,bookmark,notes:listNotes,mor
   previous:()=>{clearSelection();return view?.prev();},next:()=>{clearSelection();return view?.next();},
   'history-back':()=>view?.history.back(),'history-forward':()=>view?.history.forward(),
   highlight:async()=>{const item=ensureAnnotation(target());item.highlight=true;changed();await draw(item);clearSelection();},
-  'text-note':()=>editNote(ensureAnnotation(target(),false)),handwrite,
+  'text-note':()=>editNote(ensureAnnotation(target(),false)),
   copy:()=>{if(selected)send('copy',{text:selected.text});clearSelection();},lookup:()=>{if(selected)send('lookup',{text:selected.text});},'clear-selection':clearSelection,
   focus:()=>{closePanel();clearSelection();document.body.classList.toggle('zen');send('zen',{enabled:document.body.classList.contains('zen')});},
-  close:()=>{flush();send('exit');},snapshot:fixedCopy,exports,
+  close:()=>{flush();send('exit');},exports,
   'close-panel':closePanel};
 $('close-panel').onclick=closePanel;
 installPageTaps($('reader'));
@@ -435,8 +423,6 @@ port.onMessage.addListener(message=>attempt(async()=>{
   else if(message.type==='command'){const action=actions[message.action];if(action)await action();}
   else if(message.type==='flush')flush();
   else if(message.type==='close'){flush();send('exit');}
-  else if(message.type==='state-updated'){state=normalize(message.state);for(const item of annotations())await draw(item);}
-  else if(message.type==='snapshot-done')document.body.classList.remove('snapshot');
   else if(message.type==='busy')document.body.classList.toggle('working',!!message.enabled);
   else if(message.type==='font-imported'){config.fontSize=message.size;await loadFont(true);state.settings.font='custom';await restyle();changed();closePanel();}
   else if(message.type==='back'){
@@ -453,8 +439,6 @@ port.onMessage.addListener(message=>attempt(async()=>{
     else if(message.action==='settings'){Object.assign(state.settings,message.settings);await restyle();changed();}
     else if(message.action==='next'){await view.next();}
     else if(message.action==='goto'){await view.goTo(message.value);}
-    else if(message.action==='handwrite'){handwrite();}
-    else if(message.action==='snapshot'){await captureSnapshot();}
     const resolved=annotations().map(item=>{try{const {index,anchor}=view.resolveCFI(item.value),entry=view.renderer.getContents().find(e=>e.index===index);return {value:item.value,text:entry?anchor(entry.doc).toString():null};}catch{return {value:item.value,text:null};}});
     send('probe',{id:message.id,title:text(book?.metadata?.title),location:state?.location,fraction:state?.fraction,settings:state?.settings,annotations:annotations(),
       visibility:document.visibilityState,

@@ -22,8 +22,8 @@ import java.util.EnumMap;
 /** A separate, static window above the native ink surface, moved only by its grip. */
 public final class NotebookFloatingTools {
     public enum Action {
-        WINDOWS, NOTES, ADD_PAGE, PEN, ERASER, LASSO, MORE, OUTLINE, ZEN, ORIENTATION, COLLAPSE, AI_CHAT,
-        TEXT_STYLE, SEARCH_BOOK, BOOKMARK, HANDWRITE, HIGHLIGHT, TEXT_NOTE, COPY_TEXT, LOOKUP, CLEAR_SELECTION
+        OPEN_BROWSER, OPEN_EBOOK, NOTES, ADD_PAGE, PEN, ERASER, LASSO, MORE, OUTLINE, ZEN, ORIENTATION, COLLAPSE, AI_CHAT,
+        TEXT_STYLE, SEARCH_BOOK, BOOKMARK, READING_NOTES, HIGHLIGHT, TEXT_NOTE, COPY_TEXT, LOOKUP, CLEAR_SELECTION
     }
 
     public interface Listener {
@@ -100,8 +100,10 @@ public final class NotebookFloatingTools {
                 view.getParent().requestDisallowInterceptTouchEvent(false);
             return consumed;
         });
-        add(Action.WINDOWS, NotebookIconDrawable.Icon.WINDOWS, "Open workspace window");
-        add(Action.NOTES, reading ? NotebookIconDrawable.Icon.NOTES : NotebookIconDrawable.Icon.OPEN_NOTES, reading?"Bookmarks and reading notes":"Open notes and minimized windows");
+        add(Action.OPEN_BROWSER, NotebookIconDrawable.Icon.OPEN_BROWSER, "Open browser window");
+        add(Action.OPEN_EBOOK, NotebookIconDrawable.Icon.OPEN_EBOOK, "Open ebook window");
+        add(Action.NOTES, NotebookIconDrawable.Icon.OPEN_NOTES, "Open notes and minimized windows");
+        add(Action.AI_CHAT, NotebookIconDrawable.Icon.AI_CHAT, "Open chats and minimized chat windows");
         add(Action.ZEN, NotebookIconDrawable.Icon.FULLSCREEN, "Enter Zen mode");
         add(Action.OUTLINE, NotebookIconDrawable.Icon.OUTLINE, reading?"Contents":"Table of contents; add and edit outline");
         add(Action.ORIENTATION, NotebookIconDrawable.Icon.LAYOUT_VERTICAL, "Switch to vertical tools");
@@ -109,22 +111,23 @@ public final class NotebookFloatingTools {
             add(Action.TEXT_STYLE,NotebookIconDrawable.Icon.FONT_SIZE,"Text and layout");
             add(Action.SEARCH_BOOK,NotebookIconDrawable.Icon.SEARCH,"Search book");
             add(Action.BOOKMARK,NotebookIconDrawable.Icon.BOOKMARK,"Bookmark this position");
-            add(Action.HANDWRITE,NotebookIconDrawable.Icon.PEN,"Handwritten note");
+            add(Action.READING_NOTES,NotebookIconDrawable.Icon.NOTES,"Bookmarks and reading notes");
             add(Action.HIGHLIGHT,NotebookIconDrawable.Icon.READING,"Highlight selected text");
             add(Action.TEXT_NOTE,NotebookIconDrawable.Icon.ADD_PAGE,"Text note on selection");
             add(Action.COPY_TEXT,NotebookIconDrawable.Icon.COPY,"Copy selected text");
             add(Action.LOOKUP,NotebookIconDrawable.Icon.DICTIONARY,"Look up selected text");
             add(Action.CLEAR_SELECTION,NotebookIconDrawable.Icon.CLOSE,"Clear text selection");
-            order=new View[]{grip,button(Action.ORIENTATION),button(Action.TEXT_STYLE),button(Action.OUTLINE),button(Action.SEARCH_BOOK),button(Action.BOOKMARK),button(Action.NOTES),button(Action.HANDWRITE),button(Action.WINDOWS),button(Action.ZEN),
+            order=new View[]{grip,button(Action.ORIENTATION),button(Action.TEXT_STYLE),button(Action.OUTLINE),button(Action.SEARCH_BOOK),button(Action.BOOKMARK),button(Action.READING_NOTES),button(Action.ZEN),
+                button(Action.NOTES),button(Action.AI_CHAT),button(Action.OPEN_BROWSER),button(Action.OPEN_EBOOK),
                 button(Action.HIGHLIGHT),button(Action.TEXT_NOTE),button(Action.COPY_TEXT),button(Action.LOOKUP),button(Action.CLEAR_SELECTION)};
         }else{
-            add(Action.AI_CHAT, NotebookIconDrawable.Icon.AI_CHAT, "Open chats and minimized chat windows");
             add(Action.ADD_PAGE, NotebookIconDrawable.Icon.ADD_PAGE, "Add page");
             add(Action.PEN, NotebookIconDrawable.Icon.PEN, "Pen");
             add(Action.ERASER, NotebookIconDrawable.Icon.ERASER, "Eraser");
             add(Action.LASSO, NotebookIconDrawable.Icon.LASSO, "Lasso: select and move ink");
             order = new View[] {grip, button(Action.ORIENTATION), button(Action.PEN), button(Action.ERASER), button(Action.LASSO),
-                button(Action.ADD_PAGE), button(Action.OUTLINE), button(Action.AI_CHAT), button(Action.ZEN), button(Action.NOTES), button(Action.WINDOWS)};
+                button(Action.ADD_PAGE), button(Action.OUTLINE), button(Action.ZEN), button(Action.AI_CHAT), button(Action.NOTES),
+                button(Action.OPEN_BROWSER), button(Action.OPEN_EBOOK)};
         }
         popup = new PopupWindow(content, 0, 0, false);
         // A dedicated higher application sublayer keeps tools above notes, status and selection panels regardless of show order.

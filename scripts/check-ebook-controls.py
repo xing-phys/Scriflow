@@ -89,6 +89,10 @@ try:
     (ROOT/'build/ebook-reader-floating-android.png').write_bytes(adb('exec-out','screencap','-p').stdout)
     native_tap('Expand tools; drag to move')
     value=chrome(lambda v:not v['toolboxCollapsed'])
+    names={control['name'] for control in value['toolboxControls']}
+    assert {'Open browser window','Open ebook window','Open notes and minimized windows',
+            'Open chats and minimized chat windows','Bookmarks and reading notes'} <= names, names
+    assert 'Handwritten note' not in names and 'Open workspace window' not in names, names
     grip=next(c for c in value['toolboxControls'] if c['name'].startswith('Collapse tools;'))
     old_y=grip['y'];target_y=int(value['height']*(.6 if old_y<value['height']/3 else .2))
     adb('shell','input','swipe',str(grip['x']+grip['width']//2),str(grip['y']+grip['height']//2),str(value['width']//2),str(target_y),'550')

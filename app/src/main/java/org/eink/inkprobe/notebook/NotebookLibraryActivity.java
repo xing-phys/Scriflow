@@ -38,6 +38,7 @@ import org.eink.inkprobe.R;
 public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private final boolean ebooksOnly;
     private final List<NotebookEbookStore.Book> ebooks=new ArrayList<>();
+    private List<NotebookCatalog.Folder> ebookFolders = java.util.Collections.emptyList();
     private NotebookEbookStore ebookStore;
     private NotebookSession session;
     private GridView rows;
@@ -82,7 +83,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         currentFolder = saved == null ? 0 : saved.getInt("folder", 0);
         inTrash = saved != null && saved.getBoolean("trash", false);
         if (saved != null && saved.getBoolean("selecting", false)) selection.restore(saved.getIntArray("selectedNotebooks"));
-        session = NotebookSession.get(this);
+        if (!ebooksOnly) session = NotebookSession.get(this);
         ebookStore=new NotebookEbookStore(getFilesDir());
         if(saved!=null&&saved.getBoolean("selecting",false))selection.restoreBooks(saved.getStringArray("selectedEbooks"));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -108,7 +109,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         path.setTextColor(Color.BLACK); path.setPadding(dp(8), 0, dp(8), 0);
         path.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 7));
         path.setOnClickListener(v -> { if (inTrash) navigate(0, false); else {
-            NotebookCatalog.Folder folder = NotebookFolders.find(session.folders(), currentFolder);
+            NotebookCatalog.Folder folder = NotebookFolders.find(folders(), currentFolder);
             if (folder != null) navigate(folder.parentId, false);
         }});
         LinearLayout.LayoutParams pathSpace = new LinearLayout.LayoutParams(0, dp(34), 1);
@@ -224,31 +225,25 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private void refresh() {
         busy = true;
         final int request = ++generation;
+        if (ebooksOnly) {
+            NotebookEbookTasks.run(ebookStore::list, (books, error) -> {
+                if (!active || request != generation) return;
+                if (error != null) { busy = false; render(); showProblem(error); return; }
+                ebooks.clear(); ebooks.addAll(books);
+                NotebookEbookTasks.run(() -> ebookStore.folders(books), (folders, folderError) -> {
+                    if (!active || request != generation) return;
+                    if (folderError == null) ebookFolders = folders;
+                    busy = false; render();
+                    if (folderError == null) restoreDialogDraft(); else showProblem(folderError);
+                });
+            });
+            return;
+        }
         session.list((page, error) -> {
             if (!active || request != generation) return;
-            if (!ebooksOnly) {
-                busy = false;
-                render();
-                if (error == null) restoreDialogDraft(); else showProblem(error);
-                return;
-            }
-            Set<Integer> folders=new HashSet<>();for(NotebookCatalog.Folder folder:session.folders())folders.add(folder.id);
-            NotebookEbookTasks.run(()->{
-                List<NotebookEbookStore.Book> books=ebookStore.list();
-                boolean moved = false;
-                for (NotebookEbookStore.Book book : books) {
-                    if (error == null && book.folderId != 0 && !folders.contains(book.folderId)) {
-                        ebookStore.move(book.id, 0);
-                        moved = true;
-                    }
-                }
-                return moved ? ebookStore.list() : books;
-            },(books,bookError)->{
-                if(!active||request!=generation)return;
-                ebooks.clear();if(books!=null)ebooks.addAll(books);
-                busy=false;render();
-                if(error!=null)showProblem(error);else if(bookError!=null)showProblem(bookError);else restoreDialogDraft();
-            });
+            busy = false;
+            render();
+            if (error == null) restoreDialogDraft(); else showProblem(error);
         });
     }
 
@@ -260,7 +255,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             : NotebookSettings.landscape(this) ? 2 : 1;
         rows.setNumColumns(columns); rows.setVerticalSpacing(dp(thumbnails ? 4 : 6));
         if (!inTrash) {
-            for (NotebookCatalog.Folder folder : session.folders()) if (folder.parentId == currentFolder) items.add(folder);
+            for (NotebookCatalog.Folder folder : folders()) if (folder.parentId == currentFolder) items.add(folder);
         }
         int trashed = 0, count = 0;
         if (!ebooksOnly) {
@@ -279,7 +274,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         selection.retain(items); updateSelectionBar();
         path.setText(inTrash ? "Trash ›" : currentFolder == 0
             ? collectionName()
-            : "‹ " + NotebookFolders.path(session.folders(), currentFolder));
+            : "‹ " + NotebookFolders.path(folders(), currentFolder));
         path.setEnabled(inTrash || currentFolder != 0);
         String trashLabel = "Trash (" + trashed + ")";
         trashButton.setContentDescription(trashLabel); trashButton.setTooltipText(trashLabel);
@@ -295,9 +290,10 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private boolean hasFolder(int id) {
-        for (NotebookCatalog.Folder folder : session.folders()) if (folder.id == id) return true;
-        return false;
+        return NotebookFolders.find(folders(), id) != null;
     }
+
+    private List<NotebookCatalog.Folder> folders() { return ebooksOnly ? ebookFolders : session.folders(); }
 
     private String collectionName() {
         return getString(ebooksOnly ? R.string.desktop_ebooks : R.string.desktop_bookshelf);
@@ -347,12 +343,13 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         if (!canAct() || selection.size() == 0 || !inTrash) return;
         final List<Integer> ids=selection.notebooks();final List<String> books=selection.ebooks();
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Permanently delete "+selection.size()+" selected items?")
-            .setMessage("Delete selected notebooks and ebook reading data permanently? The original tablet ebook files and linked handwritten notebooks are kept unless those notebooks are also selected. This cannot be undone.")
+            .setMessage(ebooksOnly ? "Delete the selected ebooks and their reading data? Original files are kept. This cannot be undone."
+                : "Delete the selected notebooks and their pages? This cannot be undone.")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete permanently",(choice,which)->manageSelection(ids,books,null,0)).create();showStaticDialog(dialog);
     }
     private void moveSelection() {
         if (!canAct() || selection.size() == 0) return;
-        List<NotebookCatalog.Folder> folders = session.folders();
+        List<NotebookCatalog.Folder> folders = folders();
         String[] names = new String[folders.size() + 1]; names[0] = collectionName() + " (no folder)";
         for (int i = 0; i < folders.size(); i++) names[i + 1] = NotebookFolders.path(folders, folders.get(i).id);
         AlertDialog menu = new AlertDialog.Builder(this).setTitle("Move selected items")
@@ -421,14 +418,14 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             if(book.trashed){
                 if(which==0)changeBook(()->ebookStore.trash(book.id,false));
                 else{AlertDialog confirm=new AlertDialog.Builder(this).setTitle("Permanently delete “"+book.title+"”?")
-                    .setMessage("The private ebook and its reading data will be deleted. The original tablet file and linked handwritten notebooks are kept.")
+                    .setMessage("The private ebook and its reading data will be deleted. The original tablet file is kept.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete permanently",(d,n)->changeBook(()->ebookStore.purge(book.id))).create();showStaticDialog(confirm);}
             }else if(which==0){
                 EditText input=new EditText(this);input.setSingleLine(true);input.setText(book.title);input.selectAll();
                 AlertDialog rename=new AlertDialog.Builder(this).setTitle("Rename ebook").setView(input).setNegativeButton("Cancel",null)
                     .setPositiveButton("Rename",(d,n)->{String label=input.getText().toString();changeBook(()->ebookStore.rename(book.id,label));}).create();showStaticDialog(rename);
             }else if(which==1){
-                 List<NotebookCatalog.Folder> folders=session.folders();String[] names=new String[folders.size()+1];names[0]=collectionName()+" (no folder)";
+                 List<NotebookCatalog.Folder> folders=folders();String[] names=new String[folders.size()+1];names[0]=collectionName()+" (no folder)";
                 for(int i=0;i<folders.size();i++)names[i+1]=NotebookFolders.path(folders,folders.get(i).id);
                 AlertDialog move=new AlertDialog.Builder(this).setTitle("Move ebook").setItems(names,(d,n)->changeBook(()->ebookStore.move(book.id,n==0?0:folders.get(n-1).id))).setNegativeButton("Cancel",null).create();showStaticDialog(move);
             }else changeBook(()->ebookStore.trash(book.id,true));
@@ -451,35 +448,36 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
     private void createFolder() {
         if (!canAct()) return;
-        nameDialog("New folder", "", 0, name -> change(callback -> session.createFolder(name, currentFolder, callback)));
+        newFolderDialog("");
+    }
+    private void newFolderDialog(String existing) {
+        nameDialog("New folder", existing, 0, name -> {
+            int parent = currentFolder;
+            editFolder(() -> ebookStore.createFolder(name, parent), callback -> session.createFolder(name, parent, callback));
+        });
+    }
+    private void renameFolderDialog(NotebookCatalog.Folder folder, String existing) {
+        nameDialog("Rename folder", existing, folder.id, name -> editFolder(
+            () -> ebookStore.renameFolder(folder.id, name), callback -> session.renameFolder(folder.id, name, callback)));
     }
     private void folderActions(NotebookCatalog.Folder folder, View anchor) {
         if (!canAct()) return;
         showActions(anchor,
-            NotebookActionBar.action(NotebookIconDrawable.Icon.PEN, "Rename folder", () -> nameDialog("Rename folder", folder.name, folder.id,
-                name -> change(callback -> session.renameFolder(folder.id, name, callback)))),
-            NotebookActionBar.action(NotebookIconDrawable.Icon.DELETE, "Remove folder (keep items)", () -> removeFolder(folder)));
+            NotebookActionBar.action(NotebookIconDrawable.Icon.PEN, "Rename folder", () -> renameFolderDialog(folder, folder.name)),
+            NotebookActionBar.action(NotebookIconDrawable.Icon.DELETE, "Remove folder (keep items)", () -> editFolder(
+                () -> ebookStore.deleteFolder(folder.id), callback -> session.deleteFolder(folder.id, callback))));
     }
 
-    private void removeFolder(NotebookCatalog.Folder folder) {
+    private void editFolder(BookEdit ebookEdit, Consumer<NotebookSession.Callback> noteEdit) {
         if (!canAct()) return;
-        busy = true; clearPreviews(); final int request = generation;
-        session.deleteFolder(folder.id, (page, error) -> {
-            if (error != null) {
-                if (active && request == generation) { busy = false; render(); showProblem(error); }
-                return;
-            }
-            // Catalog and ebook metadata are independent. Move ebook references before
-            // reloading the shelf; an interrupted move leaves each ebook recoverable at root.
-            NotebookEbookTasks.run(() -> {
-                for (NotebookEbookStore.Book book : ebookStore.list())
-                    if (book.folderId == folder.id) ebookStore.move(book.id, folder.parentId);
-                return null;
-            }, (ignored, failure) -> {
-                if (active && request == generation) {
-                    busy = false; refresh(); if (failure != null) showProblem(failure);
-                }
-            });
+        if (ebooksOnly) { changeBook(ebookEdit); return; }
+        // Capture any still-shared legacy paths before the first edit in Notebooks.
+        busy = true;
+        int request = generation;
+        NotebookEbookTasks.run(() -> { ebookStore.preserveLegacyFolders(); return null; }, (ignored, error) -> {
+            if (!active || request != generation) return;
+            busy = false;
+            change(noteEdit);
         });
     }
 
@@ -985,9 +983,9 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             catch (IllegalArgumentException error) { field.setError(error.getMessage()); return; }
             if (title.toLowerCase(java.util.Locale.ROOT).contains("folder")) {
                 int parent = currentFolder;
-                if (notebookId != 0) { NotebookCatalog.Folder existingFolder = NotebookFolders.find(session.folders(), notebookId);
+                if (notebookId != 0) { NotebookCatalog.Folder existingFolder = NotebookFolders.find(folders(), notebookId);
                     if (existingFolder != null) parent = existingFolder.parentId; }
-                for (NotebookCatalog.Folder folder : session.folders()) if (folder.id != notebookId && folder.parentId == parent && folder.name.equalsIgnoreCase(name)) {
+                for (NotebookCatalog.Folder folder : folders()) if (folder.id != notebookId && folder.parentId == parent && folder.name.equalsIgnoreCase(name)) {
                     field.setError("A folder with this name already exists"); return;
                 }
             }
@@ -1014,12 +1012,12 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         Bundle restored = dialogDraft; dialogDraft = null;
         if ("create".equals(restored.getString("kind"))) createDialog(restored);
         else if ("folderCreate".equals(restored.getString("kind"))) {
-            nameDialog("New folder", restored.getString("name", ""), 0, name -> change(callback -> session.createFolder(name, currentFolder, callback)));
+            newFolderDialog(restored.getString("name", ""));
         } else if ("folderRename".equals(restored.getString("kind"))) {
             int id = restored.getInt("notebookId");
-            if (hasFolder(id)) nameDialog("Rename folder", restored.getString("name", ""), id,
-                name -> change(callback -> session.renameFolder(id, name, callback)));
-        } else if ("rename".equals(restored.getString("kind"))) {
+            NotebookCatalog.Folder folder = NotebookFolders.find(folders(), id);
+            if (folder != null) renameFolderDialog(folder, restored.getString("name", ""));
+        } else if (!ebooksOnly && "rename".equals(restored.getString("kind"))) {
             for (NotebookCatalog.Entry entry : session.entries()) if (entry.id == restored.getInt("notebookId")) {
                 renameNotebook(entry, restored.getString("name", entry.name)); break;
             }
@@ -1031,6 +1029,11 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void showProblem(Exception error) {
+        if (ebooksOnly) {
+            status.setText(error.getMessage() + " · Retry");
+            status.setOnClickListener(view -> { if (canAct()) refresh(); });
+            return;
+        }
         if (error instanceof NotebookLibrary.NotebookUnavailableException) {
             message("Notebook unavailable", error.getMessage());
             return;
@@ -1086,7 +1089,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         if (selection.active()) { cancelSelection(); return; }
         if (inTrash) { navigate(0, false); return; }
         if (currentFolder != 0) {
-            NotebookCatalog.Folder folder = NotebookFolders.find(session.folders(), currentFolder);
+            NotebookCatalog.Folder folder = NotebookFolders.find(folders(), currentFolder);
             navigate(folder == null ? 0 : folder.parentId, false); return;
         }
         super.onBackPressed(); overridePendingTransition(0, 0);

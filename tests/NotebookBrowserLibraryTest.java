@@ -63,6 +63,12 @@ public final class NotebookBrowserLibraryTest {
         check(!restored.restore("garbage")&&!restored.restore(stored+"x")&&restored.items.size()==12,"damaged tab data cannot replace current tabs");
         restored.clear();check(restored.items.stream().allMatch(tab->tab.home&&tab.url.isEmpty()),"data clearing removes restorable tab addresses");
         for(NotebookBrowserTabs.Tab tab:new ArrayList<>(restored.items))restored.close(tab.id);check(restored.items.size()==1&&restored.current().home,"closing the last tab yields a usable start page");
+        NotebookBrowserTabs companion = restored.fork();
+        NotebookBrowserTabs.Tab main = restored.current(), added = companion.add();
+        added.url = "https://example.org/companion";
+        check(restored.find(added.id) == added && restored.current() == main, "A companion adds a shared tab with its own selection");
+        restored.close(added.id);
+        check(companion.find(added.id) == null && companion.current() == main, "Closing a shared tab invalidates its selection in another view");
     }
     private static void search(){
         check(NotebookBrowserAddress.destination("example.org/path",0).equals("https://example.org/path"),"address still opens directly");

@@ -125,16 +125,6 @@ final class NotebookAiWindows {
         NotebookAiWorkspace.Window deleted=workspace.session(sessionId);if(deleted==null)return;
         NotebookAiChat view=windows.get(deleted.pane.notebookId);if(view!=null)view.close();else{workspace.close(deleted);persist();listener.workspaceChanged();}
     }
-    void newFloating() {
-        resume();
-        trayAction(() -> open(NotebookAiSettings.publicConfig(activity),null,false));
-    }
-    void addMinimizedChoices(List<String> names, List<Runnable> actions) {
-        for (NotebookAiWorkspace.Window window : workspace.windows()) if (window.pane.collapsed) {
-            names.add("Restore chat · " + windowName(window));
-            actions.add(() -> trayAction(() -> restore(window)));
-        }
-    }
     private void trayAction(Runnable action){if(!listener.allowed()||!listener.contactStart())return;for(NotebookAiChat chat:windows.values())chat.saveDraft();tray.hide();action.run();listener.contactEnd();}
     private void open(NotebookAiConfig config,String sessionId,boolean rebind){
         if(suspended)return;

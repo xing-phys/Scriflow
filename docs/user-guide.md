@@ -77,22 +77,16 @@ keep their original coordinates and PDF printing scale.
 ## Ebooks and adjustable text
 
 Open a DRM-free EPUB, MOBI/AZW3, FB2, zipped FB2, CBZ, HTML or TXT file
-from **Files**, or from Android's Open with / Share menus. Ebooks appear beside PDFs and notes, with
-shared folders, selection and Trash.
+from **Files**, or from Android's Open with / Share menus. Browse your books in
+**Ebooks**, with its own folders, selection and Trash.
 The movable icon toolbox provides text/layout settings, contents, search,
-bookmarks and notes; floating corner bars provide page navigation and status.
-Select text to
-highlight, add a note, copy or use Eudic. Progress follows text locations.
+bookmarks and notes. Floating corner bars provide page navigation and status.
+Select text to highlight, add a text note, copy or use Eudic. Progress follows
+text locations.
 Set English and Chinese defaults under **Settings → Ebook typography**.
-New DjVu imports open as fixed-page notebooks with the PDF reading and pen
-tools. [Ebook and DjVu guide](ebook-reading.md)
-
-The **pen icon** opens an ordinary native notebook linked to the selected passage.
-Use Android Back to return, or Notes to reopen handwriting and return to its
-text. **More → Write on a fixed copy of this view** creates a one-page PDF for
-direct writing on the current layout. This captures only the visible view.
-See [Books and adjustable text](ebook-reading.md) for the complete controls,
-backup/export behavior and format limits. Open PDFs from Files to create PDF notebooks.
+DjVu files open in Ebooks and can be exported as PDF notebooks. Handwritten
+notebooks and fixed copies from earlier releases are in Notebooks.
+[Ebook and DjVu guide](ebook-reading.md)
 
 ## Browser and saved websites
 
@@ -114,8 +108,10 @@ a note adds its writing buttons to this same panel; minimizing or closing all
 notes hides the writing row. Browser buttons stay in place, and one compact
 dotted grip collapses every tool. Time, battery and Wi-Fi stay at the top-right while controls
 collapse. Zen replaces them with the same small rounded clock tab used in notes.
-The toolbox's overlapping-window icon opens floating or split notes; use a note's
-corner menu → Position to dock it beside the browser. Online and saved pages share
+The toolbox has dedicated Notes, AI chat, Browser and Ebooks buttons. Use a
+window's corner menu → Position to dock it. Browser windows have the same start
+page, tabs, pinned websites and offline copies as the main Browser, with one
+row of controls along the bottom. Online and saved pages share
 these open notes, their positions and minimized state, including across app
 restarts. Both split and floating editors keep their corner controls; width
 settings appear above notes. Eudic's floating lookup keeps browser notes visible. Closing or minimizing a

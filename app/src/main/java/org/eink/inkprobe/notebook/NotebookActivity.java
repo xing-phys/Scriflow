@@ -430,26 +430,24 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     String baseBook() { return null; }
     protected void ebookEditorVisible(boolean visible) { }
     protected final boolean hasWindowEditor() { return independentEditorId != 0; }
-    protected final void showWindowChooser() { documentWindows.chooser(); }
-    void chooseWindowNote() { openCompanion(true); }
-    void chooseWindowChat() { aiWindows.newFloating(); }
-    void addMinimizedWindowChoices(List<String> names, List<Runnable> actions) {
-        for (NotebookWorkspace.Pane pane : workspace.panes()) if (pane.collapsed) {
-            names.add("Restore note · " + notebookName(pane.notebookId));
-            actions.add(() -> trayAction(() -> reopenNote(pane)));
+    final void workspaceWindowTool(NotebookFloatingTools.Action action, View anchor, Rect tools, boolean vertical) {
+        if (!workspaceInteractive()) return;
+        if (action != NotebookFloatingTools.Action.AI_CHAT) aiWindows.hideTray();
+        if (action != NotebookFloatingTools.Action.NOTES && noteTray != null) noteTray.hide();
+        switch (action) {
+            case NOTES: toggleNotes(anchor, tools, vertical); break;
+            case AI_CHAT: aiWindows.toggle(anchor, tools, vertical); break;
+            case OPEN_BROWSER: documentWindows.browsers(); break;
+            case OPEN_EBOOK: documentWindows.books(); break;
+            default: break;
         }
-        aiWindows.addMinimizedChoices(names,actions);
     }
     NotebookMicrophone windowMicrophone() { return documentWindows.microphone(); }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (!documentWindows.permissionResult(request)) super.onRequestPermissionsResult(request,permissions,results);
     }
-    void openLinkedWindowNote(int id) {
-        if (!workspaceInteractive() || id <= 0) return;
-        NotebookWorkspace.Pane existing = workspace.find(id);
-        if (existing != null) { reopenNote(existing); return; }
-        if (independentWithoutEditor()) { openIndependentNote(id); return; }
-        if (notebookName(id) != null) changeWorkspace(() -> addWorkspacePane(id,NotebookWorkspace.Position.FLOATING));
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (!documentWindows.pickerResult(request, result, data)) super.onActivityResult(request, result, data);
     }
     long documentWindowRaised() {
         frontNote = null;
@@ -1630,13 +1628,16 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void performToolAction(NotebookFloatingTools.Action action) {
+        switch (action) {
+            case NOTES: case AI_CHAT: case OPEN_BROWSER: case OPEN_EBOOK:
+                workspaceWindowTool(action, floatingTools.button(action), floatingTools.bounds(), floatingTools.isVertical());
+                return;
+            default: break;
+        }
         if(action!=NotebookFloatingTools.Action.AI_CHAT&&aiWindows!=null)aiWindows.hideTray();
         if (!workspaceInteractive()) return;
-        if (action == NotebookFloatingTools.Action.WINDOWS) { showWindowChooser(); return; }
         if (independentWithoutEditor()) {
-            if (action == NotebookFloatingTools.Action.AI_CHAT) toggleAiChat();
-            else if (action == NotebookFloatingTools.Action.NOTES) toggleNotes();
-            else if (action == NotebookFloatingTools.Action.ORIENTATION) {
+            if (action == NotebookFloatingTools.Action.ORIENTATION) {
                 if(noteTray!=null)noteTray.hide();floatingTools.setVertical(!floatingTools.isVertical());
                 getPreferences(MODE_PRIVATE).edit().putBoolean("toolsVertical",floatingTools.isVertical()).apply();
             } else if (action == NotebookFloatingTools.Action.COLLAPSE) {
@@ -1648,8 +1649,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             return;
         }
         switch (action) {
-            case AI_CHAT: toggleAiChat(); break;
-            case NOTES: toggleNotes(); break;
             case ADD_PAGE: addPage(); break;
             case PEN: selectTool(NotebookInk.Tool.PEN); break;
             case ERASER: selectTool(NotebookInk.Tool.ERASER); break;
@@ -1708,10 +1707,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (resume) ink.pauseForEdit();
         floatingTools.reflowBrowserControls();
         if (resume && shownError == null) { ink.redrawAfterOverlayChange(); ink.start(); }
-    }
-    private void toggleAiChat(){
-        if(!workspaceInteractive()||aiWindows==null)return;if(noteTray!=null)noteTray.hide();
-        aiWindows.toggle(floatingTools.button(NotebookFloatingTools.Action.AI_CHAT),floatingTools.bounds(),floatingTools.isVertical());
     }
     private void chooseAiNotebook(NotebookAiChat chat){
         if(aiNotebookPicker!=null){chat.optionsFinished();return;}
@@ -3461,20 +3456,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         } else mutation.run();
     }
 
-    private void toggleNotes() {
+    private void toggleNotes(View anchor, Rect tools, boolean vertical) {
         if (!workspaceInteractive()) return;if(aiWindows!=null)aiWindows.hideTray();
         if (independentWithoutEditor()) {
             if (workspace.panes().isEmpty()) { openCompanion(true); return; }
             if (noteTray.showing()) noteTray.hide();
-            else noteTray.show(workspaceRoot, floatingTools.button(NotebookFloatingTools.Action.NOTES),
-                floatingTools.bounds(), floatingTools.isVertical(), workspace.panes());
+            else noteTray.show(workspaceRoot, anchor, tools, vertical, workspace.panes());
             return;
         }
         if (workspace.panes().size() == 1 && !workspace.panes().get(0).collapsed) { openCompanion(false); return; }
         pauseForEdit();
         if (noteTray.showing()) noteTray.hide();
-        else noteTray.show(workspaceRoot, floatingTools.button(NotebookFloatingTools.Action.NOTES),
-            floatingTools.bounds(), floatingTools.isVertical(), workspace.panes());
+        else noteTray.show(workspaceRoot, anchor, tools, vertical, workspace.panes());
         resumeThen(() -> {});
     }
 

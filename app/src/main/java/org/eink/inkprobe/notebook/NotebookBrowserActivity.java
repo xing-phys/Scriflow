@@ -53,7 +53,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private android.widget.ScrollView tabScroll;
     private NotebookBrowserHome startPage;
     private boolean home, startupHome;
-    private final NotebookBrowserTabs tabs = new NotebookBrowserTabs();
+    private NotebookBrowserTabs tabs;
+    private NotebookBrowserTabStore tabStore;
+    private final Runnable sharedTabsChanged = this::syncSharedTabs;
     private final java.util.Map<String, NotebookBrowserEngine> engines = new java.util.HashMap<>();
     private final java.util.Map<String, String> popupParents = new java.util.HashMap<>();
     private NotebookBrowserIconButton tabButton;
@@ -81,7 +83,16 @@ public class NotebookBrowserActivity extends NotebookActivity {
         offline = getIntent().hasExtra(SAVED_ID);
         startupHome = state == null ? !getIntent().hasExtra(INITIAL_URL) : state.getBoolean("startupHome", false);
         NotebookBrowserData.owner(dataReset);
-        if (!offline) { if (state != null) restoreTabs(state.getBundle("tabs")); else tabs.restore(getSharedPreferences("browser-tabs", MODE_PRIVATE).getString("tabs", null)); }
+        boolean restoreTab = false;
+        if (offline) tabs = new NotebookBrowserTabs();
+        else {
+            tabStore = NotebookBrowserTabStore.get(this);
+            tabs = tabStore.open();
+            tabStore.observe(sharedTabsChanged);
+            Bundle savedTabs = state == null ? null : state.getBundle("tabs");
+            String selected = savedTabs == null ? null : savedTabs.getString("selected");
+            if (tabs.find(selected) != null) { tabs.select(selected); restoreTab = true; }
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setWindowAnimations(0);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
@@ -143,8 +154,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         tools.addView(toolIcon(NotebookIconDrawable.Icon.SETTINGS, "Browser data settings", this::openBrowserData));
         NotebookIconButton notes = workspaceToolButton(NotebookFloatingTools.Action.NOTES);
         notes.setContentDescription("Floating or split notes"); notes.setTooltipText("Floating or split notes"); tools.addView(notes);
-        tools.addView(workspaceToolButton(NotebookFloatingTools.Action.WINDOWS));
         tools.addView(workspaceToolButton(NotebookFloatingTools.Action.AI_CHAT));
+        tools.addView(workspaceToolButton(NotebookFloatingTools.Action.OPEN_BROWSER));
+        tools.addView(workspaceToolButton(NotebookFloatingTools.Action.OPEN_EBOOK));
         tools.addView(toolIcon(NotebookIconDrawable.Icon.FONT_SIZE, "Browser content size", this::chooseContentSize));
         controls.addView(tools, new LinearLayout.LayoutParams(-1, -2));
         status = label("", 12); status.setMaxLines(3); status.setVisibility(View.GONE);
@@ -168,7 +180,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (offline) hint.setText("Opening offline copy…");
         content.addView(hint, new FrameLayout.LayoutParams(-1, -1));
         if (!offline) {
-            startPage = new NotebookBrowserHome(this, new NotebookBrowserHome.Actions() {
+            startPage = new NotebookBrowserHome(this, false, new NotebookBrowserHome.Actions() {
                 public void open(String value) { try { navigate(NotebookBrowserAddress.destination(value, searchEngine())); } catch (IllegalArgumentException error) { message("Website address", error.getMessage()); } }
                 public void add() { NotebookBrowserActivity.this.bookmarks(false, true); }
                 public void manage(NotebookBrowserLibrary.Link link) { pinnedActions(link); }
@@ -183,6 +195,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
                     catch (IllegalStateException error) { message("Tabs", error.getMessage()); }
                 }
                 public void savedWebsites() { NotebookBrowserActivity.this.savedWebsites(); }
+                public void openSaved(String id) {
+                    if (!waitForSave()) startActivity(new Intent(NotebookBrowserActivity.this, NotebookBrowserActivity.class).putExtra(SAVED_ID, id));
+                }
                 public void exitToHome() { NotebookBrowserActivity.this.exitToHome(); }
                 public void openTab(String id) { openHomeTab(id); }
                 public void closeTab(String id) { closeHomeTab(id); }
@@ -199,11 +214,10 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (state != null) { restoreX = state.getInt("scrollX"); restoreY = state.getInt("scrollY"); restoreScroll = true; }
         if (offline) loadSavedPage(getIntent().getStringExtra(SAVED_ID), state == null ? null : state.getBundle("browserHistory"));
         else {
-            String url = state == null ? (clearedRestore ? null : getIntent().getStringExtra(INITIAL_URL)) : state.getString("currentUrl");
-            if (state != null && !NotebookBrowserAddress.isWebUrl(url) && !tabs.current().home) url = tabs.current().url;
+            String url = state == null ? (clearedRestore ? null : getIntent().getStringExtra(INITIAL_URL)) : restoreTab ? tabs.current().url : null;
             if (NotebookBrowserAddress.isWebUrl(url) && (state == null || !state.getBoolean("home", false))) {
                 home = false; tabs.current().home = false; tabs.current().url = url; createWebView();
-                Bundle history = state == null ? null : state.getBundle("browserHistory");
+                Bundle history = restoreTab && url.equals(state.getString("currentUrl")) ? state.getBundle("browserHistory") : null;
                 if (web != null && history != null && web.restoreState(history) != null) {
                     currentUrl = web.getUrl(); address.setText(currentUrl); hint.setVisibility(View.GONE); startPage.setVisibility(View.GONE);
                     if (!pageState(web).ready && !pageState(web).failed) startPageProgress();
@@ -313,7 +327,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (keyboard != null) keyboard.hideSoftInputFromWindow(address.getWindowToken(), 0);
         startPageProgress(); hint.setVisibility(View.GONE);
         status.setVisibility(View.GONE);
-        status.setText("Loading…"); web.loadUrl(url); updateControls();
+        status.setText("Loading…"); web.loadUrl(url); updateControls(); rememberTabs();
     }
 
     private void history(boolean forward) {
@@ -709,7 +723,10 @@ public class NotebookBrowserActivity extends NotebookActivity {
         state.putLong("browserDataRevision", NotebookBrowserData.revision(this));
         state.putString("currentUrl", currentUrl); state.putBoolean("home", home);
         state.putBoolean("startupHome", startupHome);
-        if (!offline) { state.putBundle("tabs", saveTabs()); rememberTabs(); }
+        if (!offline) {
+            Bundle selected = new Bundle(); selected.putString("selected", tabs.current().id);
+            state.putBundle("tabs", selected); rememberTabs();
+        }
         if (web != null) {
             state.putInt("scrollX", restoreScroll ? restoreX : web.pageScrollX()); state.putInt("scrollY", restoreScroll ? restoreY : web.pageScrollY());
             Bundle history = new Bundle(); web.saveState(history); state.putBundle("browserHistory", history);
@@ -722,6 +739,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (content != null) { content.removeCallbacks(saveReadingPosition); cancelScrollRestore(); }
         if (content != null && previewUpdate != null) content.removeCallbacks(previewUpdate);
         NotebookBrowserData.removeOwner(dataReset);
+        if (tabStore != null) tabStore.remove(sharedTabsChanged);
         ++saveSequence; cancelArchiveTimeout();
         if (pendingSave != null) { abandonQuietly(pendingSave); pendingSave = null; }
         if (offline && web != null) { content.removeView(web); web.stopLoading(); web.destroy(); }
@@ -746,14 +764,30 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (pendingSave != null) { abandonQuietly(pendingSave); pendingSave = null; }
         if (!offline) { tabs.clear(); home = true; currentUrl = null; pageReady = false; loading = false; address.setText(""); rememberTabs(); }
     }
-    private void rememberTabs() { getSharedPreferences("browser-tabs", MODE_PRIVATE).edit().putString("tabs", tabs.encode()).apply(); }
+    private void rememberTabs() { if (tabStore != null) tabStore.save(tabs); }
+
+    private void syncSharedTabs() {
+        if (offline || isDestroyed()) return;
+        boolean selectedClosed = false;
+        for (String id : new java.util.ArrayList<>(engines.keySet())) if (tabs.find(id) == null) {
+            NotebookBrowserEngine page = engines.remove(id);
+            popupParents.remove(id); pageStates.remove(page); content.removeView(page); page.destroy();
+            if (web == page) { web = null; selectedClosed = true; }
+        }
+        if (selectedClosed) {
+            ++saveSequence; cancelArchiveTimeout(); saving = false;
+            if (pendingSave != null) { abandonQuietly(pendingSave); pendingSave = null; }
+            currentUrl = null; showHome(false);
+        } else if (home && startPage != null) startPage.showTabs(tabs.items, tabs.current().id);
+        if (tabButton != null) tabButton.setCount(tabs.items.size());
+        renderTabs();
+    }
+
     private int searchEngine() { return getSharedPreferences("browser-data", MODE_PRIVATE).getInt("search", 0); }
     private void refreshHome() {
         if (startPage == null) return;
         startPage.showTabs(tabs.items, tabs.current().id);
-        NotebookWebsiteTasks.run(() -> new NotebookBrowserLibrary(getFilesDir()).initialize(), (value, error) -> {
-            if (isDestroyed()) return; if (error != null) { message("Browser start page", error.getMessage()); return; } startPage.show(value);
-        });
+        startPage.refresh(() -> !isDestroyed(), error -> message("Browser start page", error));
     }
     private void openHomeTab(String id) {
         NotebookBrowserTabs.Tab tab = tabs.find(id);
@@ -776,12 +810,15 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private void showHome(boolean collapse) {
         if (offline || saving) return;
         if (web != null && !home) NotebookBrowserPreviews.remember(this, web);
-        home = true; if (!startupHome) tabs.current().home = true; if (web != null) { web.onPause(); web.setVisibility(View.GONE); }
+        home = true; if (web != null) { web.onPause(); web.setVisibility(View.GONE); }
         hint.setVisibility(View.GONE); startPage.setVisibility(View.VISIBLE); address.setText(""); title.setText("Browser"); status.setVisibility(View.GONE);
         loading = false; pageReady = false; if (collapse) collapseWorkspaceTools(true); refreshHome(); updateControls(); updateTabButton();
     }
     private void showCurrentPage() {
         if (web == null) { navigate(tabs.current().url); return; }
+        if (NotebookBrowserAddress.isWebUrl(tabs.current().url) && !tabs.current().url.equals(web.getUrl())) {
+            navigate(tabs.current().url); return;
+        }
         home = false; tabs.current().home = false; startPage.setVisibility(View.GONE); hint.setVisibility(View.GONE); web.setVisibility(View.VISIBLE);
         currentUrl = web.getUrl(); address.setText(currentUrl); PageState state = pageState(web); pageReady = state.ready; loading = state.loading; failed = state.failed; status.setVisibility(View.GONE); if (resumed) web.onResume(); updateControls(); updateTabButton();
     }
@@ -789,7 +826,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private void activateTab(String id) {
         if (waitForSave()) return;
         if (id.equals(tabs.current().id) && !startupHome && !home && !tabs.current().home
-                && web != null && engines.get(id) == web) {
+                && web != null && engines.get(id) == web && tabs.current().url.equals(currentUrl)) {
             updateTabButton(); return;
         }
         startupHome = false;
@@ -881,19 +918,6 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (selected) activateTab(tabs.current().id); else updateTabButton();
         renderTabs();
     }
-    private Bundle saveTabs() {
-        Bundle value = new Bundle(); java.util.ArrayList<String> ids = new java.util.ArrayList<>(), urls = new java.util.ArrayList<>(), titles = new java.util.ArrayList<>(); boolean[] starts = new boolean[tabs.items.size()];
-        for (int i = 0; i < tabs.items.size(); i++) { NotebookBrowserTabs.Tab tab = tabs.items.get(i); ids.add(tab.id); urls.add(tab.url); titles.add(tab.title); starts[i] = tab.home; }
-        value.putStringArrayList("ids", ids); value.putStringArrayList("urls", urls); value.putStringArrayList("titles", titles); value.putBooleanArray("homes", starts); value.putString("selected", tabs.current().id); return value;
-    }
-    private void restoreTabs(Bundle value) {
-        if (value == null) return;
-        java.util.ArrayList<String> ids = value.getStringArrayList("ids"), urls = value.getStringArrayList("urls"), titles = value.getStringArrayList("titles"); boolean[] homes = value.getBooleanArray("homes");
-        if (ids == null || urls == null || titles == null || homes == null || ids.size() == 0 || ids.size() > NotebookBrowserTabs.MAX || urls.size() != ids.size() || titles.size() != ids.size() || homes.length != ids.size()) return;
-        java.util.List<NotebookBrowserTabs.Tab> restored = new java.util.ArrayList<>(); java.util.Set<String> seen = new java.util.HashSet<>();
-        for (int i = 0; i < ids.size(); i++) { String id = ids.get(i), url = urls.get(i); if (id == null || !id.matches("[a-f0-9-]{36}") || titles.get(i) == null || titles.get(i).length() > 1024 || !seen.add(id) || url == null || !url.isEmpty() && !NotebookBrowserAddress.isWebUrl(url)) return; NotebookBrowserTabs.Tab tab = new NotebookBrowserTabs.Tab(id); tab.url = url; tab.title = titles.get(i); tab.home = homes[i]; restored.add(tab); }
-        String selected = value.getString("selected"); if (!seen.contains(selected)) return; tabs.items.clear(); tabs.items.addAll(restored); tabs.select(selected);
-    }
     private void bookmarks(boolean current, boolean pin) {
         if (waitForSave()) return;
         String url = offline && savedPage != null ? savedPage.url : !home && web != null ? web.getUrl() : null;
@@ -903,11 +927,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         startActivityForResult(intent, LINKS_RESULT); overridePendingTransition(0, 0);
     }
     private void pinnedActions(NotebookBrowserLibrary.Link link) {
-        shownDialog = new AlertDialog.Builder(this).setTitle(link.title).setItems(new String[]{"Open website", "Edit bookmark", "Move earlier", "Move later", "Unpin"}, (dialog, which) -> {
-            if (which == 0) navigate(link.url);
-            else if (which == 1) startActivityForResult(new Intent(this, NotebookBrowserBookmarksActivity.class).putExtra("edit", true).putExtra("addUrl", link.url), LINKS_RESULT);
-            else NotebookWebsiteTasks.run(() -> { NotebookBrowserLibrary library = new NotebookBrowserLibrary(getFilesDir()); if (which == 4) library.pin(link.id, false); else library.movePin(link.id, which == 2 ? -1 : 1); return null; }, (value, error) -> { if (isDestroyed()) return; if (error != null) message("Pinned websites", error.getMessage()); else refreshHome(); });
-        }).create(); NotebookUi.show(shownDialog);
+        shownDialog = startPage.pinMenu(link, () -> startActivityForResult(new Intent(this, NotebookBrowserBookmarksActivity.class)
+            .putExtra("edit", true).putExtra("addUrl", link.url), LINKS_RESULT), this::refreshHome, error -> message("Pinned websites", error));
+        NotebookUi.show(shownDialog);
     }
     private void openHistory() { if (!waitForSave()) startActivityForResult(new Intent(this, NotebookBrowserHistoryActivity.class), LINKS_RESULT); }
     private void openBrowserData() { if (!waitForSave()) startActivity(new Intent(this, NotebookBrowserDataActivity.class).putExtra("host", currentUrl)); }
