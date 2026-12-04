@@ -45,6 +45,7 @@
         <activity android:name=".notebook.NotebookDesktopInkActivity" android:exported="false" android:screenOrientation="behind"
             android:theme="@style/ScriflowPlannerDialog"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".notebook.NotebookDeepSeekActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize" />
         <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind"
             android:taskAffinity="${applicationId}.ai" />
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->

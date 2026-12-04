@@ -158,3 +158,7 @@ Groovy, SLF4J, JUnit, JCIFS, and HttpClient. Those components are absent from th
 checked-in wrapper JAR. Do not describe the wrapper's license inventory as the
 inventory for a redistributed full toolchain; preserve and review the toolchain's
 own license/notice files if distributing it separately.
+
+## DeepSeek chat demo
+
+Full AI bundles the static client from [deepseek-ai/chat-demo v0.1.4](https://github.com/deepseek-ai/chat-demo/releases/tag/v0.1.4), distributed under MIT. The APK includes the upstream LICENSE in deepseek-extension. The packaged archive SHA-256 is 2b937723466e5d0cce2aa93131e05808e8d48234f93368652bfb26d91b28bad5.

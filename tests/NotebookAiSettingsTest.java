@@ -29,12 +29,24 @@ public final class NotebookAiSettingsTest {
         String url="https://ai.example/v1";NotebookAiModel modelA=new NotebookAiModel("model-a"),modelB=new NotebookAiModel("model-b");
         NotebookAiSettings.save(context,one,"Institute A",url,modelA.id,"key-for-a",Collections.singletonList(modelA),null);
         NotebookAiSettings.save(context,two,"Institute B",url,modelB.id,"key-for-b",Collections.singletonList(modelB),null);
-        check(!one.id.equals(two.id)&&NotebookAiSettings.profiles(context).size()==3,"multiple custom providers keep distinct stable identities");
+        check(!one.id.equals(two.id)&&NotebookAiSettings.profiles(context).size()==4,"multiple custom providers keep distinct stable identities");
         check(NotebookAiSettings.apiKey(context,one).equals("key-for-a")&&NotebookAiSettings.apiKey(context,two).equals("key-for-b"),"same-endpoint providers retain independent encrypted keys");
         check(NotebookAiSettings.models(context,one,url).get(0).id.equals("model-a")&&NotebookAiSettings.models(context,two,url).get(0).id.equals("model-b"),"same-endpoint model selections stay isolated");
         NotebookAiConfig first=NotebookAiSettings.savedModels(context).stream().filter(value->value.providerId.equals(one.id)).findFirst().get();
         NotebookAiSettings.selectModel(context,first);
         check(NotebookAiSettings.publicConfig(context).providerId.equals(one.id)&&NotebookAiSettings.read(context).apiKey.equals("key-for-a"),"switching models selects the correct provider and credential");
+        NotebookAiSettings.Profile deep = NotebookAiSettings.profiles(context).get(0);
+        check(deep.provider == NotebookAiConfig.Provider.DEEPSEEK && !NotebookAiSettings.fullAiAvailable(context,deep),
+            "DeepSeek is listed first and requires its own key");
+        NotebookAiSettings.save(context,deep,deep.name,deep.provider.baseUrl,"","deep-key",null,null);
+        check(NotebookAiSettings.fullAiAvailable(context,deep) && !NotebookAiSettings.fullAiAvailable(context,one),
+            "only an official DeepSeek profile unlocks advanced features");
+        check(NotebookAiSettings.read(context).apiKey.equals("key-for-a"),"adding a Full AI key preserves selected basic billing");
+        NotebookAiSettings.save(context,deep,deep.name,"https://proxy.example/v1","","proxy-key",null,null);
+        check(!NotebookAiSettings.fullAiAvailable(context,deep),"a proxy credential cannot unlock official services");
+        NotebookAiSettings.save(context,deep,deep.name,"https://api.deepseek.com/v1/","","deep-key",null,null);
+        NotebookAiSettings.removeKey(context,deep);
+        check(!NotebookAiSettings.fullAiAvailable(context,deep),"removing the official key locks Full AI");
         NotebookAiSettings.save(context,one,"Renamed institute",url,modelA.id,"",Collections.singletonList(modelA),null);
         check(NotebookAiSettings.name(context,one.id,one.provider).equals("Renamed institute")&&NotebookAiSettings.apiKey(context,one).equals("key-for-a"),"renaming preserves the profile and its credential");
         try { NotebookAiSettings.connection(context,one,"https://other.example/v1","model-a",""); throw new AssertionError("old key reused on changed endpoint"); }

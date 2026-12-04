@@ -224,13 +224,15 @@ final class NotebookAiWindows {
     }
     private void showMenu(NotebookAiWorkspace.Window state,NotebookAiChat chat){
         if(menu!=null){chat.optionsFinished();return;}final int[] choice={-1};menuOwner=chat;
-        String[] standard=NotebookWindowControls.options("chat"),items=Arrays.copyOf(standard,standard.length+1);
+        String[] standard=NotebookWindowControls.options("chat"),items=Arrays.copyOf(standard,standard.length+2);
         items[standard.length]="Copy last AI reply";
+        items[standard.length+1]=NotebookDeepSeekActivity.LABEL;
         menu=new AlertDialog.Builder(activity).setTitle(windowName(state)).setItems(items,(d,index)->choice[0]=index).setNegativeButton("Cancel",null).create();
         menu.setOnDismissListener(d->{menu=null;menuOwner=null;
             if(!suspended&&workspace.find(state.pane.notebookId)!=null){
                 if(choice[0]==0){showPosition(state,chat);return;}
                 if(choice[0]==1)chat.minimize();else if(choice[0]==2)chat.close();else if(choice[0]==standard.length)chat.copyLastReply();
+                else if(choice[0]==standard.length+1)NotebookDeepSeekActivity.choose(activity);
                 else if(choice[0]>=3&&choice[0]<standard.length){workspace.geometry.resize(state.pane,choice[0]==3?-.1f:.1f,choice[0]==4);persist();positionAll();listener.workspaceChanged();}
             }chat.optionsFinished();
         });NotebookUi.show(menu);

@@ -18,9 +18,10 @@ final class NotebookAiLaunchMenu {
     void show(View anchor, BooleanSupplier available, Consumer<Intent> open) {
         if (!available.getAsBoolean() || chooser != null || history != null) return;
         chooser = new AlertDialog.Builder(host).setTitle("AI chat")
-            .setItems(new String[]{"New chat", "Open chat history"}, (dialog, which) -> {
+            .setItems(new String[]{"New chat", "Open chat history", NotebookDeepSeekActivity.LABEL}, (dialog, which) -> {
                 if (!available.getAsBoolean()) return;
                 if (which == 0) open.accept(new Intent(host, NotebookAiActivity.class).putExtra("aiLaunch", "new"));
+                else if (which == 2) NotebookDeepSeekActivity.choose(host);
                 else showHistory(anchor, available, open);
             }).setNegativeButton(android.R.string.cancel, null).create();
         chooser.setOnDismissListener(dialog -> { if (chooser == dialog) chooser = null; });

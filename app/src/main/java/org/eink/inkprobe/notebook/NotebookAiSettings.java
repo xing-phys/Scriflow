@@ -46,16 +46,22 @@ final class NotebookAiSettings {
     }
     static java.util.List<Profile> profiles(Context context){
         SharedPreferences p=prefs(context);java.util.List<Profile> result=new java.util.ArrayList<>();
-        String active=p.getString("activeProfile",p.getString("provider","OPENAI"));
-        for(NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values())if(provider.name().equals(active)
+        String active=p.getString("activeProfile",p.getString("provider","DEEPSEEK"));
+        for(NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values())if(provider==NotebookAiConfig.Provider.DEEPSEEK||provider.name().equals(active)
                 ||p.contains(provider.name()+".url")||p.contains(provider.name()+".model")||p.contains(provider.name()+".key"))
             result.add(legacy(context,provider));
         for(String id:p.getString("profiles.ids","").split("\n")){Profile profile=profile(context,id);if(profile!=null&&!id.equals(profile.provider.name()))result.add(profile);}
-        if(result.isEmpty())result.add(legacy(context,NotebookAiConfig.Provider.OPENAI));
+        result.sort(java.util.Comparator.comparing(profile -> profile.provider != NotebookAiConfig.Provider.DEEPSEEK));
         return result;
     }
+    static boolean fullAiAvailable(Context context, Profile profile) {
+        if (profile == null || profile.provider != NotebookAiConfig.Provider.DEEPSEEK || !hasKey(context, profile)) return false;
+        String base = baseUrl(context, profile);
+        return base.matches("https://api\\.deepseek\\.com(?:/v1)?(?:/chat/completions)?/?");
+    }
+
     static Profile activeProfile(Context context){
-        SharedPreferences p=prefs(context);String id=p.getString("activeProfile",p.getString("provider","OPENAI"));
+        SharedPreferences p=prefs(context);String id=p.getString("activeProfile",p.getString("provider","DEEPSEEK"));
         Profile profile=profile(context,id);return profile==null?legacy(context,provider(context)):profile;
     }
     static Profile addProfile(Context context,NotebookAiConfig.Provider provider,String name)throws IOException{
@@ -79,8 +85,8 @@ final class NotebookAiSettings {
     }
     static String name(Context context,String id,NotebookAiConfig.Provider provider){Profile profile=profile(context,id);return profile==null||profile.provider!=provider?provider.label:profile.name;}
     static NotebookAiConfig.Provider provider(Context context) {
-        try { return NotebookAiConfig.Provider.valueOf(prefs(context).getString("provider","OPENAI")); }
-        catch (IllegalArgumentException error) { return NotebookAiConfig.Provider.OPENAI; }
+        try { return NotebookAiConfig.Provider.valueOf(prefs(context).getString("provider","DEEPSEEK")); }
+        catch (IllegalArgumentException error) { return NotebookAiConfig.Provider.DEEPSEEK; }
     }
     static String baseUrl(Context context,NotebookAiConfig.Provider provider) {
         return prefs(context).getString(provider.name()+".url",provider.baseUrl);
@@ -217,10 +223,12 @@ final class NotebookAiSettings {
         String label=checkedName(name);
         NotebookAiConfig config=connection(context,profile,baseUrl,model,replacementKey);
         if(!config.model.isEmpty())config.validate();
-        SharedPreferences.Editor editor=prefs(context).edit().putString("provider",profile.provider.name()).putString("activeProfile",profile.id)
+        SharedPreferences.Editor editor=prefs(context).edit()
             .putString("profile."+profile.id+".name",label)
             .putString(prefix(profile)+".url",config.baseUrl).putString(prefix(profile)+".model",config.model)
-            .putBoolean(prefix(profile)+".configured",!config.model.isEmpty()).putBoolean("configured",!config.model.isEmpty());
+            .putBoolean(prefix(profile)+".configured",!config.model.isEmpty());
+        if (profile.provider != NotebookAiConfig.Provider.DEEPSEEK || !config.model.isEmpty() || activeProfile(context).id.equals(profile.id))
+            editor.putString("provider",profile.provider.name()).putString("activeProfile",profile.id).putBoolean("configured",!config.model.isEmpty());
         if(selected!=null)editor.putString(libraryKey(profile,config.baseUrl),NotebookAiModelLibrary.encode(selected));
         if(catalog!=null)editor.putString("catalog."+libraryKey(profile,config.baseUrl),NotebookAiModelLibrary.encodeCatalog(catalog));
         if (!config.apiKey.isEmpty()) {

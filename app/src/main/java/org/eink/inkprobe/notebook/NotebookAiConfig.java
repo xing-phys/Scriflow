@@ -9,10 +9,10 @@ import java.security.NoSuchAlgorithmException;
 /** Public connection settings and a transient decrypted credential; never serialize this object. */
 final class NotebookAiConfig {
     enum Provider {
+        DEEPSEEK("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
         OPENAI("OpenAI", "https://api.openai.com/v1", "gpt-6-luna"),
         ANTHROPIC("Anthropic", "https://api.anthropic.com/v1", "claude-sonnet-5-5"),
         GEMINI("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash"),
-        DEEPSEEK("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
         CUSTOM("Custom (OpenAI compatible)", "", "");
 
         final String label, baseUrl, model;

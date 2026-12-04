@@ -6,6 +6,11 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.52.0-alpha.1 — DeepSeek Full AI (2026-12-04)
+
+- Add a DeepSeek workspace with search, citations, URL and file reading, voice input, spoken replies and its own conversation history.
+- Show DeepSeek first in provider settings. Saving a DeepSeek key alone unlocks Full AI and preserves the provider selected for ordinary chat.
+
 ## 0.51.4-rc.1 — Browser security update (2026-12-04)
 
 - Update the built-in browser to Gecko 161.0.1 (`161.0.20261130185826`)

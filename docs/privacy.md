@@ -256,3 +256,5 @@ export firmware metadata and captured diagnostic handwriting when explicitly
 used. These tools are excluded from release entry points. Before sharing a bug
 report, review screenshots, notebook titles, handwriting, device details, and
 logs for personal information. Use a disposable notebook whenever possible.
+
+Full AI uses the bundled DeepSeek client in a dedicated GeckoView page. Voice recordings, text for playback, searches, URLs, messages and selected attachments go to the official DeepSeek API under the DeepSeek profile chosen at launch. The client obtains its credential for each API request from Scriflow and keeps a placeholder in web storage. Its conversation and attachment database is separate from notebook chat history. Full AI’s Data settings manage these chats and archives. Clearing local chats leaves uploaded files on the API service.
