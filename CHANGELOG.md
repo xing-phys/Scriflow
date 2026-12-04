@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.51.3-rc.2 — Notebook access after an unavailable selection (2026-12-04)
+
+- Opening an unavailable notebook leaves Recent Notes and Notebooks usable. You
+  can open or create another notebook without using Retry.
+- Android versionCode 157. [Release notes](docs/releases/0.51.3-rc.2.md)
+
 ## 0.51.3-rc.1 — Document windows and browser content size (2026-12-04)
 
 - Open additional notes, ebooks, chats and websites from the toolbox. Move a

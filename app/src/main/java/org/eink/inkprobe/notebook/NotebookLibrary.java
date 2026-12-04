@@ -13,6 +13,11 @@ import java.util.Set;
 /** Worker-owned notebook catalog and cached books. The legacy notebook always keeps its path. */
 public final class NotebookLibrary {
     private interface Operation { void run() throws IOException; }
+
+    static final class NotebookUnavailableException extends IOException {
+        NotebookUnavailableException(String message) { super(message); }
+    }
+
     private static final int OPEN = 1, CREATE = 2, RENAME = 3;
     private final File directory;
     private final NotebookCatalog catalog;
@@ -223,7 +228,8 @@ public final class NotebookLibrary {
             for (int id : ids) {
                 requireId(id); NotebookCatalog.Entry entry = entries.get(id - 1);
                 int expected = action == BulkAction.RESTORE ? NotebookCatalog.TRASH : NotebookCatalog.ACTIVE;
-                if (entry.status != expected) throw new IOException("A selected notebook is no longer available for that action");
+                if (entry.status != expected)
+                    throw new NotebookUnavailableException("A selected notebook is no longer available for that action");
                 entries.set(id - 1, action == BulkAction.MOVE ? entry.moved(folder)
                     : entry.withStatus(action == BulkAction.TRASH ? NotebookCatalog.TRASH : NotebookCatalog.ACTIVE));
             }
@@ -236,7 +242,7 @@ public final class NotebookLibrary {
             requireCatalog(); requireWritable(); requireId(id);
             NotebookCatalog.Entry entry = state.entries.get(id - 1);
             if (entry.status != (trash ? NotebookCatalog.ACTIVE : NotebookCatalog.TRASH))
-                throw new IOException("This notebook is not available for that action");
+                throw new NotebookUnavailableException("This notebook is not available for that action");
             List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
             entries.set(id - 1, entry.withStatus(trash ? NotebookCatalog.TRASH : NotebookCatalog.ACTIVE));
             saveMetadata(entries, state.folders);
@@ -249,7 +255,7 @@ public final class NotebookLibrary {
             requireCatalog(); requireWritable(); requireId(id);
             NotebookCatalog.Entry entry = state.entries.get(id - 1);
             if (entry.status != NotebookCatalog.TRASH && entry.status != NotebookCatalog.PURGING)
-                throw new IOException("Move this notebook to Trash before permanently deleting it");
+                throw new NotebookUnavailableException("Move this notebook to Trash before permanently deleting it");
             if (entry.status == NotebookCatalog.TRASH) {
                 List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
                 entries.set(id - 1, entry.withStatus(NotebookCatalog.PURGING)); saveMetadata(entries, state.folders);
@@ -268,7 +274,8 @@ public final class NotebookLibrary {
             List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
             for (int id : ids) {
                 requireId(id); NotebookCatalog.Entry entry = entries.get(id - 1);
-                if (entry.status != NotebookCatalog.TRASH) throw new IOException("A selected notebook is no longer in Trash");
+                if (entry.status != NotebookCatalog.TRASH)
+                    throw new NotebookUnavailableException("A selected notebook is no longer in Trash");
                 entries.set(id - 1, entry.withStatus(NotebookCatalog.PURGING));
             }
             saveMetadata(entries, state.folders);
@@ -580,9 +587,12 @@ public final class NotebookLibrary {
     }
 
     private void requireCatalog() throws IOException { if (state == null) throw new IOException("Notebook library has not loaded"); }
-    private void requireId(int id) throws IOException { if (id < 1 || id > state.entries.size()) throw new IOException("Notebook is out of range"); }
-    private void requireActive(int id) throws IOException {
-        if (state.entries.get(id - 1).status != NotebookCatalog.ACTIVE) throw new IOException("Choose a notebook from the bookshelf");
+    private void requireId(int id) throws NotebookUnavailableException {
+        if (id < 1 || id > state.entries.size()) throw new NotebookUnavailableException("Notebook is out of range");
+    }
+    private void requireActive(int id) throws NotebookUnavailableException {
+        if (state.entries.get(id - 1).status != NotebookCatalog.ACTIVE)
+            throw new NotebookUnavailableException("Choose a notebook from the bookshelf");
     }
     private void requireWritable() throws IOException { if (problem != null) throw problem; }
 
@@ -598,6 +608,7 @@ public final class NotebookLibrary {
 
     private void execute(Operation operation) throws IOException {
         try { operation.run(); }
+        catch (NotebookUnavailableException error) { throw error; }
         catch (IOException error) { problem = error; throw error; }
         catch (RuntimeException error) { problem = new IOException("Could not save the notebook library", error); throw problem; }
     }

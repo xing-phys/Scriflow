@@ -13,14 +13,14 @@ public final class NotebookWorkspaceActivationTest {
         String activity = new String(Files.readAllBytes(new File(
             "app/src/main/java/org/eink/inkprobe/notebook/NotebookActivity.java").toPath()), StandardCharsets.UTF_8);
         String fixture = String.join("\n",
-            "import java.io.*; import java.util.*; import org.eink.inkprobe.notebook.NotebookWorkspace;",
+            "package org.eink.inkprobe.notebook; import java.io.*; import java.util.*;",
             "public class WorkspaceActivationFixture {boolean browser;boolean isBrowserWorkspace(){return browser;}",
             "static class NotebookPage {}",
             "static class NotebookViewHistory { byte[] save(int id){return new byte[]{(byte)id};} void clear(){} void restore(int id,byte[] b){} }",
             "static class NotebookScrollStore { static class State {State(int page,double fraction){}} }",
             "static class NotebookViewport {enum Fit {WIDTH}}",
             "static class Tray {void hide(){}}",
-            "static class AIWindows {boolean mainChat(){return true;}boolean retainsMainChat(){return true;}} static class Toast {static final int LENGTH_SHORT=0;static int shown;static Toast makeText(Object context,String text,int duration){return new Toast();}void show(){shown++;}}",
+            "static class AIWindows {boolean mainChat(){return true;}boolean retainsMainChat(){return true;}} static class Toast {static final int LENGTH_SHORT=0,LENGTH_LONG=1;static int shown;static Toast makeText(Object context,String text,int duration){return new Toast();}void show(){shown++;}}",
             "static class NotebookCompanion { static class ReadingView {float zoom,centerX,centerY; ReadingView(float z,float x,float y){zoom=z;centerX=x;centerY=y;} } int hides;final NotebookWorkspace.Pane pane; NotebookCompanion(NotebookWorkspace.Pane p){pane=p;} ReadingView readingView(){return pane.hasView?new ReadingView(pane.zoom,pane.centerX,pane.centerY):null;} void hide(){hides++;}void close(){hide();} }",
             "interface Callback {void complete(NotebookPage page,IOException error);}",
             "final ArrayDeque<Runnable> queue=new ArrayDeque<>(); final List<String> events=new ArrayList<>();",
@@ -42,6 +42,7 @@ public final class NotebookWorkspaceActivationTest {
             "void rememberEditor(){NotebookWorkspace.Pane p=workspace.find(session.id);p.page=activePage;p.hasView=true;p.zoom=1.5f;p.centerX=.6f;p.centerY=.7f;events.add(\"remember\");}",
             "boolean retainEditorFrame(){events.add(\"retain\");return true;} void saveWorkspace(){events.add(\"persist\");}",
             "void showError(IOException error){shownError=error;} void updatePageLabel(){statusNote=session.id;} void layoutWorkspace(){events.add(\"layout\");}",
+            "void relayoutWorkspace(){events.add(\"relayout\");editing=false;editable=session.id;}",
             "void openCanvas(NotebookPage page){openCount++;ink=true;editing=false;editable=session.id;viewport=new NotebookViewport();if(whenReady!=null){Runnable next=whenReady;whenReady=null;queue.add(next);}}",
             "void openWorkspaceCanvas(NotebookPage page){int request=generation;queue.add(()->{if(active&&request==generation)openCanvas(page);});}",
             "void changeWorkspace(Runnable mutation){if(canEdit())mutation.run();}",
@@ -79,9 +80,12 @@ public final class NotebookWorkspaceActivationTest {
             "WorkspaceActivationFixture independent=new WorkspaceActivationFixture();for(int id=2;id<=4;id++)independent.workspace.close(independent.workspace.find(id));independent.independentAi=true;independent.aiWindows=new AIWindows();independent.collapsePane(independent.workspace.find(1),true);check(independent.workspace.panes().isEmpty()&&independent.independentEditorId==0,\"closing the explicitly opened final note leaves no minimized placeholder\");independent.ensureWorkspace();check(independent.workspace.panes().isEmpty(),\"an independent workspace never recreates a previous note\");",
             "WorkspaceActivationFixture browser=new WorkspaceActivationFixture();for(int id=2;id<=4;id++)browser.workspace.close(browser.workspace.find(id));browser.browser=true;browser.independentAi=true;browser.aiWindows=null;browser.collapsePane(browser.workspace.find(1),false);browser.drain();check(browser.workspace.find(1).collapsed,\"browser can minimize its last note without a main AI chat\");",
             "WorkspaceActivationFixture restore=new WorkspaceActivationFixture();for(NotebookWorkspace.Pane p:restore.workspace.panes())p.collapsed=true;restore.reopenNote(restore.workspace.find(2));restore.drain();check(restore.session.id==2&&!restore.workspace.find(2).collapsed&&restore.editable==2,\"restoring a different note makes it the active editor\");restore.workspace.find(2).collapsed=true;restore.reopenNote(restore.workspace.find(2));check(!restore.workspace.find(2).collapsed&&restore.session.id==2,\"restoring the hidden editor retains its identity\");",
+            "WorkspaceActivationFixture unavailable=new WorkspaceActivationFixture();int shown=Toast.shown;unavailable.failure=new NotebookLibrary.NotebookUnavailableException(\"Notebook unavailable\");unavailable.focus(2);unavailable.drain();",
+            "check(unavailable.shownError==null&&unavailable.editable==1&&unavailable.session.id==1,\"unavailable notebook keeps the current editor writable\");",
+            "check(unavailable.events.subList(unavailable.events.size()-2,unavailable.events.size()).equals(Arrays.asList(\"relayout\",\"persist\"))&&Toast.shown==shown+1,\"rejected focus re-lays out the current workspace and shows a local message\");",
             "}", "}");
-        runFixture("WorkspaceActivationFixture", fixture);
-        System.out.println("NotebookWorkspaceActivation: 25 assertions passed (production callbacks, queued writer and surface lifecycle; not device verification).");
+        runFixture("org.eink.inkprobe.notebook.WorkspaceActivationFixture", fixture);
+        System.out.println("NotebookWorkspaceActivation: 27 assertions passed (production callbacks, queued writer and surface lifecycle; not device verification).");
     }
     static void runFixture(String name, String fixture) throws Exception {
         File directory = Files.createTempDirectory("workspace-regression-").toFile();

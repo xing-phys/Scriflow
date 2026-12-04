@@ -700,11 +700,13 @@ final class NotebookSession {
             folders = document.folders(); availableNotebookId = document.availableNotebookId();
             position = document.scrollPosition();
             publishWindow();
-            problem = failure == null ? document.error() : failure;
+            // Keep the action's availability error out of the session's save state.
+            problem = failure == null || failure instanceof NotebookLibrary.NotebookUnavailableException
+                ? document.error() : failure;
             publishNavigation();
             pending.decrementAndGet();
             final NotebookPage snapshot = page;
-            final IOException error = problem;
+            final IOException error = problem == null ? failure : problem;
             final Map<Integer, NotebookPage> savedWindow = window;
             main.post(() -> {
                 deliveredWindow = savedWindow;

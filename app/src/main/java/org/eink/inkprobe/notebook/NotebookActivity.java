@@ -694,7 +694,13 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         session.load((loaded, error) -> {
             if (!active || request != generation) return;
             page = loaded;
-            if (loaded == null) { showError(error); return; }
+            if (loaded == null) {
+                if (error instanceof NotebookLibrary.NotebookUnavailableException) {
+                    Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    finish(); overridePendingTransition(0, 0);
+                } else showError(error);
+                return;
+            }
             session.markOpened(session.notebookId());
             openCanvas(loaded);
             if (error != null) showError(error);
@@ -3665,7 +3671,15 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (noteTray != null) noteTray.hide();
         session.openNotebook(target, (loaded, error) -> {
             changingWorkspace = false;
-            if (error != null) { if (active && request == generation) showError(error); return; }
+            if (error != null) {
+                if (!active || request != generation) return;
+                if (error instanceof NotebookLibrary.NotebookUnavailableException) {
+                    relayoutWorkspace();
+                    saveWorkspace();
+                    Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                } else showError(error);
+                return;
+            }
             saveWorkspace();
             if (!active || request != generation) return;
             viewNotebookId = target; if (independentAi) independentEditorId = target; viewHistory.clear();

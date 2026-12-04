@@ -13,6 +13,7 @@ public final class NotebookShelfTest {
     public static void main(String[] args) throws Exception {
         try {
             foldersTrashAndPreview();
+            unavailableNotebookDoesNotBlockLibrary();
             nestedFolderOperations();
             permanentDeleteLegacyAndReuse();
             purgeCannotTouchOtherDirectories();
@@ -55,6 +56,31 @@ public final class NotebookShelfTest {
         check(cold.folders().isEmpty() && cold.entries().get(0).folderId == 0 && cold.entries().get(1).folderId == 0, "removing folder keeps active and trashed notebooks at root");
         cold.restoreNotebook(1); cold.openNotebook(1);
         check(cold.current().id.equals(first) && cold.current().strokes.size() == 1, "restoring after folder removal preserves writing");
+    }
+
+    private static void unavailableNotebookDoesNotBlockLibrary() throws Exception {
+        File root = root(); NotebookLibrary original = ready(root);
+        original.append(stroke(12));
+        original.createNotebook("Trashed", NotebookPaperSize.A5); original.append(stroke(48));
+        original.trashNotebook(2);
+        byte[] catalog = bytes(root, "library.nbl");
+        byte[] activeInk = bytes(root, "page.nbk"), trashedInk = bytes(root, "notebooks/2/page.nbk");
+
+        NotebookLibrary library = catalog(root);
+        expect(() -> library.openNotebook(2));
+        expect(() -> library.openNotebook(3));
+        expect(() -> library.trashNotebook(2));
+        library.loadCatalog();
+        check(library.error() == null && library.entries().size() == 2, "unavailable notes leave the catalog readable");
+        check(Arrays.equals(catalog, bytes(root, "library.nbl")), "rejected opens leave the catalog untouched");
+        library.openNotebook(1);
+        check(library.current().strokes.get(0).points.get(0).x == 12, "another notebook still opens with its writing");
+        expect(() -> library.openNotebook(2));
+        check(library.error() == null && library.notebookId() == 1, "a rejected switch leaves the previous notebook open");
+        library.createNotebook("New note", NotebookPaperSize.A5);
+        check(library.notebookId() == 3, "another notebook can be created without Retry");
+        check(Arrays.equals(activeInk, bytes(root, "page.nbk")) && Arrays.equals(trashedInk, bytes(root, "notebooks/2/page.nbk")),
+            "opening and creating preserve both original notebooks' writing");
     }
 
     private static void nestedFolderOperations() throws Exception {
@@ -100,6 +126,8 @@ public final class NotebookShelfTest {
         NotebookLibrary empty = catalog(root);
         check(empty.entries().stream().allMatch(e -> e.status == NotebookCatalog.PURGED), "empty bookshelf stays empty across restart");
         check(!new File(root, "page.nbk").exists(), "opening empty bookshelf never invents a legacy notebook");
+        expect(empty::load);
+        check(empty.error() == null, "opening an empty bookshelf leaves note creation available");
         empty.createNotebook("Fresh", NotebookPaperSize.A5); check(empty.current().strokes.isEmpty(), "create works after deleting every notebook");
     }
 

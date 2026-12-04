@@ -1031,6 +1031,10 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void showProblem(Exception error) {
+        if (error instanceof NotebookLibrary.NotebookUnavailableException) {
+            message("Notebook unavailable", error.getMessage());
+            return;
+        }
         status.setText("Couldn’t complete the last action · tap to retry");
         status.setOnClickListener(v -> {
             if (!canAct()) return;
