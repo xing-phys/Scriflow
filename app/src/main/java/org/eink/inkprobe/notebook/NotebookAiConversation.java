@@ -144,16 +144,24 @@ final class NotebookAiConversation {
         paths.add(withAlternatives(Collections.emptyList()));
         return branch.withAlternatives(paths);
     }
-    NotebookAiConversation markReadAloud(String source) {
-        List<Message> next=new ArrayList<>(messages);
-        for(int i=next.size()-1;i>=0;i--){
-            Message m=next.get(i);
-            if(!m.role.equals("assistant"))continue;
-            if(m.origin.endsWith(source))return this;
-            next.set(i,new Message(m.role,m.content,m.images,(m.origin.isEmpty()?"":m.origin+" · ")+source,m.evidence));
-            return new NotebookAiConversation(next,draft,draftImages,draftOrigin,draftEvidence,alternatives);
+    NotebookAiConversation markReadAloud(int index,String source) {
+        if(index<0||index>=messages.size())return this;
+        Message old=messages.get(index);
+        if(!old.role.equals("assistant")||old.origin.contains(source))return this;
+        Message spoken=new Message(old.role,old.content,old.images,
+            (old.origin.isEmpty()?"":old.origin+" · ")+source,old.evidence);
+        List<NotebookAiConversation> branches=new ArrayList<>(alternatives);
+        for(int i=0;i<branches.size();i++){
+            NotebookAiConversation branch=branches.get(i);
+            if(branch.messages.size()>index&&branch.messages.get(index)==old)
+                branches.set(i,branch.replaceTurn(index,spoken,branch.alternatives));
         }
-        return this;
+        return replaceTurn(index,spoken,branches);
+    }
+    private NotebookAiConversation replaceTurn(int index,Message turn,List<NotebookAiConversation> branches) {
+        List<Message> path=new ArrayList<>(messages);
+        path.set(index,turn);
+        return new NotebookAiConversation(path,draft,draftImages,draftOrigin,draftEvidence,branches);
     }
     String lastAnswer() {
         for (int i=messages.size()-1;i>=0;i--) if (messages.get(i).role.equals("assistant")) return messages.get(i).content;

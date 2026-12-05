@@ -72,6 +72,16 @@ The library parses and rasterizes SVG imports with internal entity expansion
 disabled and no external file resolver. The offline dependency bootstrap pins
 the JAR SHA-256 to `729c67ef475f19f112d01e4fc8e55b1f23841912f8e5090db27992801a04f79d`.
 
+## Embedded AI chat interface
+
+Scriflow adapts the session, composer, message and branch components and icons
+from [DeepSeek chat-demo v0.1.4](https://github.com/deepseek-ai/chat-demo/tree/cdf9617c5f265d58e0e1805635b2c10a3d41284d).
+The adapted source is in `renderer/markdown/chat`. The upstream
+[MIT license](licenses/deepseek-chat-demo-MIT.txt) is packaged in the APK.
+The session uses React and React DOM 18.3.1 (MIT), pinned in the Markdown
+asset lockfile. License texts for their bundled dependencies are included in
+`markdown-NOTICES.txt`.
+
 ## Offline Markdown runtime and fonts
 
 The Markdown renderer is built from the pinned npm lockfile in

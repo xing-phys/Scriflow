@@ -45,8 +45,12 @@ Term
 (async () => {
   fs.mkdirSync(output, { recursive: true });
   const missing = [], egress = [], errors = [], blockedAttackHandlers=[];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64');
   let currentCase='startup';
   const server = http.createServer((req, res) => {
+    if (req.url === '/chat-attachment/1.png') {
+      res.setHeader('Content-Type', 'image/png'); res.end(png); return;
+    }
     const file = path.resolve(assets, '.' + decodeURIComponent(req.url.split('?')[0]));
     if (!file.startsWith(assets + path.sep)) { res.writeHead(403); res.end(); return; }
     try {
@@ -198,68 +202,146 @@ $$e^{i\pi}+1=0$$`);
     assert.equal(reflow.phase,'ready',reflow.message);assert.equal(reflow.rw,240);assert(reflow.rh>=1200&&reflow.sh>=1200);
     assert.equal(await page.evaluate(()=>window.compiledFont),'24px','Compiled vectors use the same configured size as the preview');
 
-    // Chat runs the same production formatter without producing vector PDF snapshots.
+    // Run the packaged session with the same semantic message port as Android.
     await page.goto(origin + '/chat.html', { waitUntil:'networkidle0' });
-    await page.waitForFunction('window.ScriflowMarkdown', { timeout:30000 });
-    await page.evaluate(()=>{
-      window.pdfCalls=0;
-      pdfMake.createPdf=()=>{ window.pdfCalls++; throw Error('Chat must not compile PDFs'); };
+    await page.evaluate(() => {
+      const pair = new MessageChannel();
+      window.chatActions = [];
+      window.chatHost = pair.port1;
+      pair.port1.onmessage = ({ data }) => window.chatActions.push(JSON.parse(data));
+      window.postMessage('scriflow-chat', location.origin, [pair.port2]);
     });
-    async function chat(name,messages) {
-      currentCase=name;
-      await page.evaluate(messages=>{ ScriflowMarkdown.chat(messages); },messages);
-      await page.waitForFunction("['ready','error'].includes(ScriflowMarkdown.info().phase)",{timeout:60000});
-      const info=await page.evaluate(()=>ScriflowMarkdown.info());
-      assert.equal(info.phase,'ready',info.message); return info;
+    const selector = name => '[aria-label="' + name + '"]';
+    const sent = (action, fields = {}) => page.waitForFunction((action, fields) =>
+      window.chatActions.some(a => a.action === action && Object.entries(fields).every(([k, value]) => a[k] === value)),
+      { timeout: 6000 }, action, fields);
+    await sent('ready');
+    let revision = 0;
+    const history = [];
+    const state = {
+      title:'New chat', model:'DeepSeek V4 Flash', provider:'DeepSeek',
+      draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'',
+      sendMode:'send', ready:true, drafting:true, onlineTools:true, toolBusy:false, voice:'idle',
+      seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240, headerInset:0,
+    };
+    async function show(name, updates = {}) {
+      currentCase = name;
+      Object.assign(state, updates);
+      await page.evaluate(({ history, state, revision }) => {
+        for (const turn of history) chatHost.postMessage(JSON.stringify({ turn }));
+        chatHost.postMessage(JSON.stringify({ state:{ ...state, ids:history.map(t => t.id), pathRevision:revision } }));
+      }, { history, state, revision:++revision });
     }
-    const history=[{role:'user',content:'Explain the evolution of a quantum state. <b>plain user text</b>'},{role:'assistant',content:sample}];
-    assert.equal((await chat('chat-rich',history)).warning,'');
-    assert.equal(await page.$eval('.chat-assistant',n=>getComputedStyle(n).fontSize),'14px','AI text defaults to a smaller size');
-    await page.evaluate(messages=>ScriflowMarkdown.chat(messages,21),history);
-    await page.waitForFunction("['ready','error'].includes(ScriflowMarkdown.info().phase)",{timeout:60000});
-    assert.equal(await page.$eval('.chat-assistant',n=>getComputedStyle(n).fontSize),'21px','AI text follows its independent size setting');
-    assert.equal(await page.$$eval('.chat-message',items=>items.length),2);
-    assert.equal(await page.$$eval('.chat-user b',items=>items.length),0,'User messages stay literal');
-    assert(await page.$('.chat-assistant mjx-container'));
-    assert(await page.$('.chat-assistant .md-diagram svg'));
-    assert(await page.$('.chat-assistant table'));
-    await page.evaluate(()=>{ window.firstReply=document.querySelector('.chat-assistant'); });
-    history.push({role:'user',content:'Can you summarize that in Chinese?'},{role:'assistant',content:'# 演化与测量\n\n中文 **粗体** 和 $\\ket{\\psi}$。\n\n```mermaid\ngraph LR\n  A[State] --> B[Measure]\n```'});
-    assert.equal((await chat('chat-follow-up',history)).warning,'');
-    assert(await page.evaluate(()=>window.firstReply===document.querySelector('.chat-assistant')),'Follow-up retains existing rendered turns');
-    assert.equal(await page.$$eval('.chat-assistant .md-diagram svg',items=>items.length),2);
-    assert.equal(await page.evaluate(()=>window.pdfCalls),0,'Chat reuses Markdown layout without vector export');
-    await page.setViewport({width:360,height:800,deviceScaleFactor:2});
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Floating chat fits a narrow window');
-    await page.screenshot({path:path.join(output,'ai-chat-preview.png'),fullPage:true});
-    await chat('chat-reset',[]); assert.equal(await page.$$eval('.chat-message',items=>items.length),0);
-    assert(await page.$('.chat-empty'));
-    await chat('chat-sanitized',[{role:'user',content:'test'},{role:'assistant',content:'<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'}]);
-    assert.equal(await page.evaluate(()=>!!window.compromised),false);
-    assert.equal(await page.$$eval('[onerror],script[src="https://invalid.example/chat.png"]',items=>items.length),0);
-    assert((await page.$eval('.chat-assistant',item=>item.textContent)).includes('embedded image required'));
-    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
-    const imageHistory=[{role:'user',content:'Read the selected handwriting',images:[{name:'Handwriting selection',data:'data:image/png;base64,'+png}]}];
-    await chat('chat-attachment',imageHistory);
-    await page.waitForFunction("document.querySelector('.chat-image img')?.naturalWidth===1");
-    assert.equal(await page.$eval('.chat-image figcaption',node=>node.textContent),'Handwriting selection');
-    await chat('chat-notebook',[{role:'user',content:'Read my notebook',images:[{name:'Notebook: Quantum',kind:'pdf',data:''}]}]);
-    assert((await page.$eval('.chat-file',node=>node.textContent)).includes('Notebook: Quantum'));
-    await chat('chat-attachment',imageHistory);
-    await page.evaluate(()=>{window.firstImage=document.querySelector('.chat-image img');});
-    imageHistory.push({role:'assistant',content:'The attached image can be read by a vision model.'},{role:'user',content:'Explain that selection again'});
-    await chat('chat-image-follow-up',imageHistory);
-    assert(await page.evaluate(()=>window.firstImage===document.querySelector('.chat-image img')),'Follow-ups retain earlier image previews');
-    await page.evaluate(()=>{ScriflowMarkdown.chat([{role:'user',content:'test',images:[{name:'remote',data:'https://invalid.example/image.png'}]}]);});
-    await page.waitForFunction("ScriflowMarkdown.info().phase==='error'");
-    assert.equal(await page.$$eval('.chat-message',items=>items.length),3,'Remote attachment URLs are rejected without replacing the transcript');
-    await page.evaluate(()=>{ ScriflowMarkdown.chat([{role:'system',content:'injected role'}]); });
-    await page.waitForFunction("ScriflowMarkdown.info().phase==='error'");
-    assert.equal(await page.$$eval('.chat-message',items=>items.length),3,'Invalid roles do not replace the visible transcript');
+    const turn = (id, role, content, extras = {}) => ({id, role, content, origin:'', evidence:'', files:[], ...extras});
+    await show('chat-composer');
+    await page.waitForSelector(selector('Dictate')+' svg');
+    assert(await page.$(selector('Add attachments')+' svg'));
+    assert(await page.$(selector('Search the web')+' svg'));
+    assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
+    await page.click(selector('Add attachments'));
+    await page.waitForSelector('.attachment-options');
+    assert((await page.$eval('.attachment-options', el => el.textContent)).includes('Attach a notebook'));
+    await page.click('.attachment-options button:nth-of-type(2)');
+    await sent('read-file');
+    await page.click(selector('Search the web'));
+    await sent('search');
+    await page.click(selector('Dictate'));
+    await sent('dictate');
+    await show('chat-recording', {voice:'recording', seconds:3, levels:[0.5], toolBusy:true, drafting:false});
+    await page.waitForSelector('.spectrum time');
+    assert.equal(await page.$eval('.spectrum time', el => el.textContent),'0:03');
+    await page.click(selector('Finish dictation'));
+    await page.waitForFunction(() => window.chatActions.filter(a => a.action === 'dictate').length === 2);
+    await show('chat-dictated', {
+      voice:'idle', toolBusy:false, drafting:true,
+      draft:{revision:1,text:'Dictated text',cursor:8},
+      files:[{id:1,name:'Handwriting selection',image:true}], evidence:'https://example.org/paper',
+    });
+    await page.waitForFunction(() => document.querySelector('.composer textarea').value === 'Dictated text');
+    assert.equal(await page.$eval('.composer textarea', el => el.selectionStart), 8, 'Dictation restores the requested caret');
+    await page.waitForFunction(() => document.querySelector('.draft-file img')?.naturalWidth === 1);
+    assert(await page.$(selector('Remove Handwriting selection')));
+    await page.click(selector('Remove Handwriting selection'));
+    await sent('remove-file', {index:1});
+    await page.click('.draft-evidence summary');
+    assert.equal(await page.$eval('.draft-evidence a', a => a.href), 'https://example.org/paper');
+    await page.click('.draft-evidence button');
+    await sent('remove-sources', {revision:1});
+    await page.focus('.composer textarea');
+    await page.keyboard.press('End');
+    await page.keyboard.type(' plus a note');
+    await sent('draft', {text:'Dictated text plus a note'});
+    await show('chat-stable-draft', {status:'An unrelated status update'});
+    await page.waitForSelector('.session-status');
+    assert.equal(await page.$eval('.composer textarea', el => el.value), 'Dictated text plus a note');
+    await page.keyboard.down('Control');
+    await page.keyboard.press('Enter');
+    await page.keyboard.up('Control');
+    await sent('send', {text:'Dictated text plus a note', revision:1});
+    await page.click('.model-picker');
+    await sent('model', {text:'Dictated text plus a note'});
+
+    history.push(turn(1,'user','Explain a state. <b>Plain user text</b>', {
+      files:[{id:1,name:'Handwriting selection',image:true},{id:2,name:'Notebook: Quantum',image:false}],
+      evidence:'Web search · DeepSeek\nhttps://example.org/paper',
+    }), turn(2,'assistant',sample,{origin:'Custom · model-a'}));
+    await show('chat-rich', {
+      status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom',
+    });
+    await page.waitForSelector('.assistant-content mjx-container', {timeout:60000});
+    await page.waitForSelector('.assistant-content .md-diagram svg', {timeout:60000});
+    assert(await page.$('.assistant-content table'));
+    assert.equal(await page.$eval('.assistant', n => getComputedStyle(n).fontSize), '14px');
+    assert.equal(await page.$$('.user-bubble b').then(nodes => nodes.length), 0, 'Plain user text stays literal');
+    assert.equal(await page.$eval('.message-files img', n => n.alt), 'Handwriting selection');
+    assert((await page.$eval('.message-files', n => n.textContent)).includes('Notebook: Quantum'));
+    assert.equal(await page.evaluate(() => typeof window.pdfMake), 'undefined', 'Chat does not load the vector PDF compiler');
+    await page.click(selector('Read aloud'));
+    await sent('speak', {index:1});
+    await page.click(selector('Edit question'));
+    await page.waitForSelector('textarea[aria-label="Edit question"]');
+    await page.click('.edit-question button[type=submit]');
+    await sent('edit', {index:0, text:history[0].content});
+    await page.click(selector('Regenerate reply'));
+    await sent('regenerate', {index:1});
+    await page.evaluate(() => { window.firstReply = document.querySelector('.assistant-content'); });
+    history.push(turn(3,'user','Summarize in Chinese'), turn(5,'assistant',
+      '# 演化与测量\n\n中文 **粗体** 和 $\\ket{\\psi}$。\n\n\`\`\`mermaid\ngraph LR\n  A[State] --> B[Measure]\n\`\`\`',
+      {origin:'DeepSeek · model-b'}));
+    await show('chat-follow-up', {textSize:21, branches:[{ ids:[1,4], title:'Earlier answer' }]});
+    await page.waitForFunction(() => document.querySelectorAll('.assistant-content .md-diagram svg').length === 2);
+    assert(await page.evaluate(() => window.firstReply === document.querySelector('.assistant-content')), 'Follow-up retains rendered turns');
+    assert.equal(await page.$eval('.assistant', n => getComputedStyle(n).fontSize), '21px');
+    await page.click(selector('Next version'));
+    await sent('switch-branch', {index:0});
+    await page.click('.branch-menu-button');
+    await page.waitForSelector('.branch-options button');
+    await page.click('.branch-options button');
+    await page.setViewport({width:252,height:290,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    assert(await page.evaluate(() => {
+      const composer = document.querySelector('.composer').getBoundingClientRect();
+      return Array.from(document.querySelectorAll('.composer-actions button')).every(button => {
+        const box = button.getBoundingClientRect();
+        return box.left >= composer.left && box.right <= composer.right && box.bottom <= innerHeight;
+      }) && document.documentElement.scrollWidth <= innerWidth;
+    }), 'Every composer icon stays inside a narrow floating pane');
+    await page.screenshot({path:path.join(output,'ai-chat-preview.png')});
+    history.length=0;
+    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14});
+    await page.waitForSelector('.welcome');
+    assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
+    assert(await page.$(selector('Add attachments')), 'Basic chat keeps notebook attachments');
+    history.push(turn(6,'user','Test'),turn(7,'assistant',
+      '<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'));
+    await show('chat-sanitized');
+    await page.waitForSelector('.assistant-content strong');
+    assert.equal(await page.evaluate(() => !!window.compromised),false);
+    assert.equal(await page.$$eval('[onerror],a[href^="javascript:"]', nodes => nodes.length),0);
+    assert((await page.$eval('.assistant-content', item => item.textContent)).includes('embedded image required'));
     assert.deepEqual(missing,[],`Missing local assets: ${missing}`);
     assert.deepEqual(egress,[],`Unexpected external request: ${egress}`);
     assert.deepEqual(errors,[],`Browser errors: ${errors}`);
     fs.writeFileSync(path.join(output,'renderer-qa.json'),JSON.stringify({ cases:16, main:main.info, math:math.info, clarity:clarity.info, cjk:cjk.info, missing,egress,errors,blockedAttackHandlers },null,2));
-    console.log('Offline Markdown renderer: 16 browser cases passed; live reflow, notebook attachments, math, CJK, diagrams, sanitization and zero network egress.');
+    console.log('Offline Markdown and unified chat: live reflow, icon composer, dictation UI, branch actions, notebook attachments, math, CJK, diagrams, and zero network egress passed.');
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exitCode=1; });

@@ -3,7 +3,8 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), cp
 const root = path.resolve(__dirname, '..'), source = path.join(root, 'renderer/markdown');
 const install = path.join(root, '.tools/markdown-renderer'), output = path.join(root, 'app/build/generated/markdown-assets');
 const sha = data => crypto.createHash('sha256').update(data).digest('hex');
-const inputs = ['package.json', 'package-lock.json', 'fonts.json', 'bootstrap.js', 'index.html', 'chat.html', 'preview.html', 'renderer.css', 'renderer.js'];
+const chatSources = fs.readdirSync(path.join(source,'chat')).sort().map(name => path.join('chat', name));
+const inputs = ['package.json', 'package-lock.json', 'fonts.json', 'bootstrap.js', 'index.html', 'chat.html', 'preview.html', 'renderer.css', 'renderer.js', ...chatSources];
 async function main() {
   if (+process.versions.node.split('.')[0] < 20) throw new Error('Markdown assets require Node.js 20 or newer');
   const key = sha(Buffer.concat(inputs.map(name => fs.readFileSync(path.join(source, name)))
@@ -53,6 +54,8 @@ async function main() {
       .replace(lineCheck,'Array.from(lineRectangles).some(rect => rect.top !== lineRectangles[0].top)'));
     esbuild.buildSync({...build,entryPoints:[path.join(source,'renderer.js')],nodePaths:[modules],
       alias:{katex:stub,'dom-to-svg':path.join(patchedDom,'index.js')},define:{'import.meta.url':'location.href'},outfile:path.join(assets,'renderer.js')});
+    esbuild.buildSync({...build, entryPoints:[path.join(source,'chat/main.tsx')], nodePaths:[modules],
+      jsx:'automatic', outfile:path.join(assets,'chat-ui.js')});
     for (const name of ['index.html','chat.html','preview.html','bootstrap.js','renderer.css']) fs.copyFileSync(path.join(source,name),path.join(assets,name));
     const transform = (from,to) => {
       fs.mkdirSync(path.dirname(to),{recursive:true});

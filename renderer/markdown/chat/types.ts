@@ -1,0 +1,64 @@
+export type Draft = {
+  revision: number
+  text: string
+  cursor: number
+}
+
+export type Attachment = {
+  id: number
+  name: string
+  image: boolean
+}
+
+export type Turn = {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+  origin: string
+  evidence: string
+  files: Attachment[]
+}
+
+export type Branch = {
+  ids: number[]
+  title: string
+}
+
+export type Session = {
+  title: string
+  model: string
+  provider: string
+  draft: Draft
+  files: Attachment[]
+  evidence: string
+  ids: number[]
+  branches: Branch[]
+  pathRevision: number
+  status: string
+  stream: string
+  sendMode: 'send' | 'stop' | 'retry' | 'save'
+  ready: boolean
+  drafting: boolean
+  onlineTools: boolean
+  toolBusy: boolean
+  voice: 'idle' | 'recording' | 'transcribing'
+  seconds: number
+  levels: number[]
+  speaking: number
+  textSize: number
+  attachmentHeight: number
+  headerInset: number
+}
+
+export type Action = {
+  action: string
+  revision?: number
+  text?: string
+  start?: number
+  end?: number
+  index?: number
+  pathRevision?: number
+  focused?: boolean
+}
+
+export type Dispatch = (action: Action) => void

@@ -119,7 +119,7 @@ Windows keep independent conversations, drafts, models and pending replies.
 Touching an overlapping chat focuses it and brings it in front after the
 current touch gesture. Its relative order is restored with the windows.
 Minimizing preserves a reply already requested with Send and releases the
-Markdown WebView until restoration. Closing stops that window's request and
+chat view until restoration. Closing stops that window's request and
 keeps its saved history and draft. Other windows continue independently.
 Window identities, position/size, original destinations and minimized states
 restore after rotation, Settings, backgrounding and app reopen. Leaving the
@@ -127,21 +127,30 @@ editor stops pending requests. A visible partial reply is saved; an unanswered
 question without a partial reply waits for an explicit Retry.
 At most 64 chat windows can be retained at once; close one to free a slot.
 
-The conversation has no title bar. New chat and History live in the toolbox
-tray; AI settings open from the normal app Settings. The bottom-left window
-options menu includes **Copy last AI reply**.
+The chat header shows the conversation title and offers **Branches** when an
+alternative exists. **New chat** and **History** are in the toolbox tray.
+The bottom-left window options menu includes **Copy last AI reply**.
 
 Tap the **model name in the message bar** to choose the provider and model for the next reply in this conversation. The choice also becomes the default for new chats. Existing messages retain their author labels. The active branch, its sources and its attachments go to the chosen provider on Send.
 
-**Branches** lets you edit an earlier question, regenerate a reply using the current model, or return to a saved alternative. Each branch keeps its own draft. All branches share one history entry.
+Use the pencil under a question to edit it or the circular arrow under a reply
+to regenerate it using the current model. Use the arrows next to a message's
+version count to switch between its alternatives or open **Branches** to see
+all saved paths. Each branch keeps its own draft and shares one history entry.
 
 ### DeepSeek tools
 
-Save an official DeepSeek key in **Settings → AI chat**. Open a notebook chat and use its scrollable tool row. The tools work with any selected reply model.
+Save an official DeepSeek key in **Settings → AI chat** to enable the tool icons
+in all chat layouts. They work with any selected reply model.
 
-- **Dictate** starts recording. **Finish** transcribes and inserts the result at the cursor for editing. **Cancel** discards the recording.
-- **Search** adds web results and URLs. **Read link** adds a page excerpt. **Read file** recognizes text from a selected PDF, Office document or image. Tap **Sources** to review or remove draft evidence before sending.
-- **Read aloud** speaks the most recent reply. **Stop audio** ends playback.
+- Tap the microphone to dictate. The composer shows the microphone level and
+  elapsed time. Tap the microphone again to insert the transcript at the cursor,
+  or tap the cancel icon beside the recording status to discard it.
+- The globe adds web results. Under the paperclip, **Read a link** adds a page
+  excerpt and **Read a file** recognizes text in a PDF, document or image. Open
+  **Sources attached** to review or remove the results before sending.
+- Use the speaker icon under a reply to read it aloud. Tap the stop icon in the
+  same position to end playback.
 
 The chosen DeepSeek account handles tools. The selected model’s provider handles replies. Chat archives record model attribution and tool sources. Alpha.1 standalone chats are not imported.
 
@@ -149,11 +158,10 @@ The chosen DeepSeek account handles tools. The selected model’s provider handl
 
 Write a message and tap the **up-arrow icon at its right**, or use **Ctrl+Enter**
 on a keyboard; Enter inserts a line break. The AI receives the conversation's
-earlier turns so you can ask follow-up questions. The rounded message bar
-contains the window grips, attachment button, model picker and send control.
-Short messages share their row; a long message or a line break expands the editor
-to the full bar width above those controls, up to six visible lines. The button shows a **stop square** during generation, a
-**retry arrow** for an unanswered question, or a **save icon** after a storage
+earlier turns so you can ask follow-up questions. The rounded composer grows
+as you type and keeps the model picker and action icons in reach. Window grips
+sit beside it. The send button shows a **stop square** during generation or a
+**retry arrow** for an unanswered question or a storage
 failure. Tooltips and accessibility labels describe the current action.
 Stop cancels the local request and saves any visible partial reply. Retry resends an unanswered question after interruption or failure;
 the app never retries automatically. Cancellation may arrive after a provider
@@ -226,15 +234,15 @@ of their source pixels. Image copies are bounded to 2048 pixels per edge and
 1 MiB each, downscaling if necessary. Up to four attachments can accompany a
 message; the chat has a 16 MiB total attachment budget in addition to text.
 
-Pending images appear as removable **Ink/Image ×** chips above the message
-field. Review them, add your question, and tap the **send arrow**. Sent images appear in
+Pending images appear as removable thumbnail cards inside the composer.
+Review them, add your question, and tap the **send arrow**. Sent images appear in
 the conversation and remain available to the model on follow-up turns.
 Appending while a reply is being generated prepares the next draft without
 changing the in-flight request. Unsent image drafts survive closing and are
 restored when their session is reopened from History.
 Your selected provider and model must support image input to analyze images.
 
-Tap **+** to the left of the message field and choose a notebook to attach all
+Tap the paperclip and choose **Attach a notebook** to attach all
 of its pages, handwriting, figures and source PDF content as a PDF snapshot.
 Each notebook PDF is limited to 8 MiB. If the notebook changes during export,
 preparation fails and can be retried; no partial attachment is sent. Attaching

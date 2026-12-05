@@ -260,3 +260,8 @@ logs for personal information. Use a disposable notebook whenever possible.
 The notebook chat uses the official DeepSeek tools API for explicit speech, search, link and document actions. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
 
 Send shares the active branch, including its retained source material and notebook attachments, with the provider and model selected in that chat. Switching models changes the destination for the next reply. Tool evidence, model attribution and alternate branches are stored in the same local chat archive. The first alpha’s separate Full AI history is not imported.
+
+The embedded chat display receives the conversation and local previews for
+its own window. It uses the Android app's local archive. The WebView has no
+API keys, automatic network requests or browser history store. Opening a source
+link takes you to the browser.

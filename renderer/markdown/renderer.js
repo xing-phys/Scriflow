@@ -184,9 +184,10 @@ async function renderContent(source, body, width, diagramPrefix='diagram') {
       FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style', 'link'],
       FORBID_ATTR: ['style', 'id', 'name','srcset'], ADD_ATTR: ['data-equation', 'data-diagram'], ADD_TAGS: ['eq', 'eqn', 'aside'] });
     normalize(fragment);
+    await MathJax.startup.promise; MathJax.typesetClear([body]);
     while(body.firstChild)body.removeChild(body.firstChild);body.appendChild(fragment);
     await prepareCJK(body); await document.fonts.load('18px Roboto'); await document.fonts.ready;
-    await MathJax.startup.promise; MathJax.typesetClear([body]); MathJax.texReset();
+    MathJax.texReset();
     for (const mark of body.querySelectorAll('[data-equation]')) {
       const eq = equations[Number(mark.dataset.equation)];
       if(!eq){mark.removeAttribute('data-equation');continue;}
@@ -282,71 +283,33 @@ async function commitPreview(width,minHeight=0) {
   finally { for(const node of scratch){MathJax.typesetClear([node]);node.remove();} }
 }
 
-let chatMessages=[], chatRevision=0;
-async function chat(messages, fontSize=14, attachmentHeight=240) {
-  if (result.phase === 'working') return;
-  result = { phase:'working' };
-  try {
-    if (!Array.isArray(messages) || messages.length>80) throw new Error('Invalid chat history');
-    for (const message of messages) {
-      if (!['user','assistant'].includes(message.role) || typeof message.content!=='string'
-          || new TextEncoder().encode(message.content).length>128*1024) throw new Error('Invalid chat message');
-      if (message.images!==undefined && (!Array.isArray(message.images)||message.images.length>4)) throw new Error('Invalid chat images');
-      for (const image of message.images||[]) {
-        if (message.role!=='user'||typeof image.name!=='string'||image.name.length>120||typeof image.data!=='string'
-            ||(image.kind==='pdf'?image.data!=='':image.data.length>1400000||!/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image.data))) throw new Error('Invalid chat attachment');
-      }
+let chatQueue = Promise.resolve();
+let chatRevision = 0;
+function chatTurn(node, source) {
+  let retired = false;
+  // MathJax and Mermaid share renderer state. Serialize renders and drop
+  // queued work if the reader switches branches or closes the window.
+  chatQueue = chatQueue.then(async () => {
+    if (retired || !node.isConnected) return;
+    try {
+      const width = Math.max(160, Math.min(1600, node.clientWidth));
+      await renderContent(source, node, width, `chat-${++chatRevision}`);
+    } catch (error) {
+      if (!retired) node.textContent = source;
+    } finally {
+      node.style.removeProperty('width');
+      if (retired) window.MathJax?.typesetClear?.([node]);
     }
-    const body=document.getElementById('block'); document.body.classList.add('chat');
-    if(!Number.isFinite(fontSize)||fontSize<10||fontSize>28)throw new Error('Invalid chat text size');
-    if (!Number.isFinite(attachmentHeight) || attachmentHeight < 80 || attachmentHeight > 600)
-      throw new Error('Invalid attachment height');
-    body.style.setProperty('--chat-attachment-height', attachmentHeight + 'px');
-    body.style.setProperty('--chat-size',`${fontSize}px`);
-    if (chatMessages.length>messages.length || chatMessages.some((m,i)=>m.role!==messages[i]?.role || m.content!==messages[i]?.content || m.origin!==messages[i]?.origin || m.evidence!==messages[i]?.evidence
-        ||JSON.stringify(m.images||[])!==JSON.stringify(messages[i]?.images||[]))) {
-      MathJax.typesetClear([body]); body.textContent=''; chatMessages=[];
-    }
-    body.querySelector('.chat-empty')?.remove();
-    if (!messages.length) {
-      const empty=document.createElement('p'); empty.className='chat-empty';
-      empty.textContent='Ask a question to start a conversation. Replies support Markdown, equations, tables, code, and diagrams.'; body.appendChild(empty);
-    }
-    const errors=[];
-    for (let i=chatMessages.length;i<messages.length;i++) {
-      const message=messages[i], article=document.createElement('article'), title=document.createElement('h2'), content=document.createElement('div');
-      article.className=`chat-message chat-${message.role}`; article.dataset.message=String(i);
-      title.className='chat-role'; title.textContent=[message.role==='user'?'You':'AI',message.origin].filter(Boolean).join(' · '); article.append(title,content); body.appendChild(article);
-      if (message.role==='assistant') {
-        try { errors.push(...await renderContent(message.content,content,Math.max(160,Math.min(1600,body.clientWidth-24)),`chat-${++chatRevision}`)); }
-        catch (error) { content.textContent=message.content; content.className='chat-plain'; errors.push('Could not format this reply; showing its Markdown source.'); }
-      } else { content.textContent=message.content; content.className='chat-plain'; await prepareCJK(content); }
-      if(message.evidence){
-        const details=document.createElement('details'), summary=document.createElement('summary'), evidence=document.createElement('div');
-        summary.textContent='Tool results and sources'; evidence.className='chat-plain';
-        for(const line of message.evidence.split('\n')){
-          if(/^https:\/\/[^\s]+$/.test(line)){
-            const anchor=document.createElement('a'); anchor.href=line; anchor.textContent=line; evidence.appendChild(anchor);
-          } else evidence.append(document.createTextNode(line));
-          evidence.append(document.createTextNode('\n'));
-        }
-        details.append(summary,evidence); article.appendChild(details);
-      }
-      for (const image of message.images||[]) {
-        if(image.kind==='pdf') { const label=document.createElement('p');label.className='chat-file';label.textContent=`📄 ${image.name}`;article.appendChild(label);continue; }
-        const figure=document.createElement('figure'),preview=document.createElement('img'),caption=document.createElement('figcaption');
-        figure.className='chat-image'; preview.src=image.data; preview.alt=image.name; caption.textContent=image.name;
-        figure.append(preview,caption); article.appendChild(figure);
-      }
-      content.style.width='100%';
-    }
-    chatMessages=messages.map(m=>({role:m.role,content:m.content,origin:m.origin,evidence:m.evidence,images:m.images||[]}));
-    result={phase:'ready',warning:errors.join('\n').slice(0,1000)};
-  } catch (error) { result={phase:'error',message:String(error?.message||error).slice(0,1000)}; }
+  });
+  return () => {
+    retired = true;
+    // Queue cleanup behind any render that has already started for this node.
+    chatQueue = chatQueue.then(() => window.MathJax?.typesetClear?.([node]));
+  };
 }
 
 window.ScriflowMarkdown = {
-  render, preview, previewWidth, commitPreview, chat,
+  render, preview, previewWidth, commitPreview, chatTurn,
   info() { return { phase: result.phase, message: result.message, warning: result.warning,
     rw: result.rendered?.width, rh: result.rendered?.height, sw: result.original?.width, sh: result.original?.height,
     renderedLength: result.rendered?.pdf.length, sourceLength: result.original?.pdf.length }; },

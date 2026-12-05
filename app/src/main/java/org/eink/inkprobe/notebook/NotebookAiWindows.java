@@ -71,6 +71,7 @@ final class NotebookAiWindows {
         for(NotebookAiChat chat:windows.values())if(chat.readyForFile()&&chat.sessionId().equals(id))((NotebookActivity)activity).deliverAiTools(chat);
     }
     void hideTray(){tray.hide();}
+    void chromeChanged(){for(NotebookAiChat chat:windows.values())chat.chromeChanged();}
     List<Rect> exclusions(){List<Rect> result=new ArrayList<>();for(Map.Entry<Integer,Rect> item:bounds.entrySet())
         if(!(workspace.mainChat()&&item.getKey()==workspace.geometry.base().notebookId)&&!item.getValue().isEmpty())result.add(new Rect(item.getValue()));
         Rect strip=tray.bounds();if(!strip.isEmpty())result.add(strip);return result;}

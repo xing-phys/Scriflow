@@ -185,7 +185,7 @@ this is process-interruption recovery, not a guarantee against every power-loss/
 protocols, bounded HTTPS requests and atomic local history independent of Android
 UI. `NotebookAiHistory` stores an atomic archive per UUID session under
 `files/ai-chat-sessions`, with a small checksummed metadata header followed by a
-version-2 conversation snapshot. History lists headers without decoding images;
+version-4 conversation snapshot. History lists headers without decoding images;
 legacy profile-based chats are imported once. Deletion markers prevent stale
 saves from recreating deleted sessions. `NotebookAiSession` serializes archive
 reads/writes and durable question publication before sending, checkpoints before
@@ -252,12 +252,13 @@ deletion can finish after dismissal and still retire its matching window;
 destroyed Activities cannot overwrite newer window ownership. Restoration
 discards windows whose history has a deletion marker.
 
-The chat header contains only a title and Copy. The rounded composer puts a
-fixed-size icon-only Send/Stop/Retry/Save control beside weighted multiline
-input, with the model selector below and space reserved for corner grips.
-The model button dispatches taps synchronously before the outer frame's UP
-handler, so its model dialog retains the native barrier. The tray owns both
-New chat and History; settings remain in the ordinary settings interface.
+The DeepSeek chat-demo session view, message list and composer render in one
+local WebView for each visible chat. The view gets the active path, sibling
+versions, attachment previews and display state from `NotebookAiSurface`.
+Native code owns the conversation archive, provider settings, model requests,
+microphone, file picker and playback. An origin-scoped message port connects
+each view to its window. Draft revisions protect native lasso and dictation
+updates from stale editor events. The tray owns both New chat and History.
 
 `NotebookAiChat` is a movable/resizable focusable PopupWindow with native input
 exclusions and contact/writer barriers. All visible windows and the tray join
@@ -269,9 +270,10 @@ Size changes invalidate the new bounds. WindowManager clipping is enabled;
 the previous no-limits flag, transparent background wrapper and content-owned
 foreground border are removed. Native exclusions use the measured outer frame.
 Host pixel tests complement the resize-coordinate tests; firmware display
-behavior remains a physical acceptance check. `NotebookAiMarkdownView` renders local
-chat content using `ScriflowMarkdown.chat`, sharing the sanitized Markdown,
-MathJax, highlighting, diagram and CJK code used by note blocks. Chat does not
-compile vector PDF appearances; existing turns remain attached on follow-up.
-The WebView cannot make external requests or access the API credential.
+behavior remains a physical acceptance check. The frame holds the writer
+barrier through WebView tap dispatch and any resulting native modal. State
+publication waits for the writing gate. The session uses the same sanitized
+Markdown, MathJax, highlighting, diagram and CJK engine as note blocks.
+The WebView serves local attachments and formatting assets and has no network,
+browser storage or provider credentials.
 See [AI chat](ai-chat.md) and [privacy](privacy.md).

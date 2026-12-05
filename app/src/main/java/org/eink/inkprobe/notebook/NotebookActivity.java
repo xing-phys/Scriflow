@@ -345,6 +345,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             zoomValue, saveState, more, deviceStatus, undoButton, redoButton, this::performNoteAction, (left, right) -> {
             if (notebookStatusBounds.equals(left) && deviceStatusBounds.equals(right)) return;
             notebookStatusBounds.set(left); deviceStatusBounds.set(right);
+            if(aiWindows!=null)aiWindows.chromeChanged();
             updateOverlayBounds();
         });
         toolsX = getPreferences(MODE_PRIVATE).getFloat("toolsX", 0.5f);
@@ -382,6 +383,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 if (toolsContact) toolsMoved = true;
                 toolsBounds.set(bounds);
                 updateOverlayBounds();
+                if(aiWindows!=null)aiWindows.chromeChanged();
             }
             @Override public void onPositionChanged(float x, float y) {
                 toolsX = x; toolsY = y;
@@ -1715,6 +1717,21 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         },restoredAiWindows,independentAi);
         if (independentAi) aiWindows.workspace.notes = workspace;
         if(legacyAiOpen)aiWindows.migrate(legacyAiId,legacyAiProfile);
+    }
+    int aiChatHeaderInset(Rect frame) {
+        int first=frame.top+dp(2), next=first, previous;
+        Rect[] overlays={notebookStatusBounds,deviceStatusBounds,toolsBounds};
+        do {
+            previous=next;
+            for(Rect overlay:overlays){
+                if(overlay.isEmpty()||overlay.width()<overlay.height())continue;
+                if(overlay.left<frame.right&&overlay.right>frame.left
+                    &&overlay.top<next+dp(44)&&overlay.bottom>next)
+                    next=overlay.bottom+dp(4);
+            }
+        } while(previous!=next);
+        int pixels=Math.min(next-first,frame.height()/3);
+        return Math.round(pixels/getResources().getDisplayMetrics().density);
     }
     private boolean dismissAiWorkspace() {
         if (!isIndependentAiWorkspace() || documentWindows.hasWindows() || !workspace.panes().isEmpty()

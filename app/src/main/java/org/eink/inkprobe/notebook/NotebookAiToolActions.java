@@ -18,7 +18,7 @@ final class NotebookAiToolActions {
         String draft();
         void transcript(String text,String service);
         void evidence(String text);
-        void spoken(String service);
+        void spoken(int index,String service);
         void changed();
         void showDialog(AlertDialog dialog);
         String sessionId();
@@ -31,13 +31,18 @@ final class NotebookAiToolActions {
     private ByteArrayOutputStream samples;
     private NotebookAiClient.Cancellation request;
     private MediaPlayer player;
-    private AlertDialog dialog;
-    private boolean closed;
+    private int speaking=-1;
+    private boolean closed,transcribing;
+    private List<Double> levels=Collections.emptyList();
     String status="";
     NotebookAiToolActions(NotebookActivity activity,Host host){this.activity=activity;this.host=host;}
     boolean running(){return request!=null||recording!=null;}
     boolean playing(){return player!=null;}
     boolean recording(){return recording!=null;}
+    int speaking(){return speaking;}
+    String voice(){return recording()?"recording":transcribing?"transcribing":"idle";}
+    List<Double> levels(){return levels;}
+    int seconds(){return samples==null?0:samples.size()/32000;}
     boolean available(){
         for(NotebookAiSettings.Profile p:NotebookAiSettings.profiles(activity))if(NotebookAiSettings.fullAiAvailable(activity,p))return true;
         return false;
@@ -88,7 +93,7 @@ final class NotebookAiToolActions {
         if(!NotebookAiSettings.fullAiAvailable(activity,p)){notice("DeepSeek key unavailable.");return;}
         try{
             account=p.id;recording=recorder.start(activity);samples=new ByteArrayOutputStream();
-            status="Recording · tap Finish to transcribe";host.changed();read(recording);
+            status="Recording · tap the microphone to finish";host.changed();read(recording);
         }catch(RuntimeException e){notice("Could not start the microphone.");}
     }
     private void read(String token){
@@ -97,36 +102,67 @@ final class NotebookAiToolActions {
             if(chunk==null){cancel();notice("Microphone recording stopped.");return;}
             samples.write(chunk,0,chunk.length);
             if(samples.size()>=16000*2*120)finishRecording();
-            else read(token);
+            else {
+                levels=levels(chunk);
+                host.changed();
+                read(token);
+            }
         });
+    }
+    private static List<Double> levels(byte[] pcm){
+        List<Double> result=new ArrayList<>(20);
+        int samples=pcm.length/2;
+        for(int band=0;band<20;band++){
+            int max=0;
+            for(int sample=band*samples/20;sample<(band+1)*samples/20;sample++){
+                int value=(short)((pcm[2*sample]&255)|(pcm[2*sample+1]<<8));
+                max=Math.max(max,Math.abs(value));
+            }
+            result.add(Math.round(Math.sqrt(max/32768.0)*10)/10.0);
+        }
+        return result;
     }
     private void finishRecording(){
         recorder.stop();recording=null;
-        byte[] pcm=samples.toByteArray();samples=null;
+        byte[] pcm=samples.toByteArray();samples=null;levels=Collections.emptyList();
         NotebookAiSettings.Profile p=NotebookAiSettings.profile(activity,account);
+        transcribing=true;
         run(p,"Transcribing…",(key,cancel)->client.transcribe(pcm,key,cancel),text->host.transcript(text,"Dictation · DeepSeek · "+p.name));
     }
-    void speak(String text){
-        if(playing()){cancel();return;}
+    void speak(int index,String text){
+        boolean wasSpeaking=speaking==index;
+        stopPlayback();
+        if(wasSpeaking)return;
         if(text.isEmpty()){notice("No reply to read aloud.");return;}
-        select(p->run(p,"Preparing speech…",(key,cancel)->client.speak(text,key,cancel),audio->{
-            File file=null;
-            try{
-                file=File.createTempFile("ai-speech-", ".wav",activity.getCacheDir());Files.write(file.toPath(),audio);
-                player=new MediaPlayer();
-                try(FileInputStream in=new FileInputStream(file)){player.setDataSource(in.getFD());}
-                player.setOnPreparedListener(MediaPlayer::start);
-                player.setOnCompletionListener(done->cancel());
-                player.setOnErrorListener((mp,what,extra)->{cancel();notice("Could not play this reply.");return true;});
-                player.prepareAsync();status="Reading aloud · DeepSeek · "+p.name;host.spoken("Read aloud · DeepSeek · "+p.name);host.changed();
-            }catch(IOException|RuntimeException e){cancel();notice("Could not play this reply.");}
-            finally{if(file!=null)file.delete();}
-        }));
+        select(p->{
+            speaking=index;
+            run(p,"Preparing speech…",(key,cancel)->client.speak(text,key,cancel),audio->{
+                File file=null;
+                try{
+                    file=File.createTempFile("ai-speech-", ".wav",activity.getCacheDir());
+                    Files.write(file.toPath(),audio);
+                    player=new MediaPlayer();
+                    try(FileInputStream in=new FileInputStream(file)){player.setDataSource(in.getFD());}
+                    player.setOnPreparedListener(prepared->{if(player==prepared)prepared.start();});
+                    player.setOnCompletionListener(done->{if(player==done)cancel();});
+                    player.setOnErrorListener((mp,what,extra)->{
+                        if(player==mp){cancel();notice("Could not play this reply.");}
+                        return true;
+                    });
+                    player.prepareAsync();
+                    status="Reading aloud · DeepSeek · "+p.name;
+                    host.spoken(index,"Read aloud · DeepSeek · "+p.name);
+                    host.changed();
+                }catch(IOException|RuntimeException e){cancel();notice("Could not play this reply.");}
+                finally{if(file!=null)file.delete();}
+            });
+        });
     }
+    void stopPlayback(){if(speaking>=0)cancel();}
     interface Work<T>{T execute(String key,NotebookAiClient.Cancellation cancel)throws Exception;}
     private <T> void run(NotebookAiSettings.Profile p,String message,Work<T> work,Consumer<T> done){
         if(closed||request!=null)return;
-        if(!NotebookAiSettings.fullAiAvailable(activity,p)){status="";host.changed();notice("Save an official DeepSeek key in AI settings.");return;}
+        if(!NotebookAiSettings.fullAiAvailable(activity,p)){cancel();notice("Save an official DeepSeek key in AI settings.");return;}
         NotebookAiClient.Cancellation task=new NotebookAiClient.Cancellation();request=task;status=message;host.changed();
         new Thread(()->{
             try{
@@ -135,22 +171,22 @@ final class NotebookAiToolActions {
                 String key=NotebookAiSettings.apiKey(activity,p);
                 T result=work.execute(key,task);
                 activity.runOnUiThread(()->{
-                    if(request!=task)return;request=null;status="";
+                    if(request!=task)return;request=null;status="";transcribing=false;
                     try{done.accept(result);}catch(IllegalArgumentException e){notice(e.getMessage());}
                     host.changed();
                 });
             }catch(Exception e){
-                activity.runOnUiThread(()->{if(request==task){request=null;status="";host.changed();notice(e instanceof IOException?e.getMessage():"Could not complete the DeepSeek tool request.");}});
+                activity.runOnUiThread(()->{if(request==task){cancel();notice(e instanceof IOException?e.getMessage():"Could not complete the DeepSeek tool request.");}});
             }
         },"ai-chat-tool").start();
     }
     void cancel(){
         if(request!=null){request.cancel();request=null;}
-        recorder.stop();recording=null;samples=null;
+        recorder.stop();recording=null;samples=null;transcribing=false;levels=Collections.emptyList();speaking=-1;
         if(player!=null){player.release();player=null;}
         status="";if(!closed)host.changed();
     }
-    void close(){closed=true;cancel();recorder.close();if(dialog!=null)dialog.dismiss();}
+    void close(){closed=true;cancel();recorder.close();}
     private void notice(String message){Toast.makeText(activity,message,Toast.LENGTH_LONG).show();}
-    private void show(AlertDialog.Builder builder){dialog=builder.create();host.showDialog(dialog);}
+    private void show(AlertDialog.Builder builder){host.showDialog(builder.create());}
 }

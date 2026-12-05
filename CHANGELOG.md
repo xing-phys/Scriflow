@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.52.0-alpha.3 — DeepSeek chat interface in Scriflow (2026-12-05)
+
+- Build Scriflow's unified chat on the DeepSeek chat-demo session and composer. Use the microphone, globe, paperclip and send controls in main, floating and split chat windows.
+- Review dictation and notebook attachments together in the draft. Use copy, edit, regenerate, read aloud and version navigation on individual messages.
+- Reopen existing Scriflow conversations with the same provider settings, attachments, drafts and branches. Android versionCode 162. [Release notes](docs/releases/0.52.0-alpha.3.md).
+
 ## 0.52.0-alpha.2 — Unified notebook chat (2026-12-05)
 
 - Bring DeepSeek voice, web and file tools into the notebook chat, including floating and split windows.
