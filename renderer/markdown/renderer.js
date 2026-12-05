@@ -303,7 +303,7 @@ async function chat(messages, fontSize=14, attachmentHeight=240) {
       throw new Error('Invalid attachment height');
     body.style.setProperty('--chat-attachment-height', attachmentHeight + 'px');
     body.style.setProperty('--chat-size',`${fontSize}px`);
-    if (chatMessages.length>messages.length || chatMessages.some((m,i)=>m.role!==messages[i]?.role || m.content!==messages[i]?.content
+    if (chatMessages.length>messages.length || chatMessages.some((m,i)=>m.role!==messages[i]?.role || m.content!==messages[i]?.content || m.origin!==messages[i]?.origin || m.evidence!==messages[i]?.evidence
         ||JSON.stringify(m.images||[])!==JSON.stringify(messages[i]?.images||[]))) {
       MathJax.typesetClear([body]); body.textContent=''; chatMessages=[];
     }
@@ -316,11 +316,22 @@ async function chat(messages, fontSize=14, attachmentHeight=240) {
     for (let i=chatMessages.length;i<messages.length;i++) {
       const message=messages[i], article=document.createElement('article'), title=document.createElement('h2'), content=document.createElement('div');
       article.className=`chat-message chat-${message.role}`; article.dataset.message=String(i);
-      title.className='chat-role'; title.textContent=message.role==='user'?'You':'AI'; article.append(title,content); body.appendChild(article);
+      title.className='chat-role'; title.textContent=[message.role==='user'?'You':'AI',message.origin].filter(Boolean).join(' · '); article.append(title,content); body.appendChild(article);
       if (message.role==='assistant') {
         try { errors.push(...await renderContent(message.content,content,Math.max(160,Math.min(1600,body.clientWidth-24)),`chat-${++chatRevision}`)); }
         catch (error) { content.textContent=message.content; content.className='chat-plain'; errors.push('Could not format this reply; showing its Markdown source.'); }
       } else { content.textContent=message.content; content.className='chat-plain'; await prepareCJK(content); }
+      if(message.evidence){
+        const details=document.createElement('details'), summary=document.createElement('summary'), evidence=document.createElement('div');
+        summary.textContent='Tool results and sources'; evidence.className='chat-plain';
+        for(const line of message.evidence.split('\n')){
+          if(/^https:\/\/[^\s]+$/.test(line)){
+            const anchor=document.createElement('a'); anchor.href=line; anchor.textContent=line; evidence.appendChild(anchor);
+          } else evidence.append(document.createTextNode(line));
+          evidence.append(document.createTextNode('\n'));
+        }
+        details.append(summary,evidence); article.appendChild(details);
+      }
       for (const image of message.images||[]) {
         if(image.kind==='pdf') { const label=document.createElement('p');label.className='chat-file';label.textContent=`📄 ${image.name}`;article.appendChild(label);continue; }
         const figure=document.createElement('figure'),preview=document.createElement('img'),caption=document.createElement('figcaption');
@@ -329,7 +340,7 @@ async function chat(messages, fontSize=14, attachmentHeight=240) {
       }
       content.style.width='100%';
     }
-    chatMessages=messages.map(m=>({role:m.role,content:m.content,images:m.images||[]}));
+    chatMessages=messages.map(m=>({role:m.role,content:m.content,origin:m.origin,evidence:m.evidence,images:m.images||[]}));
     result={phase:'ready',warning:errors.join('\n').slice(0,1000)};
   } catch (error) { result={phase:'error',message:String(error?.message||error).slice(0,1000)}; }
 }

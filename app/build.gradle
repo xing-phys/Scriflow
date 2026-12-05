@@ -42,34 +42,6 @@ tasks.register('prepareLocalDebugKey', Exec) {
     inputs.file rootProject.file('scripts/prepare-debug-key.sh')
     outputs.file rootProject.file('.tools/debug.keystore')
 }
-def deepSeekAssets = layout.buildDirectory.dir('generated/deepseek-assets')
-tasks.register('prepareDeepSeekAssets', Sync) {
-    doFirst {
-        def archive = rootProject.file('renderer/deepseek/chat-demo-v0.1.4.zip')
-        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(archive.bytes).encodeHex().toString()
-        if (digest != '2b937723466e5d0cce2aa93131e05808e8d48234f93368652bfb26d91b28bad5')
-            throw new GradleException('Unexpected DeepSeek demo archive, verify its recorder contract before updating')
-    }
-    into deepSeekAssets
-    into('deepseek-extension') {
-        from(zipTree(rootProject.file('renderer/deepseek/chat-demo-v0.1.4.zip')))
-        from(rootProject.file('renderer/deepseek')) { include 'manifest.json', 'scriflow.js', 'scriflow.css' }
-        // Replace the pinned web recorder with Android capture. Upstream still
-        // encodes the PCM as WAV and owns transcript insertion and cancellation.
-        filesMatching('static/js/main.bc4374d4.js') {
-            filter { line ->
-                def first = line.indexOf('nC=async e=>{let t,n,r,i,a=await navigator.mediaDevices.getUserMedia')
-                if (first < 0) return line
-                def end = line.indexOf(',nS=(e,t)=>', first)
-                if (end < 0) throw new GradleException('DeepSeek recorder contract changed')
-                line.substring(0, first) + 'nC=e=>window.scriflowRecord(e,nS)' + line.substring(end)
-            }
-        }
-        filesMatching('index.html') {
-            filter { line -> line.replace('<script defer', '<link rel="stylesheet" href="scriflow.css"><script src="scriflow.js"></script><script defer') }
-        }
-    }
-}
 def licenseAssets = layout.buildDirectory.dir('generated/license-assets')
 def markdownAssets = layout.buildDirectory.dir('generated/markdown-assets')
 def browserAssets = layout.buildDirectory.dir('generated/browser-assets')
@@ -156,14 +128,13 @@ android {
     }
     buildFeatures { buildConfig false }
     packaging { jniLibs { useLegacyPackaging = true } }
-    sourceSets.main.assets.srcDir(deepSeekAssets.get().asFile)
     sourceSets.main.assets.srcDir(licenseAssets.get().asFile)
     sourceSets.main.assets.srcDir(markdownAssets.get().asFile)
     sourceSets.main.assets.srcDir(browserAssets.get().asFile)
     sourceSets.main.assets.srcDir(ebookAssets.get().asFile)
 }
 tasks.matching { it.name == 'preBuild' }.configureEach {
-    dependsOn tasks.named('prepareDeepSeekAssets'), tasks.named('prepareLicenseAssets'), tasks.named('prepareMarkdownAssets'), tasks.named('prepareBrowserAssets'), tasks.named('prepareEbookAssets')
+    dependsOn tasks.named('prepareLicenseAssets'), tasks.named('prepareMarkdownAssets'), tasks.named('prepareBrowserAssets'), tasks.named('prepareEbookAssets')
 }
 tasks.matching { it.name == 'validateSigningDebug' }.configureEach {
     dependsOn tasks.named('prepareLocalDebugKey')

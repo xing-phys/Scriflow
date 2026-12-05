@@ -3,11 +3,10 @@ package org.eink.inkprobe.notebook;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
-import android.util.Base64;
+import java.util.function.Consumer;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import org.mozilla.geckoview.GeckoResult;
 
 /** Mono PCM for the official ASR endpoint. Android owns capture and stops it on pause. */
 final class NotebookDeepSeekRecorder {
@@ -35,9 +34,8 @@ final class NotebookDeepSeekRecorder {
         return id;
     }
     boolean owns(String token) { return id != null && id.equals(token); }
-    GeckoResult<Object> read(String token) {
-        if (!owns(token) || pending) return GeckoResult.fromValue(null);
-        GeckoResult<Object> result = new GeckoResult<>();
+    void read(String token,Consumer<byte[]> callback) {
+        if (!owns(token) || pending) { callback.accept(null); return; }
         AudioRecord recorder = source;
         int count = Math.min(CHUNK, remaining);
         pending = true;
@@ -49,15 +47,14 @@ final class NotebookDeepSeekRecorder {
             catch (RuntimeException error) { size = -1; }
             final int length = size;
             main.post(() -> {
-                if (!owns(token)) { result.complete(null); return; }
+                if (!owns(token)) { callback.accept(null); return; }
                 pending = false;
-                if (length <= 0) { stop(); result.complete(null); return; }
+                if (length <= 0) { stop(); callback.accept(null); return; }
                 remaining -= length;
-                result.complete(Base64.encodeToString(data, 0, length, Base64.NO_WRAP));
+                callback.accept(length==data.length?data:java.util.Arrays.copyOf(data,length));
                 if (remaining == 0) stop();
             });
         });
-        return result;
     }
     void stop() {
         AudioRecord old = source;

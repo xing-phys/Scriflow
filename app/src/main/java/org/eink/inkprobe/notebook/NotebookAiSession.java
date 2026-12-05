@@ -16,7 +16,7 @@ final class NotebookAiSession {
         }
     }
     private final File directory;
-    final NotebookAiConfig config;
+    NotebookAiConfig config;
     private final Consumer<Runnable> dispatch;
     private final Executor storage,network;
     private final Runnable changed;
@@ -41,10 +41,10 @@ final class NotebookAiSession {
     NotebookAiSession(File directory,NotebookAiConfig config,String id,Consumer<Runnable> dispatch,Runnable changed) {
         this(directory,config,id,dispatch,changed,STORAGE,r->new Thread(r,"ai-chat-request").start(),new Transport(){
             public NotebookAiClient.Reply complete(NotebookAiConfig settings,NotebookAiConversation chat,NotebookAiClient.Cancellation cancel)throws IOException {
-                return new NotebookAiClient().complete(settings,chat.messages,cancel);
+                return new NotebookAiClient().complete(settings,chat.requestMessages(),cancel);
             }
             public NotebookAiClient.Reply stream(NotebookAiConfig settings,NotebookAiConversation chat,NotebookAiClient.Cancellation cancel,Consumer<String> progress)throws IOException {
-                return new NotebookAiClient().stream(settings,chat.messages,cancel,progress);
+                return new NotebookAiClient().stream(settings,chat.requestMessages(),cancel,progress);
             }
         });
     }
@@ -134,7 +134,7 @@ final class NotebookAiSession {
         if (closed||!loaded||loadFailed||busy||switching) return;
         if(!sendProblem.isEmpty()){status=sendProblem;changed.run();return;}
         try { config.validate();NotebookAiConversation candidate=chat.awaitingReply()?chat:chat.question(text);
-            config.specs.validateRequest(candidate.messages,config.specs.replyBudget(config.provider));NotebookAiClient.validateAttachments(config,candidate.messages);chat=candidate; }
+            config.specs.validateRequest(candidate.requestMessages(),config.specs.replyBudget(config.provider));NotebookAiClient.validateAttachments(config,candidate.messages);chat=candidate; }
         catch (IllegalArgumentException|IOException error) { status=error.getMessage(); changed.run(); return; }
         busy=true; streamText=""; status="Generating…"; final int request=++generation;
         cancellation=new NotebookAiClient.Cancellation(); final NotebookAiClient.Cancellation cancel=cancellation;
@@ -156,7 +156,7 @@ final class NotebookAiSession {
                     busy=false; cancellation=null;
                     if (answer!=null) {
                         try {
-                            chat=chat.answer(answer.text);streamText="";status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":""; save(chat,null);
+                            chat=chat.answer(answer.text,modelLabel());streamText="";status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":""; save(chat,null);
                         } catch (IllegalArgumentException error) { status=error.getMessage()+" Copy the visible reply from the window options."; }
                     } else {
                         boolean partial=retainPartial();
@@ -178,7 +178,7 @@ final class NotebookAiSession {
     private boolean retainPartial(){
         String partial=streamText;
         if(partial.trim().isEmpty()||!chat.awaitingReply())return false;
-        try{chat=chat.answer(partial);streamText="";save(chat,null);return true;}catch(IllegalArgumentException error){status=error.getMessage();return false;}
+        try{chat=chat.answer(partial,modelLabel());streamText="";save(chat,null);return true;}catch(IllegalArgumentException error){status=error.getMessage();return false;}
     }
     /** New chat archives the current conversation; it never overwrites a saved session. */
     void clear() {
@@ -195,16 +195,21 @@ final class NotebookAiSession {
         id=NotebookAiHistory.newId();created=Math.max(1,System.currentTimeMillis());
         chat=new NotebookAiConversation();streamText="";loaded=true;busy=false;loadFailed=false;saveFailed=false;switching=false;status="";
     }
+    String providerName;
+    String modelLabel(){return (providerName==null?config.provider.label:providerName)+" · "+config.model;}
+    void updateChat(NotebookAiConversation next) {
+        chat=next;status="";save(chat,null);changed.run();
+    }
     void retrySave() {
         if (closed||busy||switching||!saveFailed) return;
         status="Saving chat…"; changed.run();
         save(chat,()->{ saveFailed=false; status=""; changed.run(); });
     }
     private void save(NotebookAiConversation snapshot,Runnable after) {
-        final int request=generation; final String savedId=id; final long savedCreated=created;
+        final int request=generation; final NotebookAiConfig destination=config; final String savedId=id; final long savedCreated=created;
         storage.execute(()->{
             String problem=null;boolean deleted=false;
-            try { NotebookAiHistory.save(directory,savedId,config,savedCreated,snapshot); } catch (IOException error) { problem="Could not save AI chat. Check device storage and Retry."; }
+            try { NotebookAiHistory.save(directory,savedId,destination,savedCreated,snapshot); } catch (IOException error) { problem="Could not save AI chat. Check device storage and Retry."; }
             if(problem!=null)try{deleted=NotebookAiHistory.deleted(directory,savedId);}catch(IOException ignored){}
             final String failure=problem;
             final boolean removed=deleted;

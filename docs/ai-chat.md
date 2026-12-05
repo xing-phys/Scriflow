@@ -131,13 +131,19 @@ The conversation has no title bar. New chat and History live in the toolbox
 tray; AI settings open from the normal app Settings. The bottom-left window
 options menu includes **Copy last AI reply**.
 
-Tap the **model name in the message bar**, beside Send, to choose a saved
-model for a new floating chat. This control shows the model's friendly name;
-provider/model ID details remain in its tooltip/accessibility name.
-The selected model also becomes the default for subsequent chats opened from the toolbox.
-Existing windows keep their original session and destination, including when
-the default model changes in Settings. A cached model's parameters remain
-available to its history even if that model is unchecked in Settings.
+Tap the **model name in the message bar** to choose the provider and model for the next reply in this conversation. The choice also becomes the default for new chats. Existing messages retain their author labels. The active branch, its sources and its attachments go to the chosen provider on Send.
+
+**Branches** lets you edit an earlier question, regenerate a reply using the current model, or return to a saved alternative. Each branch keeps its own draft. All branches share one history entry.
+
+### DeepSeek tools
+
+Save an official DeepSeek key in **Settings → AI chat**. Open a notebook chat and use its scrollable tool row. The tools work with any selected reply model.
+
+- **Dictate** starts recording. **Finish** transcribes and inserts the result at the cursor for editing. **Cancel** discards the recording.
+- **Search** adds web results and URLs. **Read link** adds a page excerpt. **Read file** recognizes text from a selected PDF, Office document or image. Tap **Sources** to review or remove draft evidence before sending.
+- **Read aloud** speaks the most recent reply. **Stop audio** ends playback.
+
+The chosen DeepSeek account handles tools. The selected model’s provider handles replies. Chat archives record model attribution and tool sources. Alpha.1 standalone chats are not imported.
 
 ## Messages and Markdown
 
@@ -190,7 +196,7 @@ transcript and drafts. Deleting a session shown in another window closes that
 window, including the active window if it owns that session.
 Other sessions and provider-side records are unaffected.
 
-Reopened sessions use their original provider profile, endpoint and model. API keys are
+Reopened sessions use their last selected provider profile, endpoint and model. API keys are
 looked up separately and are not included in history. A saved chat remains
 readable if its key is missing or cannot be unlocked. If that provider now uses
 a different endpoint in Settings, the session remains readable; configure its

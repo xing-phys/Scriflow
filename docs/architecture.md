@@ -190,7 +190,7 @@ legacy profile-based chats are imported once. Deletion markers prevent stale
 saves from recreating deleted sessions. `NotebookAiSession` serializes archive
 reads/writes and durable question publication before sending, checkpoints before
 switching sessions, and rejects cancelled or retired worker callbacks. Explicit
-new windows create new sessions. Reopening uses the archived provider,
+new windows create new sessions. Model selection within a window retains the session ID. Message branches share stored prefix and attachment records. Each reply carries model attribution and each question can carry retrieved evidence. Reopening uses the last selected provider,
 endpoint and model, with credentials resolved separately for that endpoint.
 `NotebookAiSettings` encrypts
 credentials with Android Keystore; public provider/model/endpoint preferences

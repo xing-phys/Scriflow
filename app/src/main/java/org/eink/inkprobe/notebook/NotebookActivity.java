@@ -211,6 +211,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if(saved!=null){aiFileSession=saved.getString("aiFileSession");aiFileProfile=saved.getString("aiFileProfile");aiFileUri=saved.getParcelable("aiFileUri");}
         independentAi = isIndependentAiWorkspace() || isBrowserWorkspace() || isEbookWorkspace();
         parkBrowserNotesOnLaunch = isBrowserWorkspace() && saved == null && NotebookDesktopTasks.fromHome(this);
         workspace.setExternalBase(independentAi);
@@ -442,11 +443,42 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             default: break;
         }
     }
+    private static final int PICK_AI_DOCUMENT=6815;
+    private String aiFileSession,aiFileProfile;
+    private android.net.Uri aiFileUri;
+    void pickAiDocument(String session,String profile){
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try{aiFileSession=session;aiFileProfile=profile;aiFileUri=null;startActivityForResult(intent,PICK_AI_DOCUMENT);}
+        catch(android.content.ActivityNotFoundException e){aiFileSession=null;Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
+    }
+    private String dictateSession,dictateProfile;
+    void requestAiDictation(String session,String profile){
+        windowMicrophone().request(allowed->{
+            if(!allowed){Toast.makeText(this,"Microphone permission is required for dictation.",Toast.LENGTH_LONG).show();return;}
+            if(isFinishing()||isDestroyed())return;
+            dictateSession=session;dictateProfile=profile;
+            if(aiWindows!=null)aiWindows.deliverTools(session);
+        });
+    }
+    void deliverAiTools(NotebookAiChat chat){
+        if(chat.readyForFile()&&chat.sessionId().equals(dictateSession)){
+            String profile=dictateProfile;dictateSession=null;dictateProfile=null;chat.beginRecording(profile);
+        }
+        if(aiFileUri==null||!chat.readyForFile()||!chat.sessionId().equals(aiFileSession))return;
+        android.net.Uri uri=aiFileUri;String profile=aiFileProfile;aiFileSession=null;aiFileProfile=null;aiFileUri=null;
+        chat.documentResult(profile,uri);
+    }
     NotebookMicrophone windowMicrophone() { return documentWindows.microphone(); }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (!documentWindows.permissionResult(request)) super.onRequestPermissionsResult(request,permissions,results);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if(request==PICK_AI_DOCUMENT){
+            aiFileUri=result==RESULT_OK&&data!=null?data.getData():null;
+            if(aiFileUri==null||!"content".equals(aiFileUri.getScheme())){aiFileUri=null;aiFileSession=null;return;}
+            if(aiWindows!=null)aiWindows.deliverTools(aiFileSession);
+            return;
+        }
         if (!documentWindows.pickerResult(request, result, data)) super.onActivityResult(request, result, data);
     }
     long documentWindowRaised() {
@@ -4360,6 +4392,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     @Override public void onLowMemory() { super.onLowMemory(); trimRenderCaches(); }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("aiFileSession",aiFileSession);state.putString("aiFileProfile",aiFileProfile);state.putParcelable("aiFileUri",aiFileUri);
         state.putBundle("documentWindows",documentWindows.save());
         if (isBrowserWorkspace()) {
             Bundle tools = new Bundle(); tools.putBoolean("collapsed", floatingTools.isCollapsed()); tools.putBoolean("zen", zenMode);

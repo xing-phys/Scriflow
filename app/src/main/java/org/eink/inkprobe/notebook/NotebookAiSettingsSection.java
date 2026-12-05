@@ -65,9 +65,8 @@ final class NotebookAiSettingsSection {
         models.setAdapter(rows);body.addView(models,new LinearLayout.LayoutParams(-1,0));
         LinearLayout actions=new LinearLayout(activity);save=button("Save AI settings",this::save);remove=button("Remove saved key",this::remove);
         actions.addView(save,new LinearLayout.LayoutParams(0,dp(38),1));LinearLayout.LayoutParams removeSpace=new LinearLayout.LayoutParams(0,dp(38),1);removeSpace.leftMargin=dp(6);actions.addView(remove,removeSpace);body.addView(actions);
-        body.addView(button(NotebookDeepSeekActivity.LABEL, () -> NotebookDeepSeekActivity.choose(activity)));
         status=label("",12);status.setPadding(0,dp(4),0,dp(6));body.addView(status);
-        body.addView(label("Save an official DeepSeek key to unlock Full AI in the chat menu. Voice, search, files and conversations there use your DeepSeek balance. Ordinary chat uses the selected model’s provider. Send shares your chat and explicitly attached selections with the configured provider. API usage may incur charges. Keys are encrypted on this device. "
+        body.addView(label("Save an official DeepSeek key to enable dictation, read-aloud, web search, link reading and file recognition in every chat. DeepSeek bills these tools. The selected model’s provider bills replies. Send shares your chat and explicitly attached selections with the configured provider. API usage may incur charges. Keys are encrypted on this device. "
             +"Fetching models retrieves their available defaults. The official OpenAI endpoint also uses public OpenAI model documentation, without your key. "
             +"Model settings are filled automatically; manual edits are optional. Custom HTTPS endpoints can use a blank key.",12));
         url.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int after){}public void onTextChanged(CharSequence s,int a,int before,int c){if(!loading)loadModels();}public void afterTextChanged(Editable value){}});

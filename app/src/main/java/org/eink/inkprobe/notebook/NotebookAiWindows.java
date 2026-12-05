@@ -67,6 +67,9 @@ final class NotebookAiWindows {
     }
     boolean visible(){for(NotebookAiWorkspace.Window window:workspace.windows())if(!window.pane.collapsed)return !suspended;return false;}
     boolean trayShowing(){return tray.showing();}
+    void deliverTools(String id){
+        for(NotebookAiChat chat:windows.values())if(chat.readyForFile()&&chat.sessionId().equals(id))((NotebookActivity)activity).deliverAiTools(chat);
+    }
     void hideTray(){tray.hide();}
     List<Rect> exclusions(){List<Rect> result=new ArrayList<>();for(Map.Entry<Integer,Rect> item:bounds.entrySet())
         if(!(workspace.mainChat()&&item.getKey()==workspace.geometry.base().notebookId)&&!item.getValue().isEmpty())result.add(new Rect(item.getValue()));
@@ -224,15 +227,13 @@ final class NotebookAiWindows {
     }
     private void showMenu(NotebookAiWorkspace.Window state,NotebookAiChat chat){
         if(menu!=null){chat.optionsFinished();return;}final int[] choice={-1};menuOwner=chat;
-        String[] standard=NotebookWindowControls.options("chat"),items=Arrays.copyOf(standard,standard.length+2);
+        String[] standard=NotebookWindowControls.options("chat"),items=Arrays.copyOf(standard,standard.length+1);
         items[standard.length]="Copy last AI reply";
-        items[standard.length+1]=NotebookDeepSeekActivity.LABEL;
         menu=new AlertDialog.Builder(activity).setTitle(windowName(state)).setItems(items,(d,index)->choice[0]=index).setNegativeButton("Cancel",null).create();
         menu.setOnDismissListener(d->{menu=null;menuOwner=null;
             if(!suspended&&workspace.find(state.pane.notebookId)!=null){
                 if(choice[0]==0){showPosition(state,chat);return;}
                 if(choice[0]==1)chat.minimize();else if(choice[0]==2)chat.close();else if(choice[0]==standard.length)chat.copyLastReply();
-                else if(choice[0]==standard.length+1)NotebookDeepSeekActivity.choose(activity);
                 else if(choice[0]>=3&&choice[0]<standard.length){workspace.geometry.resize(state.pane,choice[0]==3?-.1f:.1f,choice[0]==4);persist();positionAll();listener.workspaceChanged();}
             }chat.optionsFinished();
         });NotebookUi.show(menu);

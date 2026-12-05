@@ -48,7 +48,14 @@ final class NotebookAiMarkdownView {
         });
         view.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request) { return asset(request.getUrl()); }
-            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request) { return true; }
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request) {
+                Uri uri=request.getUrl();
+                if(request.isForMainFrame()&&request.hasGesture()&&"https".equalsIgnoreCase(uri.getScheme())&&uri.getHost()!=null&&uri.getUserInfo()==null){
+                    try{activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,uri));}
+                    catch(android.content.ActivityNotFoundException ignored){failure.accept("No browser is available for this source.");}
+                }
+                return true;
+            }
             @Override public void onPageFinished(WebView v,String url) { if (!closed&&url.equals(ORIGIN+"/markdown/chat.html")) { ready=true; render(); } }
             @Override public void onReceivedError(WebView v,WebResourceRequest request,WebResourceError error) {
                 if (request.isForMainFrame()) failure.accept("Cannot open the offline chat renderer. Close and reopen AI chat.");
@@ -66,7 +73,7 @@ final class NotebookAiMarkdownView {
                 JSONArray images=new JSONArray();
                 for (NotebookAiAttachment image:message.images) images.put(new JSONObject().put("name",image.name)
                     .put("kind",image.isPdf()?"pdf":"image").put("data",image.isPdf()?"":image.dataUrl()));
-                array.put(new JSONObject().put("role",message.role).put("content",message.content).put("images",images));
+                array.put(new JSONObject().put("role",message.role).put("origin",message.origin).put("evidence",message.evidence).put("content",message.content).put("images",images));
             }
         }
         catch (JSONException error) { throw new IllegalStateException(error); }

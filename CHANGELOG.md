@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.52.0-alpha.2 — Unified notebook chat (2026-12-05)
+
+- Bring DeepSeek voice, web and file tools into the notebook chat, including floating and split windows.
+- Switch reply providers in one conversation. Keep tool results, sources and model attribution across follow-ups.
+- Edit questions, regenerate with another model and reopen alternate branches from one history entry.
+
 ## 0.52.0-alpha.1 — DeepSeek Full AI (2026-12-04)
 
 - Add a DeepSeek workspace with search, citations, URL and file reading, voice input, spoken replies and its own conversation history.

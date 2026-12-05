@@ -38,6 +38,8 @@ final class NotebookAiChat {
     private final HorizontalScrollView attachmentStrip;
     private final TextView status;
     private final NotebookButton model;
+    private final NotebookAiToolActions tools;
+    private final NotebookButton voice, search, link, document, aloud, branch, cancelTool;
     private final NotebookIconButton send,add;
     private final Handler main=new Handler(Looper.getMainLooper());
     private NotebookAiMarkdownView markdown;
@@ -107,6 +109,36 @@ final class NotebookAiChat {
             public void save(){listener.changed();}public void position(){NotebookAiChat.this.position();}
             public boolean ready(){return !hidden&&!closed;}
         },"chat",true);
+        tools=new NotebookAiToolActions((NotebookActivity)activity,new NotebookAiToolActions.Host(){
+            public String draft(){return composer.getText().toString();}
+            public String sessionId(){return NotebookAiChat.this.sessionId();}
+            public void transcript(String text,String origin){
+                int a=Math.max(0,composer.getSelectionStart()),b=Math.max(0,composer.getSelectionEnd());
+                String before=draft();
+                String next=before.substring(0,Math.min(a,b))+text+before.substring(Math.max(a,b));
+                NotebookAiConversation value=session.chat.toolDraft(next,origin,session.chat.draftEvidence);
+                setText(next);composer.setSelection(Math.min(a,b)+text.length());session.updateChat(value);
+            }
+            public void evidence(String text){
+                String previous=session.chat.draftEvidence;
+                session.updateChat(session.chat.toolDraft(draft(),session.chat.draftOrigin,
+                    previous.isEmpty()?text:previous+"\n\n"+text));
+            }
+            public void showDialog(AlertDialog dialog){showChatDialog(dialog);}
+            public void spoken(String source){session.updateChat(session.chat.markReadAloud(source));}
+            public void changed(){refresh();}
+        });
+        boolean deepSeekEnabled=tools.available();
+        LinearLayout actions=new LinearLayout(activity);
+        HorizontalScrollView strip=new HorizontalScrollView(activity);strip.setHorizontalScrollBarEnabled(false);
+        voice=button("Dictate",tools::dictate);search=button("Search",()->tools.query(true));
+        link=button("Read link",()->tools.query(false));document=button("Read file",tools::file);
+        aloud=button("Read aloud",()->tools.speak(session.displayAnswer()));branch=button("Branches",this::branches);
+        cancelTool=button("Cancel",tools::cancel);
+        if(deepSeekEnabled)for(View action:new View[]{voice,search,link,document,aloud,cancelTool})actions.addView(action);
+        actions.addView(branch);
+        for(int i=0;i<actions.getChildCount();i++)actions.getChildAt(i).setPadding(dp(6),0,dp(6),0);
+        strip.addView(actions);content.addView(strip,new LinearLayout.LayoutParams(-1,dp(32)));
         layoutInput();
         frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->controls.presented());
         popup=new PopupWindow(frame,1,1,true); popup.setOutsideTouchable(false); popup.setTouchModal(false);
@@ -211,6 +243,7 @@ final class NotebookAiChat {
                 if(closed||request!=openingGeneration)return;
                 displayProblem=notice;
                 session=new NotebookAiSession(activity.getFilesDir(),connection,id,main::post,this::refresh);
+                session.providerName=NotebookAiSettings.name(activity,connection.providerId,connection.provider);
                 session.rebindAllowed=acceptedRebind;session.sendProblem=blockedSend;session.load();refresh();
             });
         },"ai-chat-open").start();
@@ -226,6 +259,7 @@ final class NotebookAiChat {
             composerLoaded=true;visibleSessionId=session.id;setText(session.chat.draft);
             java.util.List<Runnable> pending=new java.util.ArrayList<>(pendingSelections); pendingSelections.clear();
             for (Runnable selection:pending) selection.run();
+            deliverPendingTools();
         }
         updateDestination();
         if (session!=null) {
@@ -236,32 +270,55 @@ final class NotebookAiChat {
                 LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(-2,dp(26));item.rightMargin=dp(6);item.bottomMargin=dp(6);
                 attachments.addView(chip,item);
             }
-            attachmentStrip.setVisibility(session.chat.draftImages.isEmpty()?View.GONE:View.VISIBLE);
+            showSourceChip();
+            attachmentStrip.setVisibility(attachments.getChildCount()==0?View.GONE:View.VISIBLE);
         } else {
             attachments.removeAllViews();attachmentStrip.setVisibility(View.GONE);
         }
         if(markdown!=null)markdown.messages(session==null?java.util.Collections.emptyList():session.displayMessages());
-        String text=session!=null&&session.loadFailed?session.status:!displayProblem.isEmpty()?displayProblem:session==null?"Loading AI settings…":session.status;
+        String text=!tools.status.isEmpty()?tools.status:session!=null&&session.loadFailed?session.status:!displayProblem.isEmpty()?displayProblem:session==null?"Loading AI settings…":session.status;
         status.setText(text); status.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);
         composer.setEnabled(session!=null&&session.loaded&&!session.loadFailed&&!session.busy&&!session.switching&&!session.chat.awaitingReply());
         model.setAvailable(session!=null&&session.loaded&&!session.switching);
         add.setAvailable(session!=null&&session.loaded&&!session.loadFailed&&!session.busy&&!session.switching&&!session.chat.awaitingReply());
-        updateSend();listener.changed();
+        updateTools();updateSend();listener.changed();
+    }
+    private void deliverPendingTools(){((NotebookActivity)activity).deliverAiTools(this);}
+    void beginRecording(String profileId){tools.beginRecording(profileId);}
+    private void showSourceChip(){
+        if(session.chat.draftEvidence.isEmpty())return;
+        NotebookButton sources=button("Sources ▾",()->{
+            AlertDialog d=new AlertDialog.Builder(activity).setTitle("Sources for this message")
+                .setMessage(session.chat.draftEvidence).setPositiveButton("Done",null)
+                .setNegativeButton("Remove sources",(v,w)->session.updateChat(session.chat.toolDraft(composer.getText().toString(),session.chat.draftOrigin,""))).create();
+            showChatDialog(d);
+        });
+        attachments.addView(sources);
+    }
+    private void updateTools(){
+        boolean ready=session!=null&&session.loaded&&!session.loadFailed&&!session.switching&&!session.busy&&!tools.running();
+        boolean drafting=ready&&!session.chat.awaitingReply();
+        voice.setText(tools.recording()?"Finish":"Dictate");voice.setAvailable(drafting||tools.recording());
+        search.setAvailable(drafting);link.setAvailable(drafting);document.setAvailable(drafting);
+        aloud.setText(tools.playing()?"Stop audio":"Read aloud");aloud.setAvailable(ready&&!session.displayAnswer().isEmpty());
+        cancelTool.setVisibility(tools.running()?View.VISIBLE:View.GONE);
+        branch.setAvailable(ready&&(!session.chat.messages.isEmpty()||!session.chat.alternatives.isEmpty()));
+        model.setAvailable(ready);add.setAvailable(drafting);
     }
     private void updateDestination(){
         NotebookAiConfig config=configuration();
         String name=config.specs==null?config.model:config.specs.name;model.setText(name+" ▾");
         String providerName=NotebookAiSettings.name(activity,config.providerId,config.provider);
-        model.setContentDescription(name+"; "+providerName+"; choose a model for a new chat");
-        model.setTooltipText(providerName+" · "+config.model+"; choose a model for a new chat");
+        model.setContentDescription(name+"; "+providerName+"; choose a model for this chat");
+        model.setTooltipText(providerName+" · "+config.model+"; choose a model for this chat");
     }
     private void updateSend() {
         if (send==null) return;
         NotebookIconDrawable.Icon symbol=session!=null&&session.busy?NotebookIconDrawable.Icon.STOP:session!=null&&session.chat.awaitingReply()?NotebookIconDrawable.Icon.RETRY:session!=null&&session.saveFailed?NotebookIconDrawable.Icon.SAVE:NotebookIconDrawable.Icon.SEND;
         String name=symbol==NotebookIconDrawable.Icon.STOP?"Stop generating":symbol==NotebookIconDrawable.Icon.RETRY?"Retry last message":symbol==NotebookIconDrawable.Icon.SAVE?"Retry saving chat":"Send message (Ctrl+Enter)";
         send.setIcon(symbol);send.setContentDescription(name);send.setTooltipText(name);
-        send.setAvailable(session!=null&&session.loaded&&!session.loadFailed&&!session.switching
-            &&(session.busy||session.chat.awaitingReply()||session.saveFailed||!session.chat.draftImages.isEmpty()||composer.getText().toString().trim().length()>0));
+        send.setAvailable(session!=null&&session.loaded&&!session.loadFailed&&!session.switching&&!tools.running()
+            &&(session.busy||session.chat.awaitingReply()||session.saveFailed||!session.chat.draftEvidence.isEmpty()||!session.chat.draftImages.isEmpty()||composer.getText().toString().trim().length()>0));
     }
     void append(String source,NotebookAiAttachment image) {
         if (closed) return;
@@ -280,13 +337,15 @@ final class NotebookAiChat {
         else { session.status=""; refresh(); }
     }
     private void send() {
-        if (session==null) return;
+        if (session==null||tools.running()) return;
         if (session.busy) { session.stop(); return; }
         if (session.saveFailed&&!session.chat.awaitingReply()) { session.retrySave(); return; }
         main.removeCallbacks(saveDraft); displayProblem="";
         boolean retry=session.chat.awaitingReply();
         session.send(composer.getText().toString()); if (session.busy) { if (!retry) setText(""); hideKeyboard(); }
     }
+    void documentResult(String profile,android.net.Uri uri){tools.file(profile,uri);}
+    boolean readyForFile(){return !closed&&!hidden&&session!=null&&session.loaded&&!session.loadFailed;}
     void saveDraft() {
         if (session!=null&&composerLoaded) session.draft(composer.getText().toString());
     }
@@ -318,17 +377,61 @@ final class NotebookAiChat {
         java.util.List<NotebookAiConfig> choices=NotebookAiSettings.savedModels(activity);
         if(choices.isEmpty()){Toast.makeText(activity,"Add models in Settings → AI chat → Fetch available models",Toast.LENGTH_LONG).show();finishContact();return;}
         String[] labels=new String[choices.size()];for(int i=0;i<choices.size();i++){NotebookAiConfig config=choices.get(i);labels[i]=NotebookAiSettings.name(activity,config.providerId,config.provider)+" · "+config.specs.name;}
-        modelDialog=new AlertDialog.Builder(activity).setTitle("Model for a new chat")
+        modelDialog=new AlertDialog.Builder(activity).setTitle("Model for this chat")
             .setItems(labels,(dialog,index)->selectModel(choices.get(index)))
             .setNegativeButton("Cancel",null).create();
         modelDialog.setOnDismissListener(d->{modelDialog=null;finishContact();});NotebookUi.show(modelDialog);
     }
     private void selectModel(NotebookAiConfig config){
-        main.removeCallbacks(saveDraft);saveDraft();
+        if(session.busy||tools.running()||session.switching)return;
+        main.removeCallbacks(saveDraft);saveDraft();session.switching=true;refresh();
         new Thread(()->{
-            String problem=null;try{NotebookAiSettings.selectModel(activity,config);}catch(java.io.IOException|IllegalArgumentException error){problem=error.getMessage();}
-            final String failure=problem;main.post(()->{if(closed)return;if(failure!=null){Toast.makeText(activity,failure,Toast.LENGTH_LONG).show();return;}listener.open(config,null,false);});
+            try{
+                NotebookAiSettings.Profile profile=NotebookAiSettings.profile(activity,config.providerId);
+                NotebookAiConfig destination=NotebookAiSettings.connection(activity,profile,config.baseUrl,config.model,"");
+                NotebookAiSettings.selectModel(activity,config);
+                NotebookAiConfig selected=NotebookAiSettings.configuration(activity,profile,destination.baseUrl,destination.model,destination.apiKey);
+                main.post(()->{if(closed)return;session.switching=false;session.config=selected;session.providerName=profile.name;session.sendProblem="";
+                    displayProblem="";session.updateChat(session.chat);});
+            }catch(Exception error){main.post(()->{if(!closed){session.switching=false;session.status="Could not select the model. Check its provider settings.";refresh();}});}
         },"ai-model-select").start();
+    }
+    private void branches(){
+        if(session==null||session.busy||tools.running()||session.switching)return;
+        saveDraft();java.util.List<String> labels=new java.util.ArrayList<>();
+        java.util.List<Runnable> actions=new java.util.ArrayList<>();
+        for(int i=session.chat.messages.size()-1;i>=0;i--){
+            final int question=i;NotebookAiConversation.Message m=session.chat.messages.get(i);
+            if(!m.role.equals("user"))continue;
+            String sample=m.content.replace('\n',' ');if(sample.length()>50)sample=sample.substring(0,50)+"…";
+            labels.add("Edit question "+(i/2+1)+" · "+sample);actions.add(()->fork(question,false));
+            if(i+1<session.chat.messages.size()){labels.add("Regenerate reply "+(i/2+1)+" · "+session.config.model);actions.add(()->fork(question,true));}
+        }
+        for(int i=0;i<session.chat.alternatives.size();i++){
+            final int index=i;NotebookAiConversation path=session.chat.alternatives.get(i);
+            String tail=path.messages.isEmpty()?path.draft:path.messages.get(path.messages.size()-1).content;
+            labels.add("Open branch "+(i+1)+" · "+tail.substring(0,Math.min(48,tail.length())).replace('\n',' '));
+            actions.add(()->applyBranch(session.chat.switchBranch(index)));
+        }
+        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Conversation branches")
+            .setItems(labels.toArray(new String[0]),(d,i)->actions.get(i).run()).setNegativeButton("Cancel",null).create();
+        showChatDialog(dialog);
+    }
+    private void showChatDialog(AlertDialog dialog){
+        if(closed||hidden)return;
+        if(!contact){if(!listener.contactStart())return;contact=true;}
+        AlertDialog previous=modelDialog;
+        modelDialog=dialog;
+        dialog.setOnDismissListener(d->{if(modelDialog==dialog){modelDialog=null;finishContact();}});
+        NotebookUi.show(dialog);
+        if(previous!=null&&previous!=dialog)previous.dismiss();
+    }
+    private void fork(int question,boolean regenerate){
+        try{applyBranch(session.chat.fork(question,regenerate));if(regenerate)send();else composer.requestFocus();}
+        catch(IllegalArgumentException error){Toast.makeText(activity,error.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    private void applyBranch(NotebookAiConversation value){
+        tools.cancel();main.removeCallbacks(saveDraft);setText(value.draft);session.updateChat(value);
     }
     void position() {
         if(closed||hidden||window.pane.collapsed||anchor.getWidth()<1||anchor.getHeight()<1)return;
@@ -349,7 +452,7 @@ final class NotebookAiChat {
     }
     void optionsFinished(){optionsOpen=false;finishContact();}
     void minimize(){
-        if(closed||hidden)return;main.removeCallbacks(saveDraft);saveDraft();hidden=true;controls.cancel();
+        if(closed||hidden)return;main.removeCallbacks(saveDraft);saveDraft();tools.cancel();hidden=true;controls.cancel();
         if(modelDialog!=null)modelDialog.dismiss();
         hideKeyboard();popup.dismiss();anchor.removeOnLayoutChangeListener(layout);releaseRenderer();publish(new Rect());finishContact();listener.minimized();
     }
@@ -366,7 +469,7 @@ final class NotebookAiChat {
         }
     }
     void close() {
-        if(closed)return;main.removeCallbacks(saveDraft);saveDraft();closed=true;controls.cancel();anchor.removeOnLayoutChangeListener(layout);
+        if(closed)return;main.removeCallbacks(saveDraft);saveDraft();closed=true;tools.close();controls.cancel();anchor.removeOnLayoutChangeListener(layout);
         if(session!=null)session.close();if(modelDialog!=null)modelDialog.dismiss();
         pendingSelections.clear();hideKeyboard();popup.dismiss();releaseRenderer();publish(new Rect());optionsOpen=false;finishContact();listener.closed();
     }

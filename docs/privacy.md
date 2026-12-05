@@ -257,4 +257,6 @@ used. These tools are excluded from release entry points. Before sharing a bug
 report, review screenshots, notebook titles, handwriting, device details, and
 logs for personal information. Use a disposable notebook whenever possible.
 
-Full AI uses the bundled DeepSeek client in a dedicated GeckoView page. Voice recordings, text for playback, searches, URLs, messages and selected attachments go to the official DeepSeek API under the DeepSeek profile chosen at launch. The client obtains its credential for each API request from Scriflow and keeps a placeholder in web storage. Its conversation and attachment database is separate from notebook chat history. Full AI’s Data settings manage these chats and archives. Clearing local chats leaves uploaded files on the API service.
+The notebook chat uses the official DeepSeek tools API for explicit speech, search, link and document actions. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
+
+Send shares the active branch, including its retained source material and notebook attachments, with the provider and model selected in that chat. Switching models changes the destination for the next reply. Tool evidence, model attribution and alternate branches are stored in the same local chat archive. The first alpha’s separate Full AI history is not imported.

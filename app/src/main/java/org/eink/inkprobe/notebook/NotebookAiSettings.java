@@ -100,7 +100,9 @@ final class NotebookAiSettings {
     static boolean configured(Context context) { return configured(context,activeProfile(context)); }
     static NotebookAiConfig publicConfig(Context context) {
         Profile profile=activeProfile(context);
-        return configuration(context,profile,baseUrl(context,profile),model(context,profile),"");
+        String current=model(context,profile);
+        if(current.isEmpty()&&fullAiAvailable(context,profile))current=profile.provider.model;
+        return configuration(context,profile,baseUrl(context,profile),current,"");
     }
     static NotebookAiConfig configuration(Context context,NotebookAiConfig.Provider provider,String url,String model,String key) {
         NotebookAiModel specs=model(context,provider,url,model);
@@ -173,7 +175,9 @@ final class NotebookAiSettings {
         java.util.List<NotebookAiConfig> configs=new java.util.ArrayList<>();
         for(Profile profile:profiles(context)){
             String url=baseUrl(context,profile);
-            for(NotebookAiModel model:models(context,profile,url))if(model.chat!=0)configs.add(new NotebookAiConfig(profile.provider,profile.id,url,model.id,"",model));
+            java.util.List<NotebookAiModel> saved=models(context,profile,url);
+            if(saved.isEmpty()&&fullAiAvailable(context,profile))saved=java.util.Collections.singletonList(new NotebookAiModel(profile.provider.model));
+            for(NotebookAiModel model:saved)if(model.chat!=0)configs.add(new NotebookAiConfig(profile.provider,profile.id,url,model.id,"",model));
         }
         return configs;
     }

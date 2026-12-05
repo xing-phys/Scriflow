@@ -1,2 +1,0 @@
-/* Credentials are managed by Scriflow's native provider settings. */
-[class*="cell-"]:has(> [class*="apiKey-"]) { display: none; }
