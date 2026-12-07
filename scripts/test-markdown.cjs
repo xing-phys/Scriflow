@@ -329,11 +329,12 @@ $$e^{i\pi}+1=0$$`);
     await page.setViewport({width:252,height:290,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     assert(await page.evaluate(() => {
       const composer = document.querySelector('.composer').getBoundingClientRect();
+      if (composer.left > 13 || Math.abs(composer.left - (innerWidth - composer.right)) > 1) return false;
       return Array.from(document.querySelectorAll('.composer-actions button')).every(button => {
         const box = button.getBoundingClientRect();
         return box.left >= composer.left && box.right <= composer.right && box.bottom <= innerHeight;
       }) && document.documentElement.scrollWidth <= innerWidth;
-    }), 'Every composer icon stays inside a narrow floating pane');
+    }), 'The narrow composer uses balanced insets and keeps every icon in the pane');
     await page.screenshot({path:path.join(output,'ai-chat-preview.png')});
     history.length=0;
     await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14});

@@ -36,7 +36,7 @@ final class NotebookAiChat {
     private final FrameLayout content;
     private final LinearLayout paneContent, header;
     private final NotebookButton title, branches;
-    private final View resizeCorner;
+    private final View resizeBottom,resizeRight;
     private final NotebookAiToolActions tools;
     private final Handler main=new Handler(Looper.getMainLooper());
     private NotebookAiSurface surface;
@@ -66,7 +66,7 @@ final class NotebookAiChat {
                     if(!contact&&!listener.contactStart())return true;
                     main.removeCallbacks(finishWebContact);
                     contact=true;
-                    webContact=surface!=null&&!hits(header,event)&&!hits(resizeCorner,event);
+                    webContact=surface!=null&&!hits(header,event)&&!hits(resizeBottom,event)&&!hits(resizeRight,event);
                     raisePending|=listener.activated();
                 }
                 try{return super.dispatchTouchEvent(event);}finally{
@@ -99,10 +99,9 @@ final class NotebookAiChat {
         paneContent.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         paneContent.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         frame.addView(paneContent,new FrameLayout.LayoutParams(-1,-1));
-        resizeCorner=new View(activity);
-        resizeCorner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        resizeCorner.setVisibility(View.GONE);
-        frame.addView(resizeCorner,new FrameLayout.LayoutParams(dp(26),dp(26),Gravity.BOTTOM|Gravity.RIGHT));
+        // Keep the resize hit area on the frame edges and off the composer.
+        resizeBottom=resizeEdge(26,10);
+        resizeRight=resizeEdge(10,26);
         controls=new NotebookWindowControls(activity,anchor,frame,workspace.geometry,window.pane,new NotebookWindowControls.Listener(){
             public void menu(){openOptions();}
             public void minimize(){NotebookAiChat.this.minimize();}
@@ -111,7 +110,7 @@ final class NotebookAiChat {
             public void save(){listener.changed();}public void position(){NotebookAiChat.this.position();}
             public boolean ready(){return !hidden&&!closed;}
         },"chat",true);
-        controls.useGestures(title,resizeCorner);
+        controls.useGestures(title,resizeBottom,resizeRight);
         tools=new NotebookAiToolActions((NotebookActivity)activity,new NotebookAiToolActions.Host(){
             public String draft(){return draftText;}
             public String sessionId(){return NotebookAiChat.this.sessionId();}
@@ -484,7 +483,8 @@ final class NotebookAiChat {
         if(closed||hidden||window.pane.collapsed||anchor.getWidth()<1||anchor.getHeight()<1)return;
         boolean floating = workspace.geometry.floating(window.pane);
         frame.setFloating(floating);
-        resizeCorner.setVisibility(floating?View.VISIBLE:View.GONE);
+        resizeBottom.setVisibility(floating?View.VISIBLE:View.GONE);
+        resizeRight.setVisibility(floating?View.VISIBLE:View.GONE);
         int layer=floating
             ? WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
             : WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
@@ -520,6 +520,13 @@ final class NotebookAiChat {
     private boolean hits(View view,MotionEvent event) {
         Rect box=new Rect();
         return view.getGlobalVisibleRect(box)&&box.contains((int)event.getRawX(),(int)event.getRawY());
+    }
+    private View resizeEdge(int width,int height) {
+        View edge=new View(activity);
+        edge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        edge.setVisibility(View.GONE);
+        frame.addView(edge,new FrameLayout.LayoutParams(dp(width),dp(height),Gravity.BOTTOM|Gravity.RIGHT));
+        return edge;
     }
     private NotebookButton headerButton(String label,Runnable action){
         NotebookButton button=new NotebookButton(activity);

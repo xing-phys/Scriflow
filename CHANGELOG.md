@@ -10,7 +10,8 @@ records describe their original milestone, not the current acceptance status.
 
 - Turn on the globe to let DeepSeek Flash or another tool-capable model search when a reply needs outside information. Search activity and sources are available in chat history.
 - Use a monochrome chat. Tap the title for window options, drag it to move the chat, and drag the bottom-right corner to resize it.
-- Open provider details from a list and add, edit, or remove models and providers. Android versionCode 163. [Release notes](docs/releases/0.52.0-rc.1.md).
+- Open provider details from a list and add, edit, or remove models and providers.
+- Android build 164 uses the former resize-button space for the composer. [Release notes](docs/releases/0.52.0-rc.1.md).
 
 ## 0.52.0-alpha.3 — DeepSeek chat interface in Scriflow (2026-12-05)
 
