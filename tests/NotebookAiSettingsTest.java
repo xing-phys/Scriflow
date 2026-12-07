@@ -59,6 +59,19 @@ public final class NotebookAiSettingsTest {
         catch(GeneralSecurityException expected){checks++;}
         context.preferences.values.put(bKey,original);
         check(NotebookAiSettings.apiKey(context,two).equals("key-for-b"),"authenticated provider identity rejects key substitution without corrupting the original");
+        NotebookAiSettings.save(context,two,two.name,url,modelB.id,"",Collections.singletonList(modelB),null,false);
+        check(NotebookAiSettings.activeProfile(context).id.equals(one.id),"editing another provider keeps the existing default");
+        NotebookAiSettings.save(context,two,two.name,url,"","",Collections.emptyList(),null,false);
+        check(NotebookAiSettings.savedModels(context).stream().noneMatch(config->config.providerId.equals(two.id)),"removing the last model clears it from the model picker");
+        NotebookAiSettings.deleteProfile(context,one);
+        check(NotebookAiSettings.profile(context,one.id)==null&&!context.preferences.contains(aKey)
+            &&NotebookAiSettings.models(context,one,url).isEmpty(),"provider deletion removes the account key and model selections");
+        check(NotebookAiSettings.activeProfile(context).id.equals(legacy.id)&&NotebookAiSettings.apiKey(context,two).equals("key-for-b"),
+            "deleting the default picks another usable provider and leaves other credentials intact");
+        NotebookAiSettings.deleteProfile(context,legacy);
+        check(NotebookAiSettings.profile(context,legacy.id)==null&&!NotebookAiSettings.hasKey(context,legacy)
+            &&NotebookAiSettings.profiles(context).stream().noneMatch(choice->choice.id.equals(legacy.id)),
+            "a removed legacy provider no longer appears under its old identity");
         System.out.println("NotebookAiSettings: "+checks+" assertions passed (legacy migration, provider names, encrypted key and model isolation). No live API calls.");
     }
     private static void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
@@ -69,6 +82,7 @@ public final class NotebookAiSettingsTest {
     }
     private static final class FakePreferences implements SharedPreferences {
         final Map<String,Object> values=new HashMap<>();
+        public Map<String,?> getAll(){return new HashMap<>(values);}
         public String getString(String key,String fallback){Object v=values.get(key);return v instanceof String?(String)v:fallback;}
         public boolean getBoolean(String key,boolean fallback){Object v=values.get(key);return v instanceof Boolean?(Boolean)v:fallback;}
         public boolean contains(String key){return values.containsKey(key);}

@@ -65,9 +65,9 @@ Scriflow brings handwriting, documents, books, and the web into one e-ink worksp
 
 Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W09**, running **Android 10 / API 29** and firmware **HMW-W09 2.1.0.222(C00E170R1P8)**. Its native handwriting and pressure rendering rely on Huawei APIs supplied by that firmware. Other devices and firmware versions are unverified.
 
-The unified AI chat alpha uses the DeepSeek chat-demo composer in Scriflow's main, split and floating chats. Use the microphone, paperclip and globe from the draft, then send to your selected model. [Download the alpha](https://github.com/xing-phys/Scriflow/releases/tag/v0.52.0-alpha.3).
-
-The current release candidate is **0.51.4-rc.1**. The screenshots show the 0.49.0 release candidate. [Current RC notes](docs/releases/0.51.4-rc.1.md) · [Changelog](CHANGELOG.md)
+The current release candidate is **0.52.0-rc.1**. Its monochrome chat has
+automatic web search, title-bar window controls, and a provider and model editor.
+[Release candidate notes](docs/releases/0.52.0-rc.1.md) · [Changelog](CHANGELOG.md)
 
 Scriflow can be your MatePad Paper Home launcher. Open **Settings → Desktop → Default Home app** to choose it. Swipe left from Home and touch and hold an icon on the Apps page to open a floating window. Repeat for another app in portrait or landscape. Android asks you to enable Scriflow’s floating app controls in Accessibility settings. Huawei’s title bar provides Full screen and Close. [Desktop and floating window controls](docs/releases/0.51.0-rc.1.md)
 

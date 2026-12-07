@@ -92,8 +92,9 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
         </button>
         <div className="composer-right">
           {session.onlineTools && <>
-            <button className="icon-button" type="button" title="Search the web"
-              aria-label="Search the web" disabled={!session.drafting} onClick={() => withDraft('search')}>
+            <button className="icon-button search-toggle" type="button" title="Web search"
+              aria-label="Web search" aria-pressed={session.webSearch}
+              disabled={!session.ready} onClick={() => withDraft('toggle-search')}>
               <IconGlobeLanguageOutline14 />
             </button>
             <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />
@@ -123,6 +124,9 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
                   </button>
                   <button type="button" onClick={() => selectAttachment('read-link')}>
                     <IconLinkOutline14 />Read a link
+                  </button>
+                  <button type="button" onClick={() => selectAttachment('search')}>
+                    <IconGlobeLanguageOutline14 />Add web sources
                   </button>
                 </>}
               </div>

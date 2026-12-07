@@ -21,11 +21,9 @@ export type Turn = {
 
 export type Branch = {
   ids: number[]
-  title: string
 }
 
 export type Session = {
-  title: string
   model: string
   provider: string
   draft: Draft
@@ -36,6 +34,8 @@ export type Session = {
   pathRevision: number
   status: string
   stream: string
+  streamEvidence: string
+  webSearch: boolean
   sendMode: 'send' | 'stop' | 'retry' | 'save'
   ready: boolean
   drafting: boolean
@@ -47,7 +47,6 @@ export type Session = {
   speaking: number
   textSize: number
   attachmentHeight: number
-  headerInset: number
 }
 
 export type Action = {

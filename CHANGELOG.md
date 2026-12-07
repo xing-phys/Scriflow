@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.52.0-rc.1 — Automatic web search and e-ink chat (2026-12-07)
+
+- Turn on the globe to let DeepSeek Flash or another tool-capable model search when a reply needs outside information. Search activity and sources are available in chat history.
+- Use a monochrome chat. Tap the title for window options, drag it to move the chat, and drag the bottom-right corner to resize it.
+- Open provider details from a list and add, edit, or remove models and providers. Android versionCode 163. [Release notes](docs/releases/0.52.0-rc.1.md).
+
 ## 0.52.0-alpha.3 — DeepSeek chat interface in Scriflow (2026-12-05)
 
 - Build Scriflow's unified chat on the DeepSeek chat-demo session and composer. Use the microphone, globe, paperclip and send controls in main, floating and split chat windows.

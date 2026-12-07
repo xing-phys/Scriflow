@@ -5,6 +5,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.*;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import org.json.*;
 
@@ -31,8 +32,11 @@ final class NotebookAiClient {
         synchronized void release() { connection=null; }
     }
     static final class Reply {
-        final String text; final boolean truncated;
-        Reply(String text,boolean truncated) { this.text=text; this.truncated=truncated; }
+        final String text,evidence;
+        final boolean truncated;
+        Reply(String text,boolean truncated) { this(text,truncated,""); }
+        Reply(String text,boolean truncated,String evidence) { this.text=text; this.truncated=truncated; this.evidence=evidence; }
+        Reply withEvidence(String value) { return new Reply(text,truncated,value); }
     }
     private final Connections connections;
     NotebookAiClient() { this(url->(HttpURLConnection)url.openConnection()); }
@@ -107,11 +111,70 @@ final class NotebookAiClient {
         if(progress==null)throw new IllegalArgumentException("Missing stream listener");
         return complete(config,history,cancellation,progress);
     }
-    private Reply complete(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancellation,Consumer<String> progress) throws IOException {
-        config.validate(); cancellation.check();
-        if (history.isEmpty() || !history.get(history.size()-1).role.equals("user")) throw new IOException("No message to send");
-        config.specs.validateRequest(history,config.specs.replyBudget(config.provider));validateAttachments(config,history);
+    private Reply complete(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancel,Consumer<String> progress) throws IOException {
+        validate(config,history,cancel);
         boolean gemini=usesNativeGemini(config,history);
+        try {
+            JSONObject payload=gemini?geminiRequest(config,history):request(config,history);
+            WireReply wire=exchange(config,history,gemini,payload,cancel,progress,null);
+            return decode(config,gemini,wire,progress);
+        } catch(JSONException error){throw new IOException("Provider returned an invalid chat response",error);}
+    }
+    Reply web(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancel,
+              Consumer<String> progress,NotebookAiSearch.Lookup lookup,BiConsumer<String,String> update) throws IOException {
+        validate(config,history,cancel);
+        boolean nativeDeepSeek=NotebookAiSearch.nativeSearch(config);
+        boolean gemini=usesNativeGemini(config,history)||officialGemini(config);
+        NotebookAiSearch search=new NotebookAiSearch(lookup,update);
+        try {
+            JSONObject payload=gemini?geminiRequest(config,history):request(config,history);
+            if(nativeDeepSeek){
+                NotebookAiSearch.enableNative(payload);
+                WireReply wire=exchange(config,history,false,payload,cancel,progress,search);
+                if(wire.data!=null){
+                    JSONObject choice=NotebookAiSearch.first(new JSONObject(wire.data),"choices");
+                    search.nativeEvent(choice,choice.optJSONObject("message"));
+                }
+                return decode(config,false,wire,progress).withEvidence(search.evidence());
+            }
+            if(config.provider==NotebookAiConfig.Provider.DEEPSEEK)NotebookAiSearch.deepSeekSearchMode(payload);
+            NotebookAiSearch.Protocol protocol=gemini?NotebookAiSearch.Protocol.GEMINI
+                :config.provider==NotebookAiConfig.Provider.ANTHROPIC?NotebookAiSearch.Protocol.MESSAGES:NotebookAiSearch.Protocol.CHAT;
+            NotebookAiSearch.enableFunction(payload,protocol);
+            for(int round=0;;round++){
+                boolean last=round==NotebookAiSearch.MAX_SEARCHES||search.atLimit();
+                if(last) NotebookAiSearch.stopOfferingTools(payload,protocol);
+                WireReply wire=exchange(config,history,gemini,payload,cancel,null,null);
+                if(search.resolve(payload,protocol,wire.data,cancel,last))continue;
+                return decode(config,gemini,wire,progress).withEvidence(search.evidence());
+            }
+        } catch(JSONException error){throw new IOException("Provider returned an invalid web search response.",error);}
+    }
+    private static void validate(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancel) throws IOException {
+        config.validate(); cancel.check();
+        if(history.isEmpty()||!history.get(history.size()-1).role.equals("user"))throw new IOException("No message to send");
+        config.specs.validateRequest(history,config.specs.replyBudget(config.provider));validateAttachments(config,history);
+    }
+    private static boolean officialGemini(NotebookAiConfig config) {
+        return config.provider==NotebookAiConfig.Provider.GEMINI
+            && config.endpoint().equals(NotebookAiConfig.Provider.GEMINI.baseUrl+"/chat/completions")
+            && config.model.matches("[A-Za-z0-9._-]{1,200}");
+    }
+    private static final class WireReply {
+        final String data;
+        final Reply streamed;
+        WireReply(String data,Reply streamed){this.data=data;this.streamed=streamed;}
+    }
+    private static Reply decode(NotebookAiConfig config,boolean gemini,WireReply wire,Consumer<String> progress)
+            throws IOException,JSONException {
+        if(wire.streamed!=null)return wire.streamed;
+        Reply answer=gemini?geminiResponse(wire.data):response(config,wire.data);
+        if(progress!=null)progress.accept(answer.text);
+        return answer;
+    }
+    private WireReply exchange(NotebookAiConfig config,List<NotebookAiConversation.Message> history,boolean gemini,
+            JSONObject payload,Cancellation cancellation,Consumer<String> progress,NotebookAiSearch search) throws IOException,JSONException {
+        cancellation.check();
         boolean streaming=progress!=null;
         String endpoint=gemini?"https://generativelanguage.googleapis.com/v1beta/models/"+config.model+(streaming?":streamGenerateContent?alt=sse":":generateContent"):config.endpoint();
         HttpURLConnection connection=connections.open(new URL(endpoint));
@@ -126,7 +189,6 @@ final class NotebookAiClient {
                 connection.setRequestProperty("anthropic-version","2026-10-21");
             } else if(gemini)connection.setRequestProperty("x-goog-api-key",config.apiKey);
             else if (!config.apiKey.isEmpty()) connection.setRequestProperty("Authorization","Bearer "+config.apiKey);
-            JSONObject payload=gemini?geminiRequest(config,history):request(config,history);
             if(streaming&&!gemini)payload.put("stream",true);
             byte[] body=NotebookAiConversation.bytes(payload.toString());
             connection.setFixedLengthStreamingMode(body.length);
@@ -140,6 +202,7 @@ final class NotebookAiClient {
                 String message=status==401||status==403?"Check your API key and model access in Settings."
                     :status==429?"Provider rate or credit limit reached. Wait, then Retry."
                     :status>=500?"Provider is temporarily unavailable. Try again later."
+                    :status==400&&payload.has("tools")?"The model may not support this web search mode. Turn off Web search or choose another model."
                     :status==400&&images?"Check that the selected model supports image input, as well as the API URL and model ID."
                     :"Check the API base URL, model ID, and provider configuration in Settings.";
                 throw new IOException("AI provider returned HTTP "+status+". "+message);
@@ -153,12 +216,10 @@ final class NotebookAiClient {
                     do{cancellation.check();first=in.read();seen++;}while(first>=0&&first<=32&&seen<256);
                     in.reset();json=first=='{'||first=='[';
                 }
-                if(streaming&&!json)return streamResponse(config,gemini,in,cancellation,progress);
-                String data=read(in,cancellation);Reply answer=gemini?geminiResponse(data):response(config,data);
-                if(streaming)progress.accept(answer.text);return answer;
+                if(streaming&&!json)return new WireReply(null,streamResponse(config,gemini,in,cancellation,progress,search));
+                return new WireReply(read(in,cancellation),null);
             }
-        } catch (JSONException error) { throw new IOException("Provider returned an invalid chat response",error); }
-        finally { cancellation.release(); connection.disconnect(); }
+        } finally { cancellation.release(); connection.disconnect(); }
     }
     /** Read bounded SSE lines without buffering the entire response or provider error bodies. */
     private static final class EventReader {
@@ -174,6 +235,10 @@ final class NotebookAiClient {
         }
     }
     static Reply streamResponse(NotebookAiConfig config,boolean gemini,InputStream input,Cancellation cancel,Consumer<String> progress)throws IOException {
+        return streamResponse(config,gemini,input,cancel,progress,null);
+    }
+    private static Reply streamResponse(NotebookAiConfig config,boolean gemini,InputStream input,Cancellation cancel,
+                                        Consumer<String> progress,NotebookAiSearch search)throws IOException {
         EventReader reader=new EventReader(input);StringBuilder data=new StringBuilder(),answer=new StringBuilder();
         String event="",reason="";boolean finished=false,done=false;long lastUpdate=0;int size=0;
         try {
@@ -204,6 +269,7 @@ final class NotebookAiClient {
                     }else{
                         JSONArray choices=item.optJSONArray("choices");
                         if(choices!=null&&choices.length()>0){JSONObject choice=choices.getJSONObject(0),delta=choice.optJSONObject("delta");
+                            if(search!=null)search.nativeEvent(choice,delta);
                             if(delta!=null){Object content=delta.opt("content");fragment=content instanceof String?(String)content:content instanceof JSONArray?textParts((JSONArray)content):"";
                                 if(fragment.isEmpty())fragment=delta.optString("refusal","");}
                             if(!choice.isNull("finish_reason")){reason=choice.optString("finish_reason","");finished|=!reason.isEmpty();}}

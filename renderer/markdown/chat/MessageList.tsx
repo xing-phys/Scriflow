@@ -72,10 +72,11 @@ export function MessageList({ session, turns, dispatch }: {
             : <AssistantMessage turn={turn} index={index} session={session} dispatch={action} switcher={switcher} />}
         </article>
       })}
-      {(session.sendMode === 'stop' || session.stream) && <article className="message assistant">
+      {(session.sendMode === 'stop' || session.stream || session.streamEvidence) && <article className="message assistant">
         <div className="message-origin">{session.provider} · {session.model}</div>
         {session.stream ? <Markdown content={session.stream} streaming={session.sendMode === 'stop'} />
-          : <p className="generating">Generating…</p>}
+          : session.sendMode === 'stop' && !session.status && <p className="generating">Generating…</p>}
+        {session.streamEvidence && <Evidence text={session.streamEvidence} label="Web search activity" />}
       </article>}
     </div>
   </div>
@@ -132,6 +133,7 @@ function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageP
   return <>
     <div className="message-origin">{turn.origin || 'AI'}</div>
     <Markdown content={turn.content} />
+    {turn.evidence && <Evidence text={turn.evidence} label="Web sources" />}
     <div className="turn-actions">
       {switcher}
       <IconAction label="Copy reply" run={() => dispatch({ action: 'copy', index })}><IconCopyOutline16 /></IconAction>
@@ -169,9 +171,9 @@ function IconAction({ label, run, disabled, children }: {
     onClick={run} disabled={disabled}>{children}</button>
 }
 
-export function Evidence({ text, draft, remove }: { text: string; draft?: boolean; remove?: () => void }) {
+export function Evidence({ text, draft, label, remove }: { text: string; draft?: boolean; label?: string; remove?: () => void }) {
   return <details className={draft ? 'evidence draft-evidence' : 'evidence'}>
-    <summary>{draft ? 'Sources attached' : 'Tool results and sources'}</summary>
+    <summary>{label ?? (draft ? 'Sources attached' : 'Tool results and sources')}</summary>
     <div className="source-text">
       {text.split('\n').map((line, index) => {
         const href = /^https:\/\/[^\s]+$/i.test(line) ? line : undefined

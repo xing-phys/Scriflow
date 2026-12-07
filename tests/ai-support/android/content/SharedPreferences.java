@@ -1,5 +1,6 @@
 package android.content;
 public interface SharedPreferences {
+    java.util.Map<String,?> getAll();
     String getString(String key, String fallback);
     boolean getBoolean(String key, boolean fallback);
     boolean contains(String key);

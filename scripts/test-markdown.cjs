@@ -219,10 +219,10 @@ $$e^{i\pi}+1=0$$`);
     let revision = 0;
     const history = [];
     const state = {
-      title:'New chat', model:'DeepSeek V4 Flash', provider:'DeepSeek',
-      draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'',
+      model:'DeepSeek V4 Flash', provider:'DeepSeek',
+      draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'', streamEvidence:'', webSearch:false,
       sendMode:'send', ready:true, drafting:true, onlineTools:true, toolBusy:false, voice:'idle',
-      seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240, headerInset:0,
+      seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240,
     };
     async function show(name, updates = {}) {
       currentCase = name;
@@ -236,15 +236,26 @@ $$e^{i\pi}+1=0$$`);
     await show('chat-composer');
     await page.waitForSelector(selector('Dictate')+' svg');
     assert(await page.$(selector('Add attachments')+' svg'));
-    assert(await page.$(selector('Search the web')+' svg'));
+    assert(await page.$(selector('Web search')+' svg'));
     assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
     await page.click(selector('Add attachments'));
     await page.waitForSelector('.attachment-options');
     assert((await page.$eval('.attachment-options', el => el.textContent)).includes('Attach a notebook'));
     await page.click('.attachment-options button:nth-of-type(2)');
     await sent('read-file');
-    await page.click(selector('Search the web'));
+    await page.click(selector('Web search'));
+    await sent('toggle-search');
+    await show('chat-web-search-on', {webSearch:true});
+    await page.waitForSelector('.search-toggle[aria-pressed="true"]');
+    await page.click(selector('Add attachments'));
+    await page.click('.attachment-options button:nth-of-type(4)');
     await sent('search');
+    await show('chat-web-search-active', {status:'Searching the web…', streamEvidence:'Search queries\nCurrent events'});
+    await page.waitForFunction(() => document.querySelector('.assistant summary')?.textContent === 'Web search activity');
+    assert.equal(await page.$eval('.composer', el => getComputedStyle(el).boxShadow),'none');
+    assert.equal(await page.$eval('.composer', el => getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+    assert.equal(await page.$eval('.search-toggle', el => getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)');
+    await show('chat-web-search-ready', {status:'', streamEvidence:''});
     await page.click(selector('Dictate'));
     await sent('dictate');
     await show('chat-recording', {voice:'recording', seconds:3, levels:[0.5], toolBusy:true, drafting:false});
@@ -284,13 +295,14 @@ $$e^{i\pi}+1=0$$`);
     history.push(turn(1,'user','Explain a state. <b>Plain user text</b>', {
       files:[{id:1,name:'Handwriting selection',image:true},{id:2,name:'Notebook: Quantum',image:false}],
       evidence:'Web search · DeepSeek\nhttps://example.org/paper',
-    }), turn(2,'assistant',sample,{origin:'Custom · model-a'}));
+    }), turn(2,'assistant',sample,{origin:'Custom · model-a',evidence:'Cited sources\nhttps://example.org/paper'}));
     await show('chat-rich', {
       status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom',
     });
     await page.waitForSelector('.assistant-content mjx-container', {timeout:60000});
     await page.waitForSelector('.assistant-content .md-diagram svg', {timeout:60000});
     assert(await page.$('.assistant-content table'));
+    assert.equal(await page.$eval('.assistant .evidence a',a=>a.href),'https://example.org/paper','Sourced replies keep citation links');
     assert.equal(await page.$eval('.assistant', n => getComputedStyle(n).fontSize), '14px');
     assert.equal(await page.$$('.user-bubble b').then(nodes => nodes.length), 0, 'Plain user text stays literal');
     assert.equal(await page.$eval('.message-files img', n => n.alt), 'Handwriting selection');
@@ -308,15 +320,12 @@ $$e^{i\pi}+1=0$$`);
     history.push(turn(3,'user','Summarize in Chinese'), turn(5,'assistant',
       '# 演化与测量\n\n中文 **粗体** 和 $\\ket{\\psi}$。\n\n\`\`\`mermaid\ngraph LR\n  A[State] --> B[Measure]\n\`\`\`',
       {origin:'DeepSeek · model-b'}));
-    await show('chat-follow-up', {textSize:21, branches:[{ ids:[1,4], title:'Earlier answer' }]});
+    await show('chat-follow-up', {textSize:21, branches:[{ ids:[1,4] }]});
     await page.waitForFunction(() => document.querySelectorAll('.assistant-content .md-diagram svg').length === 2);
     assert(await page.evaluate(() => window.firstReply === document.querySelector('.assistant-content')), 'Follow-up retains rendered turns');
     assert.equal(await page.$eval('.assistant', n => getComputedStyle(n).fontSize), '21px');
     await page.click(selector('Next version'));
     await sent('switch-branch', {index:0});
-    await page.click('.branch-menu-button');
-    await page.waitForSelector('.branch-options button');
-    await page.click('.branch-options button');
     await page.setViewport({width:252,height:290,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     assert(await page.evaluate(() => {
       const composer = document.querySelector('.composer').getBoundingClientRect();

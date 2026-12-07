@@ -25,7 +25,8 @@ javac -encoding UTF-8 -source 8 -target 8 -cp "$JSON" -d build/ai-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiHistory.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiClient.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiSession.java \
-  app/src/main/java/org/eink/inkprobe/notebook/NotebookAiTools.java tests/NotebookAiUnifiedTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAiTools.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAiSearch.java tests/NotebookAiUnifiedTest.java \
   tests/NotebookAiTest.java tests/NotebookAiHistoryTest.java tests/NotebookAiModelsTest.java tests/NotebookAiSettingsTest.java tests/NotebookAiStreamingTest.java
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiHistoryTest

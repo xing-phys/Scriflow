@@ -3,6 +3,7 @@ package org.eink.inkprobe.notebook;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Window-independent state machine. All state and callbacks belong to the UI dispatcher. */
@@ -13,6 +14,10 @@ final class NotebookAiSession {
         NotebookAiClient.Reply complete(NotebookAiConfig config,NotebookAiConversation chat,NotebookAiClient.Cancellation cancel) throws IOException;
         default NotebookAiClient.Reply stream(NotebookAiConfig config,NotebookAiConversation chat,NotebookAiClient.Cancellation cancel,Consumer<String> progress)throws IOException {
             return complete(config,chat,cancel);
+        }
+        default NotebookAiClient.Reply web(NotebookAiConfig config,NotebookAiConversation chat,NotebookAiClient.Cancellation cancel,
+                Consumer<String> progress,NotebookAiSearch.Lookup lookup,BiConsumer<String,String> update)throws IOException {
+            return new NotebookAiClient().web(config,chat.requestMessages(),cancel,progress,lookup,update);
         }
     }
     private final File directory;
@@ -31,7 +36,8 @@ final class NotebookAiSession {
     interface HistoryCallback { void complete(List<NotebookAiHistory.Entry> entries,String error); }
     interface DeleteCallback { void complete(String error); }
     String status="Loading chat…";
-    String streamText="";
+    String streamText="", streamEvidence="";
+    NotebookAiSearch.Lookup webSearch;
     private int generation;
     private NotebookAiClient.Cancellation cancellation;
 
@@ -136,7 +142,11 @@ final class NotebookAiSession {
         try { config.validate();NotebookAiConversation candidate=chat.awaitingReply()?chat:chat.question(text);
             config.specs.validateRequest(candidate.requestMessages(),config.specs.replyBudget(config.provider));NotebookAiClient.validateAttachments(config,candidate.messages);chat=candidate; }
         catch (IllegalArgumentException|IOException error) { status=error.getMessage(); changed.run(); return; }
-        busy=true; streamText=""; status="Generating…"; final int request=++generation;
+        final NotebookAiSearch.Lookup lookup=webSearch;
+        final NotebookAiConfig destination=config;
+        busy=true; streamText=""; streamEvidence="";
+        status=lookup==null?"Generating…":"Web search enabled · preparing reply…";
+        final int request=++generation;
         cancellation=new NotebookAiClient.Cancellation(); final NotebookAiClient.Cancellation cancel=cancellation;
         final NotebookAiConversation history=chat;
         changed.run();
@@ -145,10 +155,20 @@ final class NotebookAiSession {
             if (closed||request!=generation) return;
             network.execute(()->{
                 NotebookAiClient.Reply reply=null; String problem=null;
-                try { cancel.check(); reply=transport.stream(config,history,cancel,partial->dispatch.accept(()->{
-                    if(closed||!busy||request!=generation)return;
-                    streamText=partial;status="";changed.run();
-                })); }
+                try {
+                    cancel.check();
+                    Consumer<String> progress=partial->dispatch.accept(()->{
+                        if(closed||!busy||request!=generation)return;
+                        streamText=partial;status="";changed.run();
+                    });
+                    reply=lookup==null?transport.stream(destination,history,cancel,progress)
+                        :transport.web(destination,history,cancel,progress,lookup,(message,evidence)->dispatch.accept(()->{
+                            if(closed||!busy||request!=generation)return;
+                            streamEvidence=evidence;
+                            status=message;
+                            changed.run();
+                        }));
+                }
                 catch (IOException|RuntimeException error) { problem=error instanceof java.net.SocketTimeoutException?"AI request timed out. Tap Retry.":error instanceof IOException?error.getMessage():"Could not complete the AI request. Check Settings and Retry."; }
                 final NotebookAiClient.Reply answer=reply; final String failure=problem;
                 dispatch.accept(()->{
@@ -156,7 +176,10 @@ final class NotebookAiSession {
                     busy=false; cancellation=null;
                     if (answer!=null) {
                         try {
-                            chat=chat.answer(answer.text,modelLabel());streamText="";status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":""; save(chat,null);
+                            chat=chat.answer(answer.text,modelLabel(),answer.evidence);
+                            streamText="";streamEvidence="";
+                            status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":"";
+                            save(chat,null);
                         } catch (IllegalArgumentException error) { status=error.getMessage()+" Copy the visible reply from the window options."; }
                     } else {
                         boolean partial=retainPartial();
@@ -178,7 +201,7 @@ final class NotebookAiSession {
     private boolean retainPartial(){
         String partial=streamText;
         if(partial.trim().isEmpty()||!chat.awaitingReply())return false;
-        try{chat=chat.answer(partial,modelLabel());streamText="";save(chat,null);return true;}catch(IllegalArgumentException error){status=error.getMessage();return false;}
+        try{chat=chat.answer(partial,modelLabel(),streamEvidence);streamText="";streamEvidence="";save(chat,null);return true;}catch(IllegalArgumentException error){status=error.getMessage();return false;}
     }
     /** New chat archives the current conversation; it never overwrites a saved session. */
     void clear() {
@@ -193,11 +216,13 @@ final class NotebookAiSession {
     }
     private void fresh() {
         id=NotebookAiHistory.newId();created=Math.max(1,System.currentTimeMillis());
-        chat=new NotebookAiConversation();streamText="";loaded=true;busy=false;loadFailed=false;saveFailed=false;switching=false;status="";
+        chat=new NotebookAiConversation();streamText="";streamEvidence="";webSearch=null;
+        loaded=true;busy=false;loadFailed=false;saveFailed=false;switching=false;status="";
     }
     String providerName;
     String modelLabel(){return (providerName==null?config.provider.label:providerName)+" · "+config.model;}
     void updateChat(NotebookAiConversation next) {
+        if(!next.messages.equals(chat.messages)&&!busy)streamEvidence="";
         chat=next;status="";save(chat,null);changed.run();
     }
     void retrySave() {

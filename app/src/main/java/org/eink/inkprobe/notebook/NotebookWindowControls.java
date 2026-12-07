@@ -34,6 +34,10 @@ final class NotebookWindowControls {
         }
         moveGrip=new Grip(false);resizeGrip=new Grip(true);menu.setOnTouchListener(moveGrip);minimize.setOnTouchListener(resizeGrip);
     }
+    void useGestures(View title,View corner){
+        title.setOnTouchListener(moveGrip);
+        corner.setOnTouchListener(resizeGrip);
+    }
     boolean resizing(){return resizeGrip.moving;}
     void cancel(){moveGrip.cancel();resizeGrip.cancel();outline.hide();}
     void presented(){

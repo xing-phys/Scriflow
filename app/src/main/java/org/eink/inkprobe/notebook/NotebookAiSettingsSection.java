@@ -3,217 +3,512 @@ package org.eink.inkprobe.notebook;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.text.*;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.*;
+import java.util.function.Consumer;
 
-/** Connection fields followed by name-only model rows and per-model settings. */
+/** Provider list, with one connection and its models edited at a time. */
 final class NotebookAiSettingsSection {
     private final Activity activity;
-    private final Spinner provider;
-    private final EditText providerName,url,key;
-    private final TextView status,empty,providerType;
-    private final ListView models;
-    private final NotebookButton save,remove,fetch,addProvider;
-    private final Set<String> checked=new LinkedHashSet<>();
-    private List<NotebookAiModel> available=new ArrayList<>();
-    private final BaseAdapter rows;
-    private AlertDialog modelDialog,providerDialog;
-    private NotebookAiClient.Cancellation modelRequest;
-    private int modelGeneration;
-    private boolean loading,working;
+    private final LinearLayout providers;
+    private AlertDialog secondary;
+    private ProviderEditor editor;
 
     NotebookAiSettingsSection(Activity activity,LinearLayout body) {
         this.activity=activity;
-        TextView title=label("AI chat",16);title.setTypeface(null,android.graphics.Typeface.BOLD);
-        LinearLayout.LayoutParams titleSpace=new LinearLayout.LayoutParams(-1,dp(32));titleSpace.setMargins(0,dp(20),0,dp(8));body.addView(title,titleSpace);
-        body.addView(label("Enter your connection, fetch models, and check the ones you want. Use a model's settings icon to adjust its parameters.",12));
-        provider=new Spinner(activity);provider.setContentDescription("Saved AI provider");
-        provider.setPopupBackgroundDrawable(NotebookUi.border(activity.getResources().getDisplayMetrics().density));body.addView(provider,new LinearLayout.LayoutParams(-1,dp(42)));
-        providerType=label("",12);body.addView(providerType,new LinearLayout.LayoutParams(-1,dp(26)));
-        addProvider=button("Add provider…",this::addProvider);body.addView(addProvider,new LinearLayout.LayoutParams(-2,dp(40)));
-        providerName=field(body,"Provider name","Name for this provider",InputType.TYPE_CLASS_TEXT);
-        url=field(body,"API base URL","https://…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        key=field(body,"API key","Enter API key",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setSaveEnabled(false);key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        fetch=button("Fetch available models",this::fetchModels);LinearLayout.LayoutParams fetchSpace=new LinearLayout.LayoutParams(-2,dp(40));fetchSpace.topMargin=dp(12);body.addView(fetch,fetchSpace);
-        empty=label("Fetch models to show them here.",12);empty.setPadding(0,dp(6),0,dp(6));body.addView(empty);
-        models=new ListView(activity);models.setBackgroundColor(Color.WHITE);models.setCacheColorHint(Color.WHITE);
-        models.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));models.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        models.setOnTouchListener((v,event)->{if(event.getActionMasked()==MotionEvent.ACTION_DOWN&&(v.canScrollVertically(1)||v.canScrollVertically(-1)))v.getParent().requestDisallowInterceptTouchEvent(true);
-            if(event.getActionMasked()==MotionEvent.ACTION_UP||event.getActionMasked()==MotionEvent.ACTION_CANCEL)v.getParent().requestDisallowInterceptTouchEvent(false);return false;});
-        rows=new BaseAdapter(){
-            public int getCount(){return available.size();}public Object getItem(int position){return available.get(position);}public long getItemId(int position){return position;}
-            public View getView(int position,View recycled,ViewGroup parent){
-                NotebookAiModel model=available.get(position);LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
-                CheckBox choice=new CheckBox(activity);choice.setText(model.name);choice.setTextSize(14);choice.setTextColor(Color.BLACK);
-                choice.setSingleLine(true);choice.setEllipsize(TextUtils.TruncateAt.END);choice.setChecked(checked.contains(model.id));choice.setEnabled(!working);
-                choice.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));choice.setContentDescription("Use model: "+model.name);
-                choice.setOnCheckedChangeListener((button,on)->{
-                    if(working){button.setChecked(checked.contains(model.id));return;}
-                    if(on&&checked.size()>=NotebookAiModelLibrary.MAX_MODELS){button.setChecked(false);Toast.makeText(activity,"Select up to 64 models per endpoint",Toast.LENGTH_SHORT).show();return;}
-                    if(on)checked.add(model.id);else checked.remove(model.id);status.setText("Save AI settings to apply your selection.");
-                });
-                row.addView(choice,new LinearLayout.LayoutParams(0,dp(48),1));
-                NotebookIconButton settings=new NotebookIconButton(activity,NotebookIconDrawable.Icon.SETTINGS,"Settings for "+model.name);
-                settings.setTooltipText("Settings for "+model.name);settings.setAvailable(!working);settings.setOnClickListener(v->editModel(model));
-                row.addView(settings,new LinearLayout.LayoutParams(dp(40),dp(40)));return row;
-            }
-        };
-        models.setAdapter(rows);body.addView(models,new LinearLayout.LayoutParams(-1,0));
-        LinearLayout actions=new LinearLayout(activity);save=button("Save AI settings",this::save);remove=button("Remove saved key",this::remove);
-        actions.addView(save,new LinearLayout.LayoutParams(0,dp(38),1));LinearLayout.LayoutParams removeSpace=new LinearLayout.LayoutParams(0,dp(38),1);removeSpace.leftMargin=dp(6);actions.addView(remove,removeSpace);body.addView(actions);
-        status=label("",12);status.setPadding(0,dp(4),0,dp(6));body.addView(status);
-        body.addView(label("Save an official DeepSeek key to enable dictation, read-aloud, web search, link reading and file recognition in every chat. DeepSeek bills these tools. The selected model’s provider bills replies. Send shares your chat and explicitly attached selections with the configured provider. API usage may incur charges. Keys are encrypted on this device. "
-            +"Fetching models retrieves their available defaults. The official OpenAI endpoint also uses public OpenAI model documentation, without your key. "
-            +"Model settings are filled automatically; manual edits are optional. Custom HTTPS endpoints can use a blank key.",12));
-        url.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int after){}public void onTextChanged(CharSequence s,int a,int before,int c){if(!loading)loadModels();}public void afterTextChanged(Editable value){}});
-        provider.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){load();}public void onNothingSelected(AdapterView<?> parent){}
-        });reloadProfiles(NotebookAiSettings.activeProfile(activity).id);
+        LinearLayout heading=new LinearLayout(activity);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=heading("AI providers");
+        heading.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        heading.addView(action("Add provider",this::addProvider),new LinearLayout.LayoutParams(-2,dp(38)));
+        LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(-1,-2);
+        space.topMargin=dp(18);
+        body.addView(heading,space);
+        providers=column();
+        body.addView(providers,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=label("An official DeepSeek key enables web search, voice, and file tools in chat. Tap a provider to manage its connection and models.",13);
+        hint.setPadding(0,dp(10),0,dp(12));
+        body.addView(hint);
+        showProviders();
     }
-    private NotebookAiSettings.Profile selected(){return (NotebookAiSettings.Profile)provider.getSelectedItem();}
-    private void reloadProfiles(String id){
-        java.util.List<NotebookAiSettings.Profile> profiles=NotebookAiSettings.profiles(activity);
-        ArrayAdapter<NotebookAiSettings.Profile> choices=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,profiles);
-        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);provider.setAdapter(choices);
-        int index=0;for(int i=0;i<profiles.size();i++)if(profiles.get(i).id.equals(id)){index=i;break;}
-        provider.setSelection(index);load();
-    }
-    private void addProvider(){
-        if(working||providerDialog!=null)return;
-        LinearLayout fields=new LinearLayout(activity);fields.setOrientation(LinearLayout.VERTICAL);fields.setPadding(dp(20),dp(8),dp(20),dp(8));
-        fields.addView(label("Provider type",13));Spinner type=new Spinner(activity);
-        ArrayAdapter<NotebookAiConfig.Provider> types=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,NotebookAiConfig.Provider.values());
-        types.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);type.setAdapter(types);type.setSelection(NotebookAiConfig.Provider.DEEPSEEK.ordinal());
-        fields.addView(type,new LinearLayout.LayoutParams(-1,dp(42)));
-        EditText name=new EditText(activity);name.setSingleLine(true);name.setHint("Provider name");name.setContentDescription("New provider name");
-        fields.addView(name,new LinearLayout.LayoutParams(-1,dp(48)));
-        AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("Add AI provider").setView(fields)
-            .setNegativeButton("Cancel",null).setPositiveButton("Add",null).create();providerDialog=dialog;
-        dialog.setOnDismissListener(d->{if(providerDialog==dialog)providerDialog=null;});NotebookUi.show(dialog);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            NotebookAiConfig.Provider chosen=(NotebookAiConfig.Provider)type.getSelectedItem();
-            String label=name.getText().toString().trim();if(label.isEmpty())label=chosen.label;
-            try{NotebookAiSettings.Profile created=NotebookAiSettings.addProfile(activity,chosen,label);dialog.dismiss();reloadProfiles(created.id);}
-            catch(java.io.IOException|IllegalArgumentException error){name.setError(error.getMessage());}
-        });
-    }
-    private void load(){
-        NotebookAiSettings.Profile value=selected();if(value==null)return;loading=true;
-        providerType.setText("Provider type · "+value.provider.label);
-        providerName.setText(value.name);
-        url.setText(NotebookAiSettings.baseUrl(activity,value));key.setText("");loading=false;loadModels();
-        boolean stored=NotebookAiSettings.hasKey(activity,value);key.setHint(stored?"Saved key · leave blank to keep":"Enter API key");remove.setAvailable(stored);
-        status.setText(NotebookAiSettings.configured(activity,value)?"Saved · "+value.name:"Fetch models, check your selection, then Save AI settings.");
-    }
-    private void loadModels(){
-        if(selected()==null)return;String base=url.getText().toString();available=NotebookAiSettings.catalog(activity,selected(),base);checked.clear();
-        for(NotebookAiModel model:NotebookAiSettings.models(activity,selected(),base))checked.add(model.id);
-        String active=NotebookAiSettings.model(activity,selected());
-        if(available.isEmpty()&&!active.isEmpty()&&(NotebookAiSettings.hasKey(activity,selected())||NotebookAiSettings.configured(activity,selected()))&&new NotebookAiConfig(selected().provider,base,"","").sameEndpoint(new NotebookAiConfig(selected().provider,NotebookAiSettings.baseUrl(activity,selected()),"",""))){
-            available.add(new NotebookAiModel(active));checked.add(active);
+
+    private void showProviders() {
+        providers.removeAllViews();
+        String active=NotebookAiSettings.activeProfile(activity).id;
+        for(NotebookAiSettings.Profile profile:NotebookAiSettings.profiles(activity)){
+            List<NotebookAiModel> models=NotebookAiSettings.models(activity,profile,NotebookAiSettings.baseUrl(activity,profile));
+            int count=models.size();
+            if(count==0&&(NotebookAiSettings.configured(activity,profile)||NotebookAiSettings.suggestedDeepSeekModel(activity,profile)))count=1;
+            String detail=(profile.name.equals(profile.provider.label)?"":profile.provider.label+" · ")
+                +(count==0?"No models":count==1?"1 model":count+" models");
+            if(profile.id.equals(active)&&NotebookAiSettings.configured(activity,profile))detail+=" · Default";
+            if(profile.provider!=NotebookAiConfig.Provider.CUSTOM&&!NotebookAiSettings.hasKey(activity,profile))detail+=" · API key needed";
+            divider(providers);
+            providers.addView(entry(profile.name,detail,()->open(profile,false)),new LinearLayout.LayoutParams(-1,dp(59)));
         }
-        available.removeIf(model->model.chat==0);renderModels();
+        divider(providers);
     }
-    private void renderModels(){
-        rows.notifyDataSetChanged();models.setVisibility(available.isEmpty()?View.GONE:View.VISIBLE);empty.setVisibility(available.isEmpty()?View.VISIBLE:View.GONE);
-        models.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(Math.min(8,available.size())*49)));models.requestLayout();
+
+    private void open(NotebookAiSettings.Profile profile,boolean fresh) {
+        if(editor!=null)return;
+        editor=new ProviderEditor(profile,fresh);
+        editor.show();
     }
-    private void busy(boolean value){
-        working=value;fetch.setAvailable(!value);save.setAvailable(!value);remove.setAvailable(!value&&NotebookAiSettings.hasKey(activity,selected()));addProvider.setAvailable(!value);
-        provider.setEnabled(!value);providerName.setEnabled(!value);url.setEnabled(!value);key.setEnabled(!value);rows.notifyDataSetChanged();
+
+    private void addProvider() {
+        if(secondary!=null||editor!=null)return;
+        NotebookAiConfig.Provider[] types=NotebookAiConfig.Provider.values();
+        String[] names=new String[types.length];
+        for(int i=0;i<types.length;i++)names[i]=types[i].label;
+        showSecondary(new AlertDialog.Builder(activity).setTitle("Add AI provider")
+            .setItems(names,(dialog,which)->{
+                NotebookAiConfig.Provider type=types[which];
+                try{
+                    NotebookAiSettings.Profile created=NotebookAiSettings.addProfile(activity,type,type.label);
+                    showProviders();
+                    open(created,true);
+                }catch(IOException error){toast(error.getMessage());}
+            }).setNegativeButton("Cancel",null).create());
     }
-    private NotebookAiModel enrich(NotebookAiClient client,NotebookAiConfig config,NotebookAiModel model,NotebookAiClient.Cancellation cancel)throws java.io.IOException{
-        try{return client.specifications(config,model,cancel).refreshed(model);}catch(java.io.IOException error){cancel.check();return model;}
-    }
-    private void fetchModels(){
-        final NotebookAiSettings.Profile value=selected();final String base=url.getText().toString(),credential=key.getText().toString();
-        final List<NotebookAiModel> before=new ArrayList<>(available);final Set<String> enabled=new LinkedHashSet<>(checked);
-        final String active=NotebookAiSettings.model(activity,value);final int request=++modelGeneration;
-        modelRequest=new NotebookAiClient.Cancellation();final NotebookAiClient.Cancellation cancel=modelRequest;busy(true);status.setText("Fetching available models…");
-        new Thread(()->{
-            List<NotebookAiModel> result=null;String problem=null;
-            try{
-                NotebookAiConfig config=NotebookAiSettings.connection(activity,value,base,"",credential);NotebookAiClient client=new NotebookAiClient();
-                result=NotebookAiModelLibrary.refreshed(client.catalog(config,cancel),before);
-                for(int i=0;i<result.size();i++)if(enabled.contains(result.get(i).id)||result.get(i).id.equals(active))result.set(i,enrich(client,config,result.get(i),cancel));
-                result.removeIf(model->model.chat==0);
-                List<NotebookAiModel> persisted=NotebookAiSettings.catalog(activity,value,base),cached=new ArrayList<>();
-                for(NotebookAiModel model:result)cached.add(model.automatic().refreshed(NotebookAiModelLibrary.find(persisted,model.id)));
-                cancel.check();NotebookAiSettings.saveCatalog(activity,value,base,cached);
-            }catch(java.security.GeneralSecurityException error){problem="Cannot unlock the saved key. Enter your API key again.";}
-            catch(java.io.IOException|IllegalArgumentException error){problem=error.getMessage();}
-            final List<NotebookAiModel> found=result;final String failure=problem;
-            activity.runOnUiThread(()->{
-                if(stale(request))return;modelRequest=null;busy(false);if(failure!=null){status.setText(failure);return;}
-                available=found;checked.retainAll(ids(found));renderModels();status.setText(found.isEmpty()?"No text-chat models were returned.":"Check the models you want, then Save AI settings.");
+
+    private final class ProviderEditor {
+        final NotebookAiSettings.Profile profile;
+        final LinearLayout models;
+        final TextView status;
+        final EditText name,url,key;
+        final NotebookButton fetch,add,makeDefault,removeKey,delete;
+        final AlertDialog dialog;
+        final LinkedHashMap<String,NotebookAiModel> selected=new LinkedHashMap<>();
+        List<NotebookAiModel> catalog;
+        String defaultModel="", modelEndpoint="";
+        boolean preferDefault;
+        NotebookAiClient.Cancellation pending;
+
+        ProviderEditor(NotebookAiSettings.Profile profile,boolean fresh) {
+            this.profile=profile;
+            LinearLayout body=column();
+            body.setPadding(dp(20),dp(5),dp(20),dp(16));
+            name=field(body,"Provider name","",InputType.TYPE_CLASS_TEXT);
+            name.setText(profile.name);
+            url=field(body,"API base URL","https://…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+            url.setText(NotebookAiSettings.baseUrl(activity,profile));
+            key=field(body,"API key","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            key.setSaveEnabled(false);
+            key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            keyHint();
+            TextView modelHeading=heading("Models");
+            modelHeading.setPadding(0,dp(16),0,dp(4));
+            body.addView(modelHeading);
+            models=column();
+            body.addView(models);
+            fetch=action("Fetch models",this::fetch);
+            add=action("Add model",this::addModel);
+            body.addView(buttonRow(fetch,add));
+            makeDefault=action("",()->{
+                preferDefault=!preferDefault;
+                updateControls();
             });
-        },"ai-models").start();
-    }
-    private static Set<String> ids(List<NotebookAiModel> models){Set<String> ids=new HashSet<>();for(NotebookAiModel model:models)ids.add(model.id);return ids;}
-    private void editModel(NotebookAiModel model){
-        if(working||modelDialog!=null)return;
-        final NotebookAiSettings.Profile value=selected();final String base=url.getText().toString();final int request=++modelGeneration;
-        modelRequest=new NotebookAiClient.Cancellation();final NotebookAiClient.Cancellation cancel=modelRequest;busy(true);status.setText("Loading model settings…");
-        new Thread(()->{
-            NotebookAiModel result=model;try{if(!model.known())result=enrich(new NotebookAiClient(),new NotebookAiConfig(value.provider,value.id,base,model.id,"",null),model,cancel);}
-            catch(java.io.IOException ignored){}
-            final NotebookAiModel loaded=result;
-            activity.runOnUiThread(()->{
-                if(stale(request))return;modelRequest=null;busy(false);replace(loaded);
-                if(loaded.chat==0){checked.remove(loaded.id);available.removeIf(item->item.id.equals(loaded.id));renderModels();status.setText("This model does not support the chat interface.");return;}
-                modelDialog=NotebookAiModelDialog.show(activity,loaded,updated->{replace(updated);status.setText("Model settings updated. Save AI settings to apply.");});
-                modelDialog.setOnDismissListener(dialog->modelDialog=null);status.setText("Model defaults are filled automatically. Manual edits are optional.");
+            body.addView(singleAction(makeDefault));
+            removeKey=action("Remove saved key",this::removeKey);
+            delete=action("Delete provider",this::delete);
+            body.addView(buttonRow(removeKey,delete));
+            status=label("",13);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            status.setPadding(0,dp(10),0,0);
+            body.addView(status);
+            ScrollView scroll=new ScrollView(activity);
+            scroll.setVerticalScrollBarEnabled(false);
+            scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            scroll.addView(body);
+            dialog=new AlertDialog.Builder(activity).setTitle(profile.name).setView(scroll)
+                .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+            loadModels(fresh);
+            url.addTextChangedListener(watch(()->{
+                if(!modelEndpoint.equals(endpoint()))loadModels(false);
+            }));
+        }
+
+        void show() {
+            dialog.setOnDismissListener(d->{
+                cancel();
+                if(editor==this)editor=null;
+                showProviders();
             });
-        },"ai-model-details").start();
-    }
-    private void replace(NotebookAiModel model){for(int i=0;i<available.size();i++)if(available.get(i).id.equals(model.id)){available.set(i,model);break;}rows.notifyDataSetChanged();}
-    private void save(){
-        if(working)return;final NotebookAiSettings.Profile value=selected();final String name=providerName.getText().toString(),base=url.getText().toString(),credential=key.getText().toString();
-        final List<NotebookAiModel> catalog=new ArrayList<>(available);final Set<String> enabled=new LinkedHashSet<>(checked);
-        final String current=NotebookAiSettings.model(activity,value);final int request=++modelGeneration;
-        modelRequest=new NotebookAiClient.Cancellation();final NotebookAiClient.Cancellation cancel=modelRequest;busy(true);status.setText("Saving AI settings…");
-        new Thread(()->{
-            String problem=null;List<NotebookAiModel> selected=new ArrayList<>();
-            try{
-                NotebookAiConfig config=NotebookAiSettings.connection(activity,value,base,"",credential);NotebookAiClient client=new NotebookAiClient();
-                for(int i=0;i<catalog.size();i++)if(enabled.contains(catalog.get(i).id)){
-                    NotebookAiModel model=catalog.get(i);if(!model.known())model=enrich(client,config,model,cancel);catalog.set(i,model);
-                    if(model.chat==0)throw new java.io.IOException(model.name+" does not support text chat. Uncheck it and save again.");selected.add(model);
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            NotebookUi.show(dialog);
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->save());
+        }
+
+        private String endpoint() {
+            return new NotebookAiConfig(profile.provider,url.getText().toString(),"","").endpoint();
+        }
+
+        private void loadModels(boolean fresh) {
+            String base=url.getText().toString();
+            modelEndpoint=endpoint();
+            catalog=NotebookAiSettings.catalog(activity,profile,base);
+            selected.clear();
+            for(NotebookAiModel model:NotebookAiSettings.models(activity,profile,base)){
+                if(model.chat!=0)selected.put(model.id,model);
+            }
+            boolean saved=modelEndpoint.equals(new NotebookAiConfig(profile.provider,NotebookAiSettings.baseUrl(activity,profile),"","").endpoint());
+            defaultModel=saved?NotebookAiSettings.model(activity,profile):"";
+            if(selected.isEmpty()&&(fresh||saved&&(NotebookAiSettings.configured(activity,profile)
+                    ||NotebookAiSettings.suggestedDeepSeekModel(activity,profile)
+                    ||profile.id.equals("DEEPSEEK")&&!NotebookAiSettings.hasKey(activity,profile)&&!NotebookAiSettings.hasSavedModels(activity,profile,base)))){
+                if(defaultModel.isEmpty())defaultModel=profile.provider.model;
+                if(!defaultModel.isEmpty()){
+                    NotebookAiModel model=NotebookAiModelLibrary.find(catalog,defaultModel);
+                    selected.put(defaultModel,model==null?new NotebookAiModel(defaultModel):model);
                 }
-                String active=NotebookAiModelLibrary.find(selected,current)!=null?current:selected.isEmpty()?"":selected.get(0).id;
-                cancel.check();NotebookAiSettings.save(activity,value,name,base,active,credential,selected,catalog);
-            }catch(java.security.GeneralSecurityException error){problem="Cannot unlock the API key. Enter it again, or remove the saved key and retry.";}
-            catch(java.io.IOException|IllegalArgumentException error){problem=error.getMessage();}
-            final String failure=problem;
-            activity.runOnUiThread(()->{
-                if(stale(request))return;modelRequest=null;busy(false);if(failure!=null){status.setText(failure);return;}
-                reloadProfiles(value.id);status.setText(enabled.isEmpty()?"Connection saved. Fetch models and check the ones you want to use.":"AI settings saved.");
+            }
+            renderModels();
+        }
+
+        private void renderModels() {
+            models.removeAllViews();
+            if(selected.isEmpty()){
+                TextView empty=label("Add a model to use this provider for replies.",13);
+                empty.setPadding(0,dp(6),0,dp(6));
+                models.addView(empty);
+            }
+            for(NotebookAiModel model:selected.values()){
+                divider(models);
+                LinearLayout row=new LinearLayout(activity);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                String detail=model.name.equals(model.id)?"Model settings":model.id;
+                if(model.id.equals(defaultModel))detail+=" · Preferred";
+                View open=entry(model.name,detail,()->editModel(model));
+                open.setContentDescription("Settings for "+model.name);
+                row.addView(open,new LinearLayout.LayoutParams(0,dp(55),1));
+                NotebookIconButton remove=new NotebookIconButton(activity,NotebookIconDrawable.Icon.DELETE,"Remove model "+model.name);
+                remove.setCircleVisible(false);
+                remove.setTooltipText("Remove model "+model.name);
+                remove.setOnClickListener(v->{
+                    if(pending!=null)return;
+                    selected.remove(model.id);
+                    if(defaultModel.equals(model.id))defaultModel=selected.isEmpty()?"":selected.keySet().iterator().next();
+                    renderModels();
+                    status.setText("Save to apply model changes.");
+                });
+                row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
+                models.addView(row);
+            }
+            if(!selected.isEmpty())divider(models);
+            updateControls();
+        }
+
+        private void updateControls() {
+            boolean active=profile.id.equals(NotebookAiSettings.activeProfile(activity).id)&&NotebookAiSettings.configured(activity,profile);
+            makeDefault.setText(active?"Default provider":preferDefault?"Use as default on save ✓":"Use as default provider");
+            boolean ready=pending==null;
+            makeDefault.setAvailable(ready&&!active&&!selected.isEmpty());
+            makeDefault.setVisibility(selected.isEmpty()?View.GONE:View.VISIBLE);
+            removeKey.setVisibility(NotebookAiSettings.hasKey(activity,profile)?View.VISIBLE:View.GONE);
+            removeKey.setAvailable(ready);
+            delete.setAvailable(ready);
+            fetch.setAvailable(ready);
+            add.setAvailable(ready);
+            url.setEnabled(ready);
+            name.setEnabled(ready);
+            key.setEnabled(ready);
+            if(dialog.isShowing())dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready);
+        }
+
+        private void keyHint() {
+            key.setHint(NotebookAiSettings.hasKey(activity,profile)?"Saved · leave blank to keep":"Enter API key");
+        }
+
+        private void fetch() {
+            String base=url.getText().toString(), credential=key.getText().toString();
+            List<NotebookAiModel> previous=new ArrayList<>(catalog);
+            previous.addAll(selected.values());
+            work("Fetching models…",cancel->{
+                NotebookAiConfig config=NotebookAiSettings.connection(activity,profile,base,"",credential);
+                List<NotebookAiModel> result=NotebookAiModelLibrary.refreshed(new NotebookAiClient().catalog(config,cancel),previous);
+                result.removeIf(model->model.chat==0);
+                return result;
+            },found->{
+                catalog=found;
+                for(NotebookAiModel model:found)if(selected.containsKey(model.id))selected.put(model.id,model.refreshed(selected.get(model.id)));
+                renderModels();
+                status.setText(found.isEmpty()?"No chat models found. You can add a model by ID.":"");
+                if(!found.isEmpty())chooseCatalog(found);
             });
-        },"ai-settings").start();
+        }
+
+        private void chooseCatalog(List<NotebookAiModel> found) {
+            LinearLayout body=column();body.setPadding(dp(16),0,dp(16),0);
+            EditText filter=field(body,"Filter models","Name or model ID",InputType.TYPE_CLASS_TEXT);
+            ListView list=new ListView(activity);
+            list.setBackgroundColor(Color.WHITE);
+            list.setCacheColorHint(Color.WHITE);
+            list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+            list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            body.addView(list,new LinearLayout.LayoutParams(-1,dp(270)));
+            LinkedHashMap<String,NotebookAiModel> staged=new LinkedHashMap<>();
+            List<NotebookAiModel> visible=new ArrayList<>();
+            ArrayAdapter<String> rows=new ArrayAdapter<String>(activity,android.R.layout.simple_list_item_multiple_choice,new ArrayList<>()){
+                @Override public View getView(int position,View recycled,ViewGroup parent){
+                    CheckedTextView row=(CheckedTextView)super.getView(position,recycled,parent);
+                    row.setTextColor(Color.BLACK);
+                    row.setBackgroundColor(Color.WHITE);
+                    row.setCheckMarkTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+                    return row;
+                }
+            };
+            list.setAdapter(rows);
+            Runnable refresh=()->{
+                String needle=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
+                visible.clear();
+                rows.setNotifyOnChange(false);
+                rows.clear();
+                for(NotebookAiModel model:found)if(model.id.toLowerCase(Locale.ROOT).contains(needle)||model.name.toLowerCase(Locale.ROOT).contains(needle)){
+                    visible.add(model);
+                    rows.add(model.name+(selected.containsKey(model.id)?" · Added":""));
+                }
+                list.clearChoices();
+                rows.notifyDataSetChanged();
+                for(int i=0;i<visible.size();i++)list.setItemChecked(i,selected.containsKey(visible.get(i).id)||staged.containsKey(visible.get(i).id));
+            };
+            filter.addTextChangedListener(watch(refresh));
+            list.setOnItemClickListener((view,row,index,id)->{
+                NotebookAiModel model=visible.get(index);
+                if(selected.containsKey(model.id)){list.setItemChecked(index,true);return;}
+                if(!list.isItemChecked(index))staged.remove(model.id);
+                else if(selected.size()+staged.size()<NotebookAiModelLibrary.MAX_MODELS)staged.put(model.id,model);
+                else {list.setItemChecked(index,false);toast("Select up to 64 models per provider.");}
+            });
+            refresh.run();
+            showSecondary(new AlertDialog.Builder(activity).setTitle("Available models").setView(body)
+                .setNegativeButton("Cancel",null).setPositiveButton("Add selected",(d,w)->{
+                    staged.values().forEach(this::stageModel);
+                }).create());
+        }
+
+        private void addModel() {
+            if(pending!=null||selected.size()>=NotebookAiModelLibrary.MAX_MODELS){toast("Select up to 64 models per provider.");return;}
+            LinearLayout body=column();body.setPadding(dp(20),0,dp(20),0);
+            EditText id=field(body,"Model ID","Provider's exact model ID",InputType.TYPE_CLASS_TEXT);
+            AlertDialog input=new AlertDialog.Builder(activity).setTitle("Add model").setView(body)
+                .setNegativeButton("Cancel",null).setPositiveButton("Add",null).create();
+            showSecondary(input);
+            input.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                try{
+                    String value=id.getText().toString().trim();
+                    if(selected.containsKey(value)){id.setError("This model is already added.");return;}
+                    NotebookAiModel model=NotebookAiModelLibrary.find(catalog,value);
+                    stageModel(model==null?new NotebookAiModel(value):model);
+                    input.dismiss();
+                }catch(IllegalArgumentException error){id.setError(error.getMessage());}
+            });
+        }
+
+        private void stageModel(NotebookAiModel model) {
+            selected.putIfAbsent(model.id,model);
+            if(defaultModel.isEmpty())defaultModel=model.id;
+            renderModels();
+            status.setText("Save to apply model changes.");
+        }
+
+        private void editModel(NotebookAiModel model) {
+            if(pending!=null)return;
+            showSecondary(new AlertDialog.Builder(activity).setTitle(model.name).setItems(
+                new String[]{"Model settings","Prefer this model for new chats"},(d,which)->{
+                    if(which==1){defaultModel=model.id;renderModels();status.setText("Save to apply model changes.");}
+                    else {
+                        d.dismiss();
+                        showModelSettings(model);
+                    }
+                }).setNegativeButton("Cancel",null).create());
+        }
+
+        private void showModelSettings(NotebookAiModel model) {
+            AlertDialog settings=NotebookAiModelDialog.show(activity,model,updated->{
+                selected.put(updated.id,updated);
+                renderModels();
+                status.setText("Save to apply model changes.");
+            });
+            settings.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            secondary=settings;
+            settings.setOnDismissListener(d->{if(secondary==settings)secondary=null;});
+        }
+
+        private void save() {
+            String label=name.getText().toString(), base=url.getText().toString(), credential=key.getText().toString();
+            List<NotebookAiModel> chosen=new ArrayList<>(selected.values()), available=new ArrayList<>(catalog);
+            String model=selected.containsKey(defaultModel)?defaultModel:chosen.isEmpty()?"":chosen.get(0).id;
+            boolean useDefault=preferDefault||!NotebookAiSettings.configured(activity);
+            work("Saving provider…",cancel->{
+                NotebookAiConfig config=NotebookAiSettings.connection(activity,profile,base,model,credential);
+                NotebookAiClient client=new NotebookAiClient();
+                List<NotebookAiModel> enriched=new ArrayList<>();
+                for(NotebookAiModel entry:chosen){
+                    NotebookAiModel result=entry;
+                    if(!entry.known()){
+                        try{result=client.specifications(config,entry,cancel).refreshed(entry);}
+                        catch(IOException error){cancel.check();}
+                    }
+                    if(result.chat==0)throw new IOException(result.name+" does not support text chat. Remove it and save again.");
+                    enriched.add(result);
+                }
+                cancel.check();
+                NotebookAiSettings.save(activity,profile,label,base,model,credential,enriched,available,useDefault);
+                return true;
+            },saved->dialog.dismiss());
+        }
+
+        private void removeKey() {
+            showSecondary(new AlertDialog.Builder(activity).setTitle("Remove saved key?")
+                .setMessage("Replies and tools that use "+profile.name+" may require a new key.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->
+                    work("Removing key…",cancel->{
+                        cancel.check();NotebookAiSettings.removeKey(activity,profile);return true;
+                    },removed->{keyHint();updateControls();showProviders();status.setText("Saved key removed.");})).create());
+        }
+
+        private void delete() {
+            showSecondary(new AlertDialog.Builder(activity).setTitle("Delete "+profile.name+"?")
+                .setMessage("This removes the provider, its saved key, and its models. Saved chats remain available.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->
+                    work("Deleting provider…",cancel->{
+                        cancel.check();NotebookAiSettings.deleteProfile(activity,profile);return true;
+                    },deleted->dialog.dismiss())).create());
+        }
+
+        private <T> void work(String message,Work<T> task,Consumer<T> done) {
+            if(pending!=null)return;
+            NotebookAiClient.Cancellation cancel=new NotebookAiClient.Cancellation();
+            pending=cancel;
+            status.setText(message);
+            updateControls();
+            new Thread(()->{
+                T data=null;String failure=null;
+                try{data=task.run(cancel);}
+                catch(GeneralSecurityException e){failure="Cannot unlock the saved key. Enter your API key again.";}
+                catch(IOException|IllegalArgumentException e){failure=e.getMessage()==null?"Could not complete this provider action.":e.getMessage();}
+                T result=data;String problem=failure;
+                activity.runOnUiThread(()->{
+                    if(pending!=cancel||editor!=this||activity.isDestroyed()||activity.isFinishing())return;
+                    pending=null;
+                    updateControls();
+                    if(problem==null)done.accept(result);
+                    else status.setText(problem);
+                });
+            },"ai-provider-settings").start();
+        }
+
+        void cancel() {
+            if(pending==null)return;
+            pending.cancel();
+            pending=null;
+        }
     }
-    private void remove(){
-        NotebookAiSettings.Profile value=selected();busy(true);new Thread(()->{
-            String problem=null;try{NotebookAiSettings.removeKey(activity,value);}catch(java.io.IOException error){problem=error.getMessage();}final String failure=problem;
-            activity.runOnUiThread(()->{if(activity.isDestroyed())return;busy(false);load();if(failure!=null)status.setText(failure);});
-        },"ai-key-remove").start();
+
+    private interface Work<T>{T run(NotebookAiClient.Cancellation cancel)throws IOException,GeneralSecurityException;}
+
+    void cancelModels() {
+        if(secondary!=null){secondary.dismiss();secondary=null;}
+        if(editor!=null)editor.dialog.dismiss();
     }
-    private boolean stale(int request){return activity.isDestroyed()||activity.isFinishing()||request!=modelGeneration;}
-    void cancelModels(){
-        if(providerDialog!=null){providerDialog.dismiss();providerDialog=null;}
-        if(modelDialog!=null){modelDialog.dismiss();modelDialog=null;}
-        if(modelRequest==null)return;++modelGeneration;modelRequest.cancel();modelRequest=null;busy(false);status.setText("Model loading stopped. Tap Fetch available models to retry.");
+
+    private void showSecondary(AlertDialog dialog) {
+        AlertDialog previous=secondary;
+        secondary=dialog;
+        dialog.setOnDismissListener(d->{if(secondary==dialog)secondary=null;});
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        NotebookUi.show(dialog);
+        if(previous!=null&&previous!=dialog)previous.dismiss();
     }
-    private EditText field(LinearLayout body,String name,String hint,int type){
-        TextView heading=label(name,12);LinearLayout.LayoutParams headingSpace=new LinearLayout.LayoutParams(-1,dp(28));headingSpace.topMargin=dp(6);body.addView(heading,headingSpace);EditText field=new EditText(activity);field.setTextColor(Color.BLACK);field.setTextSize(14);field.setSingleLine(true);field.setInputType(type|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_FULLSCREEN);field.setHint(hint);field.setContentDescription(name);
-        field.setBackground(NotebookUi.rounded(activity.getResources().getDisplayMetrics().density,5));field.setPadding(dp(10),0,dp(10),0);
-        body.addView(field,new LinearLayout.LayoutParams(-1,dp(42)));return field;
+
+    private LinearLayout entry(String name,String detail,Runnable open) {
+        LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(Color.WHITE);
+        row.setPadding(dp(3),0,dp(4),0);
+        LinearLayout text=column();
+        TextView title=label(name,16);title.setTypeface(null,Typeface.BOLD);singleLine(title);
+        TextView summary=label(detail,12);singleLine(summary);
+        text.addView(title);text.addView(summary);
+        row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        TextView chevron=label("›",23);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(chevron,new LinearLayout.LayoutParams(dp(18),-2));
+        row.setFocusable(true);row.setOnClickListener(v->open.run());
+        row.setStateListAnimator(null);
+        return row;
     }
-    private NotebookButton button(String text,Runnable action){NotebookButton view=new NotebookButton(activity);view.setText(text);view.setTextSize(13);NotebookUi.action(view,null);view.setOnClickListener(v->action.run());return view;}
-    private TextView label(String text,int size){TextView view=new TextView(activity);view.setText(text);view.setTextSize(size);view.setTextColor(Color.BLACK);view.setGravity(Gravity.CENTER_VERTICAL);return view;}
+
+    private LinearLayout buttonRow(NotebookButton first,NotebookButton second) {
+        LinearLayout row=new LinearLayout(activity);
+        row.setPadding(0,dp(8),0,0);
+        row.addView(first,new LinearLayout.LayoutParams(0,dp(40),1));
+        LinearLayout.LayoutParams next=new LinearLayout.LayoutParams(0,dp(40),1);
+        next.leftMargin=dp(6);
+        row.addView(second,next);
+        return row;
+    }
+
+    private LinearLayout singleAction(NotebookButton value) {
+        LinearLayout row=new LinearLayout(activity);
+        row.setPadding(0,dp(8),0,0);
+        row.addView(value,new LinearLayout.LayoutParams(-1,dp(40)));
+        return row;
+    }
+    private void divider(LinearLayout body) {
+        View line=new View(activity);line.setBackgroundColor(Color.BLACK);
+        body.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+    }
+    private LinearLayout column(){
+        LinearLayout body=new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setBackgroundColor(Color.WHITE);
+        return body;
+    }
+    private TextView heading(String text) {
+        TextView view=label(text,18);view.setTypeface(null,Typeface.BOLD);return view;
+    }
+    private TextView label(String text,int size){
+        TextView view=new TextView(activity);view.setText(text);view.setTextColor(Color.BLACK);view.setTextSize(size);
+        return view;
+    }
+    private static void singleLine(TextView view){
+        view.setSingleLine(true);view.setEllipsize(TextUtils.TruncateAt.END);
+    }
+    private NotebookButton action(String text,Runnable task){
+        NotebookButton button=new NotebookButton(activity);
+        button.setText(text);button.setTextSize(14);
+        NotebookUi.action(button,null);
+        button.setOnClickListener(v->task.run());
+        return button;
+    }
+    private EditText field(LinearLayout body,String name,String hint,int type) {
+        TextView title=label(name,13);title.setPadding(0,dp(8),0,dp(4));body.addView(title);
+        EditText field=new EditText(activity);field.setHint(hint);field.setContentDescription(name);
+        field.setSingleLine(true);
+        field.setInputType(type|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setTextColor(Color.BLACK);field.setHintTextColor(Color.BLACK);field.setTextSize(15);
+        field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        field.setBackgroundTintList(null);
+        field.setBackground(NotebookUi.rounded(activity.getResources().getDisplayMetrics().density,5));
+        field.setPadding(dp(10),0,dp(10),0);
+        body.addView(field,new LinearLayout.LayoutParams(-1,dp(43)));
+        return field;
+    }
+    private static TextWatcher watch(Runnable changed){
+        return new TextWatcher(){
+            public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+            public void onTextChanged(CharSequence text,int start,int before,int count){changed.run();}
+            public void afterTextChanged(Editable value){}
+        };
+    }
+    private void toast(String text){Toast.makeText(activity,text,Toast.LENGTH_SHORT).show();}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
 }

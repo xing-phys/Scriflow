@@ -203,7 +203,8 @@ and DeepSeek metadata, Google's native model API at its standard endpoint, and
 OpenAI-compatible catalogs elsewhere. OpenAI's standard catalog exposes only
 basic model identity; its public Markdown documentation supplies selected model
 specifications without receiving the API key. Unknown metadata stays unknown.
-The settings UI shows an inline, virtualized list of names, checkboxes and gears.
+The settings UI lists saved providers and opens one provider editor at a time.
+The editor stages catalog selections, manually entered model IDs and removals.
 `NotebookAiModelDialog` holds detailed parameters, initialized from fetched
 metadata. Model records preserve an automatic baseline separately from manual
 overrides, so refresh updates defaults without erasing edits and reset recovers
@@ -215,10 +216,9 @@ uses the appropriate provider effort/thinking fields, and rejects known
 non-chat/image-incompatible requests before network work. A conservative UTF-8
 text estimate guards known context/input limits while retaining the original
 history and an editable rejected draft; it is not an exact image/token counter.
-Model selection flushes the source draft, changes the default provider/model
-and opens an independent window without retiring the source controller. History
-reopens the original destination with its current locally cached model profile,
-including unchecked model parameters.
+Model selection flushes the source draft and changes the next reply destination
+within the same window and history. History reopens the saved destination. A
+removed provider leaves its archived chats available for reading and model selection.
 
 `NotebookAiWindows` owns one `NotebookAiChat` and `NotebookAiSession` per open
 session; opening the same UUID restores/raises its existing window, preventing
@@ -252,13 +252,22 @@ deletion can finish after dismissal and still retire its matching window;
 destroyed Activities cannot overwrite newer window ownership. Restoration
 discards windows whose history has a deletion marker.
 
+When a chat enables Web search, `NotebookAiSearch` handles official DeepSeek
+Flash search events and citations, or a bounded function loop for compatible
+Chat Completions, Claude Messages and native Gemini providers. Extra rounds
+retain the provider's current-turn tool messages and signatures in memory.
+Query and source descriptions persist with the reply. Requests and searches
+share the session's cancellation token.
+
 The DeepSeek chat-demo session view, message list and composer render in one
 local WebView for each visible chat. The view gets the active path, sibling
 versions, attachment previews and display state from `NotebookAiSurface`.
 Native code owns the conversation archive, provider settings, model requests,
 microphone, file picker and playback. An origin-scoped message port connects
 each view to its window. Draft revisions protect native lasso and dictation
-updates from stale editor events. The tray owns both New chat and History.
+updates from stale editor events. The native title opens options and accepts
+move gestures. A transparent corner touch target shares the resize outline and
+geometry with notebook windows. The tray owns New chat and History.
 
 `NotebookAiChat` is a movable/resizable focusable PopupWindow with native input
 exclusions and contact/writer barriers. All visible windows and the tray join

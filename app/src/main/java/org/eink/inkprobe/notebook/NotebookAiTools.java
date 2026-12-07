@@ -5,36 +5,60 @@ import java.net.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.json.*;
 
 /** DeepSeek tool transport, independent of the conversation's model connection. */
 final class NotebookAiTools {
+    static final class SearchResult {
+        final String title,url,summary;
+        SearchResult(String title,String url,String summary){this.title=title;this.url=url;this.summary=summary;}
+    }
     private final NotebookAiClient.Connections connections;
     NotebookAiTools() { this(url -> (HttpURLConnection)url.openConnection()); }
     NotebookAiTools(NotebookAiClient.Connections connections) { this.connections=connections; }
 
     String retrieve(boolean search,String query,String key,NotebookAiClient.Cancellation cancel)throws Exception {
-        JSONObject payload=new JSONObject();
-        if(search) {
-            if(query.codePointCount(0,query.length())>128) throw new IOException("Enter a search query of at most 128 characters.");
-            payload.put("query",query).put("count",6);
-        } else {
-            URI url=new URI(query);
-            if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))||url.getHost()==null||url.getUserInfo()!=null)
-                throw new IOException("Enter a complete HTTP or HTTPS page URL.");
-            payload.put("url",query);
+        if(search){
+            String result=format(search(query,key,cancel));
+            if(result.isEmpty())throw new IOException("DeepSeek found no results. Try a different query.");
+            return result;
         }
-        JSONObject data=json(post(search?"search":"fetch",key,"application/json",bytes(payload.toString()),cancel,2*1024*1024));
-        if(!search) return data.getString("title")+"\n"+query+"\n"+excerpt(data.getString("content"),20000);
+        URI url=new URI(query);
+        if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))||url.getHost()==null||url.getUserInfo()!=null)
+            throw new IOException("Enter a complete HTTP or HTTPS page URL.");
+        JSONObject payload=new JSONObject().put("url",query);
+        JSONObject data=json(post("fetch",key,"application/json",bytes(payload.toString()),cancel,2*1024*1024));
+        return data.getString("title")+"\n"+query+"\n"+excerpt(data.getString("content"),20000);
+    }
+    List<SearchResult> search(String query,String key,NotebookAiClient.Cancellation cancel)throws IOException {
+        if(query.isEmpty()||query.codePointCount(0,query.length())>128)
+            throw new IOException("Enter a search query of 1 to 128 characters.");
+        try {
+            JSONObject payload=new JSONObject().put("query",query).put("count",6);
+            return searchResults(json(post("search",key,"application/json",bytes(payload.toString()),cancel,2*1024*1024)));
+        } catch(JSONException error){
+            throw new IOException("DeepSeek returned an invalid web search result.",error);
+        }
+    }
+    private static List<SearchResult> searchResults(JSONObject data)throws JSONException {
         JSONArray results=data.getJSONArray("results");
-        if(results.length()==0)throw new IOException("DeepSeek found no results. Try a different query.");
-        StringBuilder out=new StringBuilder();
-        for(int i=0;i<results.length();i++){
+        List<SearchResult> found=new ArrayList<>();
+        for(int i=0;i<Math.min(results.length(),6);i++){
             JSONObject item=results.getJSONObject(i);
-            out.append(i+1).append(". ").append(item.optString("title")).append("\n").append(item.getString("url"))
-                .append("\n").append(excerpt(item.optString("summary",item.optString("snippet")),1800)).append("\n\n");
+            String date=item.isNull("date")?"":item.optString("date");
+            String summary=excerpt(item.optString("summary",item.optString("snippet")),1500);
+            if(!date.isEmpty())summary="Published: "+excerpt(date,80)+"\n"+summary;
+            found.add(new SearchResult(item.optString("title"),item.getString("url"),summary));
         }
+        return found;
+    }
+    static String format(List<SearchResult> found) {
+        StringBuilder out=new StringBuilder();
+        for(SearchResult result:found)out.append(result.title).append("\n").append(result.url)
+            .append("\n").append(result.summary).append("\n\n");
         return out.toString().trim();
     }
     String transcribe(byte[] pcm,String key,NotebookAiClient.Cancellation cancel)throws Exception {

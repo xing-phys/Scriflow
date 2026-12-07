@@ -257,7 +257,13 @@ used. These tools are excluded from release entry points. Before sharing a bug
 report, review screenshots, notebook titles, handwriting, device details, and
 logs for personal information. Use a disposable notebook whenever possible.
 
-The notebook chat uses the official DeepSeek tools API for explicit speech, search, link and document actions. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
+The notebook chat uses the official DeepSeek tools API for speech, link and document actions, manual searches, and the optional search function for other models. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
+
+With the globe enabled, official DeepSeek Flash can search as part of the
+model request. Other tool-capable models can ask Scriflow to send a generated
+query to the selected DeepSeek account. The query may include words from the
+conversation or attached material. The search results return to the selected
+model. Scriflow saves search queries and sources with the conversation.
 
 Send shares the active branch, including its retained source material and notebook attachments, with the provider and model selected in that chat. Switching models changes the destination for the next reply. Tool evidence, model attribution and alternate branches are stored in the same local chat archive. The first alpha’s separate Full AI history is not imported.
 

@@ -178,11 +178,7 @@ final class NotebookAiSurface {
         if (changedPath) {
             branchData = new JSONArray();
             for (NotebookAiConversation branch : chat.alternatives) {
-                String title = branch.messages.isEmpty() ? branch.draft
-                    : branch.messages.get(branch.messages.size() - 1).content;
-                title = title.trim().replace('\n', ' ');
-                branchData.put(new JSONObject().put("ids", ids(branch.messages))
-                    .put("title", title.isEmpty() ? "Draft branch" : title.substring(0, Math.min(70, title.length()))));
+                branchData.put(new JSONObject().put("ids", ids(branch.messages)));
             }
             activeIds = ids(chat.messages);
             pathRevision++;

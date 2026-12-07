@@ -57,6 +57,25 @@ final class NotebookAiToolActions {
         String[] names=profiles.stream().map(p->p.name).toArray(String[]::new);
         show(new AlertDialog.Builder(activity).setTitle("DeepSeek account for this tool").setItems(names,(d,i)->action.accept(profiles.get(i))));
     }
+    void chooseWebSearch(NotebookAiConfig model,Consumer<NotebookAiSearch.Lookup> enabled){
+        NotebookAiSettings.Profile profile=NotebookAiSettings.profile(activity,model.providerId);
+        if(NotebookAiSearch.nativeSearch(model)&&NotebookAiSettings.fullAiAvailable(activity,profile))
+            enabled.accept(lookup(profile.id));
+        else select(account->enabled.accept(lookup(account.id)));
+    }
+    private NotebookAiSearch.Lookup lookup(String id){
+        return (query,cancel)->{
+            cancel.check();
+            NotebookAiSettings.Profile profile=NotebookAiSettings.profile(activity,id);
+            if(!NotebookAiSettings.fullAiAvailable(activity,profile))
+                throw new IOException("This DeepSeek search account is no longer available. Turn Web search off and on to choose it again.");
+            try{
+                return client.search(query,NotebookAiSettings.apiKey(activity,profile),cancel);
+            }catch(java.security.GeneralSecurityException error){
+                throw new IOException("Could not unlock the DeepSeek search key. Enter it again in AI chat settings.",error);
+            }
+        };
+    }
     void query(boolean search){
         select(p->{
             EditText field=new EditText(activity);field.setText(host.draft());field.selectAll();field.setSingleLine(true);

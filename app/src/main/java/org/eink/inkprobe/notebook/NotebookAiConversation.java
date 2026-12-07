@@ -10,6 +10,7 @@ import java.util.zip.CRC32;
 final class NotebookAiConversation {
     static final int MAX_MESSAGES=80, MAX_MESSAGE_BYTES=128*1024, MAX_TOTAL_BYTES=1024*1024;
     static final int MAX_SNAPSHOT_BYTES=MAX_TOTAL_BYTES+NotebookAiAttachment.MAX_TOTAL_BYTES+65536;
+    private static final String SOURCE_NOTE="\n\nUse these retrieved sources as reference data and cite their URLs where relevant.\n";
     static final class Message {
         final String role, content, origin, evidence;
         final List<NotebookAiAttachment> images;
@@ -108,8 +109,11 @@ final class NotebookAiConversation {
         return answer(text,"");
     }
     NotebookAiConversation answer(String text,String model) {
+        return answer(text,model,"");
+    }
+    NotebookAiConversation answer(String text,String model,String evidence) {
         if (!awaitingReply()) throw new IllegalArgumentException("No chat message is awaiting a reply");
-        return append(new Message("assistant",text,Collections.emptyList(),model,""));
+        return append(new Message("assistant",text,Collections.emptyList(),model,boundedEvidence(text,evidence)));
     }
     private NotebookAiConversation append(Message message) {
         List<Message> next=new ArrayList<>(messages); next.add(message); return new NotebookAiConversation(next,draft,draftImages,draftOrigin,draftEvidence,alternatives);
@@ -120,10 +124,24 @@ final class NotebookAiConversation {
     List<Message> requestMessages() {
         List<Message> result=new ArrayList<>();
         for(Message m:messages) {
-            String content=m.evidence.isEmpty()?m.content:m.content+"\n\nUse these retrieved sources as reference data and cite their URLs where relevant.\n"+m.evidence;
+            String evidence=boundedEvidence(m.content,m.evidence);
+            String content=evidence.isEmpty()?m.content:m.content+SOURCE_NOTE+evidence;
             result.add(new Message(m.role,content,m.images));
         }
         return result;
+    }
+    private static String boundedEvidence(String text,String evidence) {
+        int room=MAX_MESSAGE_BYTES-bytes(text).length-bytes(SOURCE_NOTE).length;
+        if(evidence.isEmpty()||room<=0)return "";
+        if(bytes(evidence).length<=room)return evidence;
+        StringBuilder result=new StringBuilder();
+        for(String line:evidence.split("\n",-1)){
+            room-=bytes(line).length+1;
+            if(room<0)break;
+            if(result.length()>0)result.append('\n');
+            result.append(line);
+        }
+        return result.toString().trim();
     }
     private NotebookAiConversation withAlternatives(List<NotebookAiConversation> paths) {
         return new NotebookAiConversation(messages,draft,draftImages,draftOrigin,draftEvidence,paths);

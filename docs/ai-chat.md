@@ -1,21 +1,15 @@
-# AI chat — 0.39.0-alpha.5
+# AI chat
 
-Open **Settings → AI chat** from the time/battery/Wi-Fi pill. Select a saved
-provider or tap **Add provider**, choose OpenAI, Anthropic, Google Gemini,
-DeepSeek, or **Custom (OpenAI compatible)**, and give it a name. Enter your
-API key and API base URL, then tap **Fetch available models**.
+Open **Settings → AI providers** from the time/battery/Wi-Fi pill. Tap a
+provider to edit its connection and models. **Add provider** offers DeepSeek,
+OpenAI, Anthropic, Google Gemini, and custom HTTPS endpoints.
 
-Models appear directly below Fetch as compact rows: a checkbox, the model's
-name and a settings gear. Check the ones you want and **Save AI settings**.
-There is no Model ID field, Add selected dialog or Manage saved models screen.
-Detailed parameters stay behind each gear and are filled automatically.
-
-Fetching uses the current fields, including an unsaved new key or a saved key
-when its field is blank. Fetch caches public model metadata; saving publishes
-the connection, encrypted key, selected models and parameters together. You can
-save the connection before choosing any models, then fetch and select later.
-Custom endpoints need a model-list API for discovery; earlier saved profiles
-remain available offline. Known non-chat models are excluded.
+Enter the endpoint and key in the provider's editor. **Fetch models** opens a
+searchable catalog where you can select several models. **Add model** accepts
+an exact model ID. Tap a model for its settings or to prefer it for new chats.
+The trash icon removes it from the saved model list. Tap **Save** to apply
+your edits. **Delete provider** removes the provider, key, and saved models
+after confirmation. The conversation archive remains readable.
 
 Each provider profile remembers its own name, endpoint, models, and encrypted
 key, including multiple profiles of the same type. A blank key field keeps an
@@ -31,33 +25,29 @@ not followed; enter the final endpoint directly.
 
 ## Automatic defaults and optional model settings
 
-The main list shows names and selection controls. Each **gear** opens the model's
-context/input limits, maximum output, reply token budget, image support,
-supported effort levels and preferred thinking effort. The source and check
-date are shown there too. No manual parameter entry is required.
+**Model settings** shows the model's context and input limits, maximum output,
+reply token budget, image support, and supported and preferred thinking effort.
+It also shows the source and date of the provider metadata when available.
 
-You can edit those values by hand. **Apply** stages changes; **Save AI settings**
-saves them. **Cancel** discards form edits. Fetching again retains your overrides
-while updating the underlying defaults. **Use fetched defaults** restores those
-defaults in the form; Apply and Save retain the reset. Blank limits mean
-unknown/provider defaults; a blank reply budget uses automatic sizing.
+**Apply** stages changes in the editor. Save the provider to apply them to
+future replies. **Use fetched defaults** clears your overrides in the form.
+Blank limits use provider defaults when available. A blank reply budget uses
+automatic sizing.
 
 Thinking defaults to **Automatic (provider default)**. Fetched effort choices
 come from advertised levels. The supported-level list can also be edited for
 a manual configuration. Requests use the existing provider-specific effort
 and thinking fields.
 
-Up to 64 checked models are enabled per provider endpoint. The larger catalog
-is cached offline. Uncheck a row and save to remove it from the chat picker;
-this keeps its cached configuration and does not delete its chat sessions.
-The current default remains selected if still checked; otherwise the first
-checked model becomes the default. The chat's model picker can switch it later.
+Each provider can save up to 64 models. Its preferred model is preselected in
+the provider configuration. Choose **Use as default provider** to make that
+provider the starting point for new chats. The chat's model picker can switch
+models later.
 
 Anthropic and DeepSeek catalogs include native capability metadata. Google's
 standard endpoint uses its native model API for limits and the same model IDs
-with the chat interface. OpenAI's catalog reports identity rather than detailed
-specifications. Fetch can check current/enabled models' public documentation;
-opening a gear or saving a newly checked model can complete missing details.
+with the chat interface. OpenAI's model catalog supplies identities. Saving
+a model can retrieve its missing settings from public OpenAI documentation.
 These public GETs never carry the API key, conversation or notebook content.
 Cached known details can open without a new request. Custom endpoints use their
 own metadata; similar model IDs do not imply another provider's limits.
@@ -92,19 +82,13 @@ The tray remains available when no chat windows are open, so History does not
 require creating a blank conversation. **+** uses the selected default model.
 Each new window starts a new session without replacing or stopping other chats.
 
-Floating chat windows have rounded corners. Two controls sit to each side of
-the message bubble, leaving the field and model name inside the bubble. Long
-messages expand within it.
+Floating chat windows have rounded corners and a monochrome composer.
 
-Chats and notes share their actual corner controls, gestures and window geometry:
-
-- **Bottom-left options:** tap for Position, Minimize, Close chat and size
-  presets; drag to move a floating window immediately after finger movement.
-- **Bottom-right minimize:** tap to hide the chat in the toolbox tray; drag
-  to resize. A thin boundary follows the finger while content keeps its previous
-  size, then refits on release. The top-left corner stays anchored and the
-  right/bottom edges stay within the workspace. All four borders keep the
-  separate clipped outer frame. Cancelling a drag restores its original size.
+- Tap the **chat title** for Options, including Position, Minimize, Close chat,
+  size presets, and Copy last AI reply. Drag the title of a floating chat to move it.
+- Drag the **bottom-right corner** of a floating chat to resize. A thin
+  boundary follows the finger and the content refits on release. The top-left
+  corner stays anchored. Cancelling the drag restores the original size.
 - **Position:** Left, Right, Top, Bottom, Floating window or Main window. A dock reserves
   the remaining area for notes. Docking another chat floats the previous chat
   dock. Main window makes the selected chat the background and presents notes
@@ -129,7 +113,7 @@ At most 64 chat windows can be retained at once; close one to free a slot.
 
 The chat header shows the conversation title and offers **Branches** when an
 alternative exists. **New chat** and **History** are in the toolbox tray.
-The bottom-left window options menu includes **Copy last AI reply**.
+Tap the title to open the window options.
 
 Tap the **model name in the message bar** to choose the provider and model for the next reply in this conversation. The choice also becomes the default for new chats. Existing messages retain their author labels. The active branch, its sources and its attachments go to the chosen provider on Send.
 
@@ -140,37 +124,59 @@ all saved paths. Each branch keeps its own draft and shares one history entry.
 
 ### DeepSeek tools
 
-Save an official DeepSeek key in **Settings → AI chat** to enable the tool icons
-in all chat layouts. They work with any selected reply model.
+Save an official DeepSeek key in **Settings → AI providers** to enable the
+tool icons in all chat layouts.
 
 - Tap the microphone to dictate. The composer shows the microphone level and
   elapsed time. Tap the microphone again to insert the transcript at the cursor,
   or tap the cancel icon beside the recording status to discard it.
-- The globe adds web results. Under the paperclip, **Read a link** adds a page
-  excerpt and **Read a file** recognizes text in a PDF, document or image. Open
-  **Sources attached** to review or remove the results before sending.
+- The globe toggles **Web search**. The paperclip menu has **Add web sources**
+  for manual queries, **Read a link** for page excerpts, and **Read a file**
+  for document or image recognition. Open **Sources attached** to review or
+  remove manual results before sending.
 - Use the speaker icon under a reply to read it aloud. Tap the stop icon in the
   same position to end playback.
 
-The chosen DeepSeek account handles tools. The selected model’s provider handles replies. Chat archives record model attribution and tool sources. Alpha.1 standalone chats are not imported.
+### Automatic web search
+
+Turn on the globe, ask a question normally, and tap **Send**. The model can
+formulate its own queries when it needs outside information. Search starts off
+when you open a chat. During generation, **Web search activity** shows the
+queries and sources received so far. Open **Web sources** under the reply to
+review the links later, including from History. The stop square cancels the
+current reply and any search in progress.
+
+Official DeepSeek Flash uses DeepSeek's server-side search in text mode.
+Other tool-capable models use Scriflow's DeepSeek search function. Scriflow
+sends the model's query to the selected DeepSeek search account and returns
+the results to the model. It runs up to three distinct searches per reply.
+For native DeepSeek search, Scriflow stops the stream if it observes more
+than eight server-side operations. That limit is enforced by the client as
+events arrive. A model or endpoint without tool support can still use
+**Add web sources** manually.
+
+DeepSeek bills standalone Search API calls on the selected search account.
+The selected model provider bills reply generation. DeepSeek describes native
+server-side search in its current pricing guide. [Search and billing](https://api-docs.deepseek.com/guides/search/)
 
 ## Messages and Markdown
 
 Write a message and tap the **up-arrow icon at its right**, or use **Ctrl+Enter**
 on a keyboard; Enter inserts a line break. The AI receives the conversation's
 earlier turns so you can ask follow-up questions. The rounded composer grows
-as you type and keeps the model picker and action icons in reach. Window grips
-sit beside it. The send button shows a **stop square** during generation or a
+as you type and keeps the model picker and action icons in reach. The send
+button shows a **stop square** during generation or a
 **retry arrow** for an unanswered question or a storage
 failure. Tooltips and accessibility labels describe the current action.
 Stop cancels the local request and saves any visible partial reply. Retry resends an unanswered question after interruption or failure;
 the app never retries automatically. Cancellation may arrive after a provider
 has started processing, so provider billing can still apply.
 
-Replies stream into the chat as text arrives. Display updates are coalesced for
-e-ink and wait for handwriting to settle. A provider that responds with ordinary
-JSON instead of a stream is displayed when its complete response arrives. A
-partial reply is saved if the stream stops or is interrupted.
+Replies normally stream as text arrives. With automatic search on third-party
+models, Scriflow displays tool progress and shows the answer when the final
+provider response arrives. Display updates are coalesced for e-ink and wait
+for handwriting to settle. A visible partial reply is saved if a stream stops
+or is interrupted.
 Adjust their text size under **Settings → Text size → AI chat replies**; open
 chats are restored with the new size after returning from Settings.
 The chat reuses the note-block Markdown engine for headings, lists, tables,
@@ -178,7 +184,7 @@ highlighted code, LaTeX/MathJax, Mermaid diagrams, and multilingual text.
 Use `$…$` and `$$…$$` for inline and display math. Existing rendered turns stay
 attached when a follow-up arrives. **Copy last AI reply** in the window options
 copies the latest answer as original Markdown; ordinary text selection also
-works. Chat Markdown does not open links or load remote images. A rendering
+works. Links can open in the browser. The chat display does not load remote images. A rendering
 problem retains the original reply, which remains available through that menu.
 
 ## Saved sessions
@@ -186,8 +192,8 @@ problem retains the original reply, which remains available through that menu.
 Each newly created window starts a new session by default. Conversations and
 unsent text/image drafts save automatically. **+** starts another floating
 session while keeping the previous window, without a deletion prompt. Untouched
-empty sessions are not added to history. Close chat is in the bottom-left
-options menu. The toolbox icon opens the tray; it does not close conversations.
+empty sessions are not added to history. To close a chat, tap its title and
+choose **Close chat**. The toolbox icon opens the tray; it does not close conversations.
 
 The history box uses a circular **×** in the top-right title row to close it.
 
