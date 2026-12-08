@@ -19,7 +19,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -47,7 +46,8 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
     private HorizontalScrollView path;
     private LinearLayout pathParts;
     private String renderedPath;
-    private EditText search, saveName;
+    private NotebookEditText search;
+    private EditText saveName;
     private String pickerMode, pickerFilter;
     private LinearLayout saveBar;
     private LinearLayout selectionBar, clipboardBar, accessPanel, footer;
@@ -128,7 +128,7 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
         LinearLayout.LayoutParams pathSpace = new LinearLayout.LayoutParams(0, dp(40), 1); pathSpace.setMarginStart(dp(6));
         navigation.addView(path, pathSpace);
 
-        search = new EditText(this); search.setTextSize(14); search.setSingleLine(true);
+        search = new NotebookEditText(this); search.setTextSize(14); search.setSingleLine(true);
         search.setTextColor(Color.BLACK); search.setHintTextColor(Color.DKGRAY); search.setHint("Search this folder and subfolders");
         search.setContentDescription("Search files by name"); search.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
@@ -184,7 +184,7 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
         results.topMargin = dp(16);
         root.addView(body, results);
         saveBar = row();
-        saveName = new EditText(this); saveName.setSingleLine(true); saveName.setTextSize(15);
+        saveName = new NotebookEditText(this); saveName.setSingleLine(true); saveName.setTextSize(15);
         saveName.setHint("File name"); saveName.setContentDescription("File name");
         saveName.setText(saved == null ? getIntent().getStringExtra(NotebookFilePicker.NAME) : saved.getString("saveName"));
         saveBar.addView(saveName, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -364,8 +364,7 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
             job.folder = job.volumes.get(0).directory.getAbsolutePath();
         }
         job.query = search.getText().toString().trim(); job.selected.clear(); job.selecting = false;
-        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
-        if (keyboard != null) keyboard.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        NotebookFloatingKeyboard.hide(search);
         search.clearFocus(); job.refresh();
     }
 
@@ -379,13 +378,9 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
         optionsButton.setVisibility(visible ? View.GONE : View.VISIBLE);
         searchClose.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (visible && focus) {
-            search.requestFocus(); search.post(() -> {
-                InputMethodManager keyboard = getSystemService(InputMethodManager.class);
-                if (searching && keyboard != null) keyboard.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT);
-            });
+            search.requestFocus(); search.openKeyboard();
         } else if (!visible) {
-            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
-            if (keyboard != null) keyboard.hideSoftInputFromWindow(search.getWindowToken(), 0);
+            NotebookFloatingKeyboard.hide(search);
             search.clearFocus();
         }
     }
@@ -514,7 +509,7 @@ public class NotebookFilesActivity extends NotebookDisplayActivity {
     }
     private void editName(File file) {
         if (!ready() || job.folder == null) return;
-        EditText name = new EditText(this); name.setSingleLine(true); name.setTextSize(16);
+        EditText name = new NotebookEditText(this); name.setSingleLine(true); name.setTextSize(16);
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT); if (file != null) name.setText(file.getName());
         name.setSelectAllOnFocus(true); name.setHint(file == null ? "Folder name" : "File name");
         LinearLayout content = new LinearLayout(this); content.setPadding(dp(20), dp(8), dp(20), 0);

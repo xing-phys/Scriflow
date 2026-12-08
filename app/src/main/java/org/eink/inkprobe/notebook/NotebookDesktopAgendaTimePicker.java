@@ -14,7 +14,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -247,10 +246,10 @@ final class NotebookDesktopAgendaTimePicker {
         }
 
         void finishInput() {
-            if (!(row.findFocus() instanceof EditText)) return;
+            View focused = row.findFocus();
+            if (!(focused instanceof EditText)) return;
+            NotebookFloatingKeyboard.hide(focused);
             row.requestFocus();
-            InputMethodManager keyboard = row.getContext().getSystemService(InputMethodManager.class);
-            if (keyboard != null) keyboard.hideSoftInputFromWindow(row.getWindowToken(), 0);
         }
 
         void setGroup(NotebookDesktopUi ui, int label) {
@@ -292,15 +291,21 @@ final class NotebookDesktopAgendaTimePicker {
             picker.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18,
                 ui.context.getResources().getDisplayMetrics()));
             picker.setVerticalFadingEdgeEnabled(false);
-            if (!editable) {
-                picker.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-                for (int child = 0; child < picker.getChildCount(); child++) {
-                    if (picker.getChildAt(child) instanceof EditText) {
-                        EditText input = (EditText) picker.getChildAt(child);
-                        input.setShowSoftInputOnFocus(false);
-                        input.setCursorVisible(false);
-                    }
-                }
+            if (!editable) picker.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            for (int child = 0; child < picker.getChildCount(); child++) {
+                if (!(picker.getChildAt(child) instanceof EditText)) continue;
+                EditText input = (EditText) picker.getChildAt(child);
+                input.setShowSoftInputOnFocus(false);
+                if (editable) {
+                    Runnable edit = () -> {
+                        input.setVisibility(View.VISIBLE);
+                        input.requestFocus();
+                        input.post(() -> NotebookFloatingKeyboard.show(input));
+                    };
+                    picker.setOnClickListener(view -> edit.run());
+                    picker.setOnLongClickListener(view -> { edit.run(); return true; });
+                    input.setOnClickListener(view -> edit.run());
+                } else input.setCursorVisible(false);
             }
             return picker;
         }

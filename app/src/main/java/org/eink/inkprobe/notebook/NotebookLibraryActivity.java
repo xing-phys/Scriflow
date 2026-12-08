@@ -421,7 +421,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
                     .setMessage("The private ebook and its reading data will be deleted. The original tablet file is kept.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete permanently",(d,n)->changeBook(()->ebookStore.purge(book.id))).create();showStaticDialog(confirm);}
             }else if(which==0){
-                EditText input=new EditText(this);input.setSingleLine(true);input.setText(book.title);input.selectAll();
+                EditText input=new NotebookEditText(this);input.setSingleLine(true);input.setText(book.title);input.selectAll();
                 AlertDialog rename=new AlertDialog.Builder(this).setTitle("Rename ebook").setView(input).setNegativeButton("Cancel",null)
                     .setPositiveButton("Rename",(d,n)->{String label=input.getText().toString();changeBook(()->ebookStore.rename(book.id,label));}).create();showStaticDialog(rename);
             }else if(which==1){
@@ -927,7 +927,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private EditText textField(String hint, String value) {
-        EditText field = new EditText(this);
+        EditText field = new NotebookEditText(this);
         field.setTextColor(Color.BLACK); field.setBackgroundColor(Color.WHITE);
         field.setSingleLine(true); field.setTextSize(14);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -961,7 +961,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         busy = true;
         final int request = generation;
         final boolean[] submitted = {false};
-        EditText field = new EditText(this);
+        EditText field = new NotebookEditText(this);
         field.setTextColor(Color.BLACK); field.setBackgroundColor(Color.WHITE);
         field.setSingleLine(true); field.setTextSize(14);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

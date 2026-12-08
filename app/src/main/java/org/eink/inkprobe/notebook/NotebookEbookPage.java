@@ -49,7 +49,7 @@ final class NotebookEbookPage extends FrameLayout {
         debug=(context.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
         session = new GeckoSession(new GeckoSessionSettings.Builder().allowJavascript(true).suspendMediaWhenInactive(true).build());
         prompts=new NotebookBrowserPrompts(context,()->null,"Reading options");session.setPromptDelegate(prompts);
-        surface = new GeckoView(context); addView(surface, new LayoutParams(-1, -1));
+        surface = new NotebookGeckoView(context, session); addView(surface, new LayoutParams(-1, -1));
         session.setContentDelegate(new GeckoSession.ContentDelegate() { });
         session.setPermissionDelegate(new GeckoSession.PermissionDelegate() { });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {

@@ -10,7 +10,7 @@ import android.os.Looper;
 import android.text.*;
 import android.text.method.KeyListener;
 import android.view.*;
-import android.view.inputmethod.*;
+import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import java.io.*;
 import java.util.concurrent.*;
@@ -32,7 +32,7 @@ final class NotebookMarkdownSourceEditor {
     private final NotebookFigure before;
     private final NotebookMarkdownDraft initial;
     private final Listener listener;
-    private final EditText editor;
+    private final NotebookEditText editor;
     private final KeyListener keyListener;
     private final PopupWindow popup;
     private final RectF bounds;
@@ -48,8 +48,9 @@ final class NotebookMarkdownSourceEditor {
         FrameLayout content=new FrameLayout(activity);
         GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);
         background.setCornerRadius(dp(3));content.setBackground(background);content.setPadding(dp(6),dp(6),dp(6),dp(6));
-        editor=new EditText(activity){
+        editor=new NotebookEditText(activity){
             @Override public boolean onKeyPreIme(int keyCode,KeyEvent event){
+                if(NotebookFloatingKeyboard.back(this,keyCode,event))return true;
                 if(keyCode==KeyEvent.KEYCODE_BACK&&event.getAction()==KeyEvent.ACTION_UP&&failed){
                     pause();listener.dismissed(NotebookMarkdownSourceEditor.this,false);return true;
                 }
@@ -92,8 +93,7 @@ final class NotebookMarkdownSourceEditor {
         int y=Math.max(origin[1]+dp(48),Math.min(origin[1]+root.getHeight()-height-dp(8),Math.round(bounds.top)));
         popup.setWidth(width);popup.setHeight(height);
         if(!NotebookPopupHost.show(popup,anchor,Gravity.TOP|Gravity.LEFT,x,y)){pause();listener.dismissed(this,false);return;}
-        editor.requestFocus();editor.post(()->{if(!closed&&!busy)((InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE))
-            .showSoftInput(editor,InputMethodManager.SHOW_IMPLICIT);});
+        editor.requestFocus();editor.openKeyboard();
         if(!current.source.isEmpty())persist(null);
     }
     private void persist(Runnable complete) {
@@ -173,7 +173,6 @@ final class NotebookMarkdownSourceEditor {
     static void retire(File directory,NotebookMarkdownDraft draft) {
         io.execute(()->{try{NotebookMarkdownDraft.clear(directory,draft.token);}catch(IOException ignored){}});
     }
-    private void hideKeyboard(){((InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE))
-        .hideSoftInputFromWindow(editor.getWindowToken(),0);}
+    private void hideKeyboard(){NotebookFloatingKeyboard.hide(editor);}
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
 }

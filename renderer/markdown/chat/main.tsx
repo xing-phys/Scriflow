@@ -11,6 +11,18 @@ let port: MessagePort | undefined
 
 const dispatch: Dispatch = action => port?.postMessage(JSON.stringify(action))
 
+function showKeyboard(field: EventTarget | null) {
+  if (!(field instanceof HTMLTextAreaElement) || field.readOnly || field.disabled) return
+  const { left, top, right, bottom } = field.getBoundingClientRect()
+  dispatch({ action: 'keyboard', keyboardBounds: [left, top, right, bottom], viewportWidth: window.innerWidth })
+}
+
+document.addEventListener('focusin', event => showKeyboard(event.target))
+document.addEventListener('click', event => showKeyboard(event.target))
+document.addEventListener('focusout', event => {
+  if (event.target instanceof HTMLTextAreaElement) dispatch({ action: 'keyboard' })
+})
+
 window.addEventListener('message', event => {
   if (event.data !== 'scriflow-chat' || event.ports.length !== 1 || port) return
   port = event.ports[0]
@@ -27,7 +39,10 @@ window.addEventListener('message', event => {
       root.render(<SessionView session={session} turns={visible} dispatch={dispatch} />)
     } else {
       const editor = document.querySelector<HTMLTextAreaElement>('.composer textarea')
-      if (update.focus) editor?.focus({ preventScroll: true })
+      if (update.focus && editor) {
+        editor.focus({ preventScroll: true })
+        showKeyboard(editor)
+      }
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     }
   }

@@ -21,7 +21,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
@@ -106,7 +105,7 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
         fileStatus = label("", 13);
         session.addView(fileStatus);
         LinearLayout linkRow = row();
-        link = new EditText(this);
+        link = new NotebookEditText(this);
         link.setSingleLine(true);
         link.setTextSize(15);
         link.setTextColor(Color.BLACK);
@@ -125,7 +124,7 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
         linkRow.addView(link, new LinearLayout.LayoutParams(0, dp(50), 1));
         linkRow.addView(button("Send link", this::sendLink), new LinearLayout.LayoutParams(dp(94), dp(44)));
         session.addView(linkRow);
-        linkTitle = new EditText(this);
+        linkTitle = new NotebookEditText(this);
         linkTitle.setSingleLine(true);
         linkTitle.setTextSize(14);
         linkTitle.setTextColor(Color.BLACK);
@@ -398,7 +397,8 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
             share.server().offerLink(link.getText().toString(), linkTitle.getText().toString());
             link.setText("");
             linkTitle.setText("");
-            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(link.getWindowToken(), 0);
+            NotebookFloatingKeyboard.hide(link);
+            NotebookFloatingKeyboard.hide(linkTitle);
             link.clearFocus();
             linkTitle.clearFocus();
             refresh();

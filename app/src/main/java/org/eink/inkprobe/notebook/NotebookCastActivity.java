@@ -61,7 +61,7 @@ public final class NotebookCastActivity extends NotebookDisplayActivity {
             Toast.makeText(this, "Cast address copied", Toast.LENGTH_SHORT).show();
         }); body.addView(copy, new LinearLayout.LayoutParams(-1, dp(42)));
         passwordControls = column(); passwordControls.addView(label("Cast password", 15));
-        password = new EditText(this); password.setTextSize(17); password.setTextColor(Color.BLACK);
+        password = new NotebookEditText(this); password.setTextSize(17); password.setTextColor(Color.BLACK);
         password.setSingleLine(true); password.setHint("8–128 characters");
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         password.setTransformationMethod(PasswordTransformationMethod.getInstance());
@@ -117,7 +117,7 @@ public final class NotebookCastActivity extends NotebookDisplayActivity {
         requesting = false;
         if (result == Activity.RESULT_OK && data != null && pendingPassword != null && pendingWifi != null) {
             NotebookCastController.start(this, data, pendingPassword, pendingWifi); password.setText("");
-            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(password.getWindowToken(), 0);
+            NotebookFloatingKeyboard.hide(password);
         } else Toast.makeText(this, "Screen capture was not started", Toast.LENGTH_SHORT).show();
         pendingPassword = null; pendingWifi = null; refresh();
     }

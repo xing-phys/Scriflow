@@ -491,7 +491,7 @@ final class NotebookAiSettingsSection {
     }
     private EditText field(LinearLayout body,String name,String hint,int type) {
         TextView title=label(name,13);title.setPadding(0,dp(8),0,dp(4));body.addView(title);
-        EditText field=new EditText(activity);field.setHint(hint);field.setContentDescription(name);
+        EditText field=new NotebookEditText(activity);field.setHint(hint);field.setContentDescription(name);
         field.setSingleLine(true);
         field.setInputType(type|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setTextColor(Color.BLACK);field.setHintTextColor(Color.BLACK);field.setTextSize(15);

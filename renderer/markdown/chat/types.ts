@@ -58,6 +58,8 @@ export type Action = {
   index?: number
   pathRevision?: number
   focused?: boolean
+  keyboardBounds?: number[]
+  viewportWidth?: number
 }
 
 export type Dispatch = (action: Action) => void

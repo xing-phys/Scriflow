@@ -5,9 +5,11 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.*;
 import java.io.ByteArrayInputStream;
@@ -32,6 +34,7 @@ final class NotebookAiSurface {
     final WebView view;
     private WebMessagePort port;
     private boolean ready, closed, failed;
+    private int keyboardRequest;
 
     private final Map<NotebookAiConversation.Message, Integer> turnIds = new WeakHashMap<>();
     private final Map<NotebookAiAttachment, Integer> fileIds = new WeakHashMap<>();
@@ -50,7 +53,11 @@ final class NotebookAiSurface {
         this.commands = commands;
         this.failure = failure;
         writingGate = NotebookWritingGate.from(activity);
-        view = new WebView(activity);
+        view = new WebView(activity) {
+            @Override public boolean onKeyPreIme(int key, KeyEvent event) {
+                return NotebookFloatingKeyboard.back(this, key, event) || super.onKeyPreIme(key, event);
+            }
+        };
         view.setBackgroundColor(Color.WHITE);
         view.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         view.setSaveEnabled(false);
@@ -130,7 +137,8 @@ final class NotebookAiSurface {
                         ready = true;
                         main.removeCallbacks(connectionTimeout);
                         publish();
-                    } else commands.accept(command);
+                    } else if ("keyboard".equals(command.optString("action"))) keyboard(command);
+                    else commands.accept(command);
                 } catch (JSONException ignored) { }
             }
         }, main);
@@ -229,7 +237,33 @@ final class NotebookAiSurface {
     }
 
     void editorFocus(boolean focus) {
+        if (!focus) {
+            keyboardRequest++;
+            NotebookFloatingKeyboard.hide(view);
+        }
         if (ready && !closed && !failed) port.postMessage(new WebMessage(focus ? "{\"focus\":true}" : "{\"focus\":false}"));
+    }
+
+    private void keyboard(JSONObject command) {
+        int request = ++keyboardRequest;
+        JSONArray bounds = command.optJSONArray("keyboardBounds");
+        if (bounds == null) { NotebookFloatingKeyboard.hide(view); return; }
+        double viewportWidth = command.optDouble("viewportWidth", 0);
+        if (bounds.length() != 4 || viewportWidth <= 0 || view.getWidth() == 0) return;
+        double scale = view.getWidth() / viewportWidth;
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        Rect field = new Rect((int) Math.round(bounds.optDouble(0) * scale), (int) Math.round(bounds.optDouble(1) * scale),
+            (int) Math.round(bounds.optDouble(2) * scale), (int) Math.round(bounds.optDouble(3) * scale));
+        field.offset(location[0], location[1]);
+        openKeyboard(request, field, 4);
+    }
+
+    private void openKeyboard(int request, Rect field, int retries) {
+        if (closed || failed || request != keyboardRequest || !view.isAttachedToWindow()) return;
+        // Chromium updates the Android editor connection asynchronously after DOM focus.
+        if (!NotebookFloatingKeyboard.show(view, field) && retries > 0)
+            main.postDelayed(() -> openKeyboard(request, field, retries - 1), 32);
     }
 
     private WebResourceResponse asset(WebResourceRequest request) {

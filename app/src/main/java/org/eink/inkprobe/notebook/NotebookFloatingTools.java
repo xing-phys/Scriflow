@@ -11,7 +11,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.HorizontalScrollView;
@@ -222,8 +221,8 @@ public final class NotebookFloatingTools {
 
     void hideKeyboard() {
         if (!hasBrowserControls()) return;
-        InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
-        if (keyboard != null) keyboard.hideSoftInputFromWindow(content.getWindowToken(), 0);
+        View focused = browserControls.findFocus();
+        if (focused != null) NotebookFloatingKeyboard.hide(focused);
         browserControls.requestFocus();
         browserTextInput(null, false);
     }
@@ -234,12 +233,8 @@ public final class NotebookFloatingTools {
             popup.setFocusable(enabled);
             if (popup.isShowing()) popup.update();
         }
-        if (enabled && editor != null) editor.post(() -> {
-            if (!disposed && popup.isShowing() && editor.hasFocus() && editor.hasWindowFocus()) {
-                InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
-                if (keyboard != null) keyboard.showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
-            }
-        });
+        if (enabled && editor instanceof NotebookEditText && popup.isShowing() && !disposed)
+            ((NotebookEditText) editor).openKeyboard();
     }
 
     void appendDebug(org.json.JSONObject result) throws org.json.JSONException {

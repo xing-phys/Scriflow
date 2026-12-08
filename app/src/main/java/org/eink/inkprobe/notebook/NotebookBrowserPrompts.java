@@ -55,7 +55,7 @@ final class NotebookBrowserPrompts implements PromptDelegate {
     }
 
     @Override public GeckoResult<PromptResponse> onTextPrompt(GeckoSession session, TextPrompt prompt) {
-        GeckoResult<PromptResponse> result = new GeckoResult<>(); EditText text = new EditText(context);
+        GeckoResult<PromptResponse> result = new GeckoResult<>(); EditText text = new NotebookEditText(context);
         text.setText(prompt.defaultValue); text.setSelectAllOnFocus(true);
         return show(prompt, builder().setMessage(prompt.message).setView(text).setNegativeButton("Cancel", null)
             .setPositiveButton("OK", (dialog, which) -> { if (!prompt.isComplete()) result.complete(prompt.confirm(text.getText().toString())); }), result);

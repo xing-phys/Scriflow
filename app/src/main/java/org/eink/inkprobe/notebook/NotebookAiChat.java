@@ -8,7 +8,6 @@ import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.*;
-import android.view.inputmethod.*;
 import android.widget.*;
 import java.util.*;
 import org.json.*;
@@ -166,11 +165,6 @@ final class NotebookAiChat {
         if(focusComposer&&surface!=null){
             surface.view.requestFocus();
             surface.editorFocus(true);
-            surface.view.post(()->{
-                if(!closed&&!hidden&&surface!=null)
-                    ((InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE))
-                        .showSoftInput(surface.view,InputMethodManager.SHOW_IMPLICIT);
-            });
         }
     }
     private void ensureRenderer(){
@@ -608,7 +602,6 @@ final class NotebookAiChat {
         if(surface==null)return;
         surface.editorFocus(false);
         editorFocused=false;
-        ((InputMethodManager)activity.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(surface.view.getWindowToken(),0);
     }
     private int dp(int n) { return Math.round(n*activity.getResources().getDisplayMetrics().density); }
 }

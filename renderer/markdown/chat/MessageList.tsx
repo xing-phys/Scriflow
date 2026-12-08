@@ -109,7 +109,7 @@ function UserMessage({ turn, index, session, dispatch, switcher }: MessageProps)
         setEditing(false)
       }
     }}>
-      <textarea autoFocus aria-label="Edit question" rows={3} value={draft} maxLength={128 * 1024}
+      <textarea autoFocus aria-label="Edit question" rows={3} value={draft} maxLength={128 * 1024} inputMode="none"
         onChange={event => setDraft(event.target.value)} />
       <div className="turn-actions">
         <button type="button" onClick={() => setEditing(false)}>Cancel</button>

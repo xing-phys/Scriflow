@@ -9,6 +9,18 @@ This guide follows alpha prerelease **0.43.0-alpha.2**; the published stable rel
 individually sized Markdown uses format 9. Older APKs cannot read formats they
 do not support. Physical checks of this exact APK remain pending.
 
+## Floating keyboard
+
+Tap a text field to open the Scriflow keyboard. Drag the move icon at the top
+to place it anywhere in the app window. Scriflow remembers where you leave it.
+Tap **×** or press **Back** to hide it. Tap the field again to bring it back.
+
+Tap **EN** to switch to Simplified Chinese. Type Pinyin such as `nihao`, then tap
+**你好** in the candidate row or press **Space** to accept the first candidate.
+Swipe the candidate row for more choices. Tap the spelling at the left to insert
+the letters as typed. Tap **中文** to return to English, or tap **123** for
+numbers and punctuation. Both languages work offline.
+
 ## Cast to your Mac or another browser
 
 Connect the tablet and viewer to the same trusted Wi-Fi. Open **Settings →

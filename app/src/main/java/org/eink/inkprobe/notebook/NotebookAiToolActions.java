@@ -78,7 +78,7 @@ final class NotebookAiToolActions {
     }
     void query(boolean search){
         select(p->{
-            EditText field=new EditText(activity);field.setText(host.draft());field.selectAll();field.setSingleLine(true);
+            EditText field=new NotebookEditText(activity);field.setText(host.draft());field.selectAll();field.setSingleLine(true);
             field.setHint(search?"Search terms":"https://…");
             show(new AlertDialog.Builder(activity).setTitle(search?"Search the web":"Read a link").setView(field)
                 .setPositiveButton("Add sources",(d,w)->{

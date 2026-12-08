@@ -5,6 +5,16 @@ Scriflow icon and derived branding are excluded from MIT and have a separate
 [rights notice](LICENSE-ICON.md). The third-party files below retain their
 upstream licenses and notices.
 
+## Offline Pinyin dictionary
+
+The keyboard bundles a UTF-8, frequency-sorted conversion of the Android Open
+Source Project's PinyinIME dictionary under the Apache License 2.0. It includes
+all 65,105 entries and their syllable boundaries. See the
+[original UTF-16 list](https://android.googlesource.com/platform/packages/inputmethods/PinyinIME/+/256dc3edea464afb7696d807791cd12ac2be3c2b/jni/data/rawdict_utf16_65105_freq.txt)
+and [upstream license and notice](licenses/aosp-pinyin-NOTICE.txt). To regenerate
+the asset, download the source from Gitiles with `?format=TEXT`, then pass the
+downloaded file to `python3 scripts/build-pinyin-dictionary.py`.
+
 ## Gradle Wrapper
 
 The repository includes the Gradle Wrapper for its development build tooling:

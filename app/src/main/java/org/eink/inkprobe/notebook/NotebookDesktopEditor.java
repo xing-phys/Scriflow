@@ -8,7 +8,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import java.util.function.Consumer;
 import org.eink.inkprobe.R;
@@ -33,7 +32,7 @@ final class NotebookDesktopEditor {
         header.addView(ui.iconButton(NotebookIconDrawable.Icon.CLOSE, android.R.string.cancel, dialog::dismiss),
             new LinearLayout.LayoutParams(ui.dp(42), ui.dp(44)));
 
-        EditText input = new EditText(ui.context);
+        NotebookEditText input = new NotebookEditText(ui.context);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         input.setTextColor(Color.BLACK);
@@ -72,10 +71,10 @@ final class NotebookDesktopEditor {
             WindowManager.LayoutParams position = window.getAttributes();
             position.y = ui.dp(32);
             window.setAttributes(position);
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         }
         NotebookUi.show(dialog);
+        input.openKeyboard();
     }
 
     private NotebookDesktopEditor() { }

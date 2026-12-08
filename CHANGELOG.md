@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.1 — Floating keyboard
+
+- Drag Scriflow’s compact keyboard by its top handle. It remembers its position and leaves the current page in view.
+- Type English or Simplified Chinese with offline Pinyin candidates in Scriflow fields, AI chat, and the built-in browser.
+- Android versionCode 165. [Keyboard guide](docs/user-guide.md#floating-keyboard).
+
 ## 0.52.0-rc.1 — Automatic web search and e-ink chat (2026-12-07)
 
 - Turn on the globe to let DeepSeek Flash or another tool-capable model search when a reply needs outside information. Search activity and sources are available in chat history.

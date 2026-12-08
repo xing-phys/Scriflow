@@ -79,7 +79,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         media = new NotebookBrowserMedia(context, microphone,
             () -> !this.offline && !closed && Boolean.TRUE.equals(active) && foreground.getAsBoolean() && getVisibility() == VISIBLE, () -> url);
         if (!offline && !backgroundCapture) session.setPromptDelegate(prompts);
-        surface = new GeckoView(context); addView(surface, new LayoutParams(-1, -1));
+        surface = new NotebookGeckoView(context, session); addView(surface, new LayoutParams(-1, -1));
         session.setCompositorScrollDelegate(new GeckoSession.CompositorScrollDelegate() {
             @Override public void onScrollChanged(GeckoSession owner, GeckoSession.ScrollPositionUpdate update) {
                 scrollX = Math.max(0, Math.round(update.scrollX)); scrollY = Math.max(0, Math.round(update.scrollY));

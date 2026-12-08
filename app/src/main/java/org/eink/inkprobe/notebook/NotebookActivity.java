@@ -134,7 +134,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private boolean pendingHideNotes;
     private boolean legacyAiOpen;
     private final Runnable refreshAiDock=()->applyChatDock();
-    private final Rect aiKeyboardBounds = new Rect();
+    private final Rect floatingKeyboardBounds = new Rect();
     private boolean aiContact, aiMoved;
     private boolean chatOverlaysPending;
     private final Runnable restoreChatOverlays = this::restoreChatOverlays;
@@ -291,7 +291,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         documentWindows = new NotebookDocumentWindows(this, root, saved == null ? null : saved.getBundle("documentWindows"));
         setContentView(documentWindows.root());
         scrollMotion = new NotebookScrollMotion(this);
-        root.getViewTreeObserver().addOnGlobalLayoutListener(this::updateAiKeyboardBounds);
         pdfTextTools=new NotebookPdfTextTools(canvas,this::lookupPdfText,this::updateOverlayBounds);
         float readingDpi=getResources().getDisplayMetrics().xdpi;
         if(readingDpi<80||readingDpi>1000)readingDpi=getResources().getDisplayMetrics().density*160;
@@ -1589,7 +1588,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             int[] origin=new int[2];workspaceRoot.getLocationOnScreen(origin);
             bounds.add(new Rect(origin[0],origin[1],origin[0]+workspaceRoot.getWidth(),origin[1]+workspaceRoot.getHeight()));
         }
-        bounds.add(aiKeyboardBounds);
+        bounds.add(floatingKeyboardBounds);
         bounds.add(toolHintBounds);
         bounds.add(toolsBounds); bounds.add(notebookStatusBounds); bounds.add(deviceStatusBounds); bounds.add(widthPopupBounds); bounds.add(viewNavigationBounds);
         if (viewport != null) {
@@ -1806,18 +1805,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         }else changeWorkspace(mutation);return true;
     }
 
-    /** The editor itself keeps ADJUST_NOTHING; a chat IME must still be a native pen exclusion. */
-    private void updateAiKeyboardBounds() {
-        if (!active || workspaceRoot == null || (aiWindows==null||!aiWindows.visible()) && aiKeyboardBounds.isEmpty()) return;
-        Rect visible = new Rect(); workspaceRoot.getWindowVisibleDisplayFrame(visible);
-        int[] origin = new int[2]; workspaceRoot.getLocationOnScreen(origin);
-        int bottom = origin[1] + workspaceRoot.getHeight();
-        Rect next = visible.isEmpty() || bottom - visible.bottom < dp(80) ? new Rect()
-            : new Rect(origin[0], Math.max(origin[1], visible.bottom), origin[0] + workspaceRoot.getWidth(), bottom);
-        if (aiKeyboardBounds.equals(next)) return;
+    void floatingKeyboardBoundsChanged(Rect next) {
+        if (floatingKeyboardBounds.equals(next)) return;
         boolean resume = ink != null && canEdit();
         if (resume) ink.pauseForEdit();
-        aiKeyboardBounds.set(next); updateOverlayBounds();
+        floatingKeyboardBounds.set(next); updateOverlayBounds();
         if (resume) { ink.redrawAfterOverlayChange(); ink.start(); }
     }
 
@@ -2362,7 +2354,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         final int request = generation, source = selectionPage;
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(4), dp(16), dp(4));
-        EditText number = new EditText(this); number.setSingleLine(true); number.setTextSize(15);
+        EditText number = new NotebookEditText(this); number.setSingleLine(true); number.setTextSize(15);
         number.setText(String.valueOf(source)); number.setSelectAllOnFocus(true);
         number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); number.setContentDescription("Destination page number");
         NotebookButton minus = new NotebookButton(this); minus.setText("−"); minus.setTextSize(20);
@@ -3044,13 +3036,13 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         final double[] fraction = {entry == null ? currentFraction : entry.fraction};
         LinearLayout fields = new LinearLayout(this); fields.setOrientation(LinearLayout.VERTICAL);
         fields.setPadding(dp(20), dp(4), dp(20), 0);
-        EditText title = new EditText(this); title.setSingleLine(true);
+        EditText title = new NotebookEditText(this); title.setSingleLine(true);
         title.setHint("Heading title"); title.setContentDescription("Heading title");
         title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(NotebookOutline.MAX_TITLE_LENGTH)});
         if (entry != null) title.setText(entry.title);
         fields.addView(title);
         TextView pageHint = new TextView(this); pageHint.setText("Page number"); fields.addView(pageHint);
-        EditText number = new EditText(this); number.setSingleLine(true);
+        EditText number = new NotebookEditText(this); number.setSingleLine(true);
         number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         number.setContentDescription("Heading page number");
         number.setText(initialPage > 0 ? String.valueOf(initialPage) : ""); fields.addView(number);
@@ -4108,7 +4100,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                     result.add(notebookStatusBounds); result.add(deviceStatusBounds); result.add(toolsBounds);
                     result.add(toolHintBounds); result.add(widthPopupBounds);
                     if(aiWindows!=null)result.addAll(aiWindows.exclusions());
-                    result.add(aiKeyboardBounds);
+                    result.add(floatingKeyboardBounds);
                     if (noteTray != null) result.add(noteTray.bounds());
                     return result;
                 }
@@ -4491,6 +4483,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (NotebookFloatingKeyboard.dismiss(this)) return;
         if(aiWindows!=null&&aiWindows.back())return;
         clearPdfText();
         if(cropEditor!=null||cropPreviewRequest!=null){

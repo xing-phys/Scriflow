@@ -139,7 +139,7 @@ final class NotebookPageOverview extends Dialog {
         pageHistory.addView(undoPagesButton, new LinearLayout.LayoutParams(dp(40), dp(40)));
         pageHistory.addView(redoPagesButton, new LinearLayout.LayoutParams(dp(40), dp(40)));
         jump.addView(pageHistory);
-        pageInput = new EditText(getContext(), null, 0);
+        pageInput = new NotebookEditText(getContext(), null, 0);
         pageInput.setSingleLine(true);
         pageInput.setTextSize(17);
         pageInput.setTextColor(Color.BLACK);
@@ -297,7 +297,7 @@ final class NotebookPageOverview extends Dialog {
         LinearLayout input = new LinearLayout(getContext()); input.setOrientation(LinearLayout.VERTICAL);
         input.setPadding(dp(24), dp(8), dp(24), 0);
         TextView hint = text("Final page number · 1–" + pageCount, 15); input.addView(hint);
-        EditText position = new EditText(getContext()); position.setSingleLine(true);
+        EditText position = new NotebookEditText(getContext()); position.setSingleLine(true);
         position.setInputType(InputType.TYPE_CLASS_NUMBER); position.setText(Integer.toString(number));
         position.setCursorVisible(false); position.setStateListAnimator(null); position.setForeground(null);
         position.setDefaultFocusHighlightEnabled(false); position.setTextColor(Color.BLACK);

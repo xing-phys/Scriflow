@@ -81,6 +81,7 @@ public class NotebookEbookActivity extends NotebookActivity {
         super.onDestroy();
     }
     @Override public void onBackPressed() {
+        if (NotebookFloatingKeyboard.dismiss(this)) return;
         if (djvuExport != null || djvuStage != null && djvuImport == null) { finish(); return; }
         if (busy) return;
         if (page != null) page.command("back"); else super.onBackPressed();

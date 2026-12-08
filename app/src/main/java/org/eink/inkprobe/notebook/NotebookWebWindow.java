@@ -10,7 +10,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -100,7 +99,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
         homeButton = button(row, NotebookIconDrawable.Icon.HOME, "Browser start page", this::showHome);
         back = button(row, NotebookIconDrawable.Icon.PREVIOUS, "Back", () -> history(false));
         forward = button(row, NotebookIconDrawable.Icon.NEXT, "Forward", () -> history(true));
-        address = new EditText(host);
+        address = new NotebookEditText(host);
         address.setTextColor(Color.BLACK);
         address.setTextSize(12);
         address.setSingleLine(true);
@@ -183,8 +182,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
                 host.getSharedPreferences("browser-data", 0).getInt("search", 0));
             View focused = column.findFocus();
             if (focused != null) {
-                InputMethodManager keyboard = host.getSystemService(InputMethodManager.class);
-                if (keyboard != null) keyboard.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+                NotebookFloatingKeyboard.hide(focused);
                 focused.clearFocus();
             }
             navigate(destination);

@@ -60,7 +60,7 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
 
       <div className="textarea-wrapper" onClick={() => { if (!recording) editor.current?.focus() }}>
         <textarea ref={editor} rows={2} className={recording ? 'recording-editor' : ''}
-          aria-label="Message AI" placeholder="Message AI…" autoCapitalize="sentences"
+          aria-label="Message AI" placeholder="Message AI…" autoCapitalize="sentences" inputMode="none"
           maxLength={128 * 1024} disabled={!session.drafting && !recording}
           readOnly={recording} value={draft}
           onFocus={() => dispatch({ action: 'focus', focused: true })}

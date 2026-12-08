@@ -58,7 +58,7 @@ final class NotebookAiModelDialog {
     private static String text(int value){return value>0?Integer.toString(value):"";}
     private EditText number(String name){EditText field=field(name,InputType.TYPE_CLASS_NUMBER);field.setHint("Provider default");return field;}
     private EditText field(String name,int type){
-        body.addView(label(name,12));EditText field=new EditText(activity);field.setTextColor(Color.BLACK);field.setTextSize(14);field.setSingleLine(true);field.setInputType(type|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        body.addView(label(name,12));EditText field=new NotebookEditText(activity);field.setTextColor(Color.BLACK);field.setTextSize(14);field.setSingleLine(true);field.setInputType(type|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_FULLSCREEN);field.setSaveEnabled(false);field.setContentDescription(name);body.addView(field,new LinearLayout.LayoutParams(-1,dp(40)));return field;
     }
     private Spinner spinner(String name){body.addView(label(name,12));Spinner spinner=new Spinner(activity);spinner.setContentDescription(name);spinner.setPopupBackgroundDrawable(NotebookUi.border(activity.getResources().getDisplayMetrics().density));body.addView(spinner,new LinearLayout.LayoutParams(-1,dp(40)));return spinner;}

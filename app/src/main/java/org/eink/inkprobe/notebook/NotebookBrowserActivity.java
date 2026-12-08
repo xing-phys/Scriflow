@@ -12,7 +12,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -111,7 +110,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
         LinearLayout addressRow = new LinearLayout(this); addressRow.setGravity(Gravity.CENTER_VERTICAL);
         addressRow.setPadding(0, dp(12), 0, dp(12));
-        address = new EditText(this) {
+        address = new NotebookEditText(this) {
             @Override public void onWindowFocusChanged(boolean focused) {
                 super.onWindowFocusChanged(focused);
                 if (focused && hasFocus()) browserToolTextInput(this, true);
@@ -323,8 +322,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (startPage != null) startPage.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE); if (resumed) web.onResume();
         currentUrl = url; address.setError(null); address.setText(url); address.clearFocus();
-        InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-        if (keyboard != null) keyboard.hideSoftInputFromWindow(address.getWindowToken(), 0);
+        NotebookFloatingKeyboard.hide(address);
         startPageProgress(); hint.setVisibility(View.GONE);
         status.setVisibility(View.GONE);
         status.setText("Loading…"); web.loadUrl(url); updateControls(); rememberTabs();
@@ -751,6 +749,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     }
 
     @Override public void onBackPressed() {
+        if (NotebookFloatingKeyboard.dismiss(this)) return;
         if (workspaceZen()) { setWorkspaceZen(false); return; }
         if (!workspaceToolsCollapsed()) { collapseWorkspaceTools(true); return; }
         if (waitForSave()) return;
