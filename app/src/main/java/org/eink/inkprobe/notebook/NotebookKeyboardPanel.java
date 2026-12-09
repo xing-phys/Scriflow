@@ -99,7 +99,9 @@ final class NotebookKeyboardPanel extends LinearLayout {
         writingArea = new FrameLayout(context);
         writingArea.setContentDescription("Chinese handwriting pad");
         writingArea.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 5));
-        writingArea.setPadding(dp(1), dp(1), dp(1), dp(1));
+        // Keep the opaque native surface's square corners inside the rounded outline.
+        int inkInset = dp(4);
+        writingArea.setPadding(inkInset, inkInset, inkInset, inkInset);
         addView(writingArea, new LayoutParams(-1, 0, 4));
         renderKeys();
     }

@@ -6,6 +6,10 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.5 — Handwriting pad border
+
+- Inset the handwriting surface so all four rounded corners of the frame stay visible. Android versionCode 169.
+
 ## 0.53.0-alpha.4 — Chinese handwriting input
 
 - Tap the pen on the floating keyboard, write Chinese characters or a phrase left to right, then select a candidate to insert it.
