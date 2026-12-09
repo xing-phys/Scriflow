@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -11,6 +13,7 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.util.List;
 
 /** Compact monochrome keys and a scrollable suggestion row. */
@@ -67,7 +70,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         setAccessibilityPaneTitle("Scriflow keyboard");
 
         LinearLayout header = horizontal();
-        language = button("", "", actions::switchLanguage, true);
+        language = tab("", "", actions::switchLanguage, true);
         header.addView(language, new LayoutParams(dp(56), -1));
         pen = headerButton(header, NotebookIconDrawable.Icon.PEN, "Handwrite Chinese", actions::handwrite);
         NotebookIconButton grip = new NotebookIconButton(context, NotebookIconDrawable.Icon.MOVE, "Move keyboard");
@@ -81,7 +84,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         addView(header, new LayoutParams(-1, 0, 0.85f));
 
         composition = horizontal();
-        spelling = button("", "", actions::literal, false);
+        spelling = tab("", "", actions::literal, false);
         spelling.setMaxWidth(dp(120));
         spelling.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         composition.addView(spelling, new LayoutParams(-2, -1));
@@ -138,11 +141,18 @@ final class NotebookKeyboardPanel extends LinearLayout {
 
     private void suggestions(String status, List<Suggestion> values) {
         candidates.removeAllViews();
-        if (!status.isEmpty()) candidates.addView(button(status, status, null, false), new LayoutParams(-2, -1));
+        if (!status.isEmpty()) {
+            TextView message = new TextView(getContext());
+            message.setText(status);
+            message.setTextSize(14);
+            message.setTextColor(Color.DKGRAY);
+            message.setSingleLine(true);
+            message.setGravity(Gravity.CENTER_VERTICAL);
+            message.setPadding(dp(8), 0, dp(8), 0);
+            candidates.addView(message, new LayoutParams(-2, -1));
+        }
         for (Suggestion candidate : values) {
-            Button key = button(candidate.text, candidate.description, candidate.choose, false);
-            key.setPadding(dp(9), 0, dp(9), 0);
-            candidates.addView(key, new LayoutParams(-2, -1));
+            candidates.addView(tab(candidate.text, candidate.description, candidate.choose, false), new LayoutParams(-2, -1));
         }
         candidateScroller.scrollTo(0, 0);
     }
@@ -256,7 +266,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
     private void key(LinearLayout row, String label, String description, float width, Runnable click, boolean action) {
         LayoutParams size = new LayoutParams(0, -1, width);
         size.setMargins(dp(1), dp(1), dp(1), dp(1));
-        row.addView(button(label, description, click, action), size);
+        row.addView(button(label, description, click, action, false), size);
     }
 
     private NotebookIconButton headerButton(LinearLayout row, NotebookIconDrawable.Icon icon, String name, Runnable click) {
@@ -268,7 +278,11 @@ final class NotebookKeyboardPanel extends LinearLayout {
         return button;
     }
 
-    private Button button(String label, String name, Runnable click, boolean action) {
+    private Button tab(String label, String name, Runnable click, boolean action) {
+        return button(label, name, click, action, true);
+    }
+
+    private Button button(String label, String name, Runnable click, boolean action, boolean compact) {
         Button key = new NotebookButton(getContext());
         key.setFocusable(false);
         key.setText(label);
@@ -277,11 +291,16 @@ final class NotebookKeyboardPanel extends LinearLayout {
         key.setTypeface(Typeface.DEFAULT, action ? Typeface.BOLD : Typeface.NORMAL);
         key.setSingleLine(true);
         key.setGravity(Gravity.CENTER);
-        key.setPadding(dp(3), 0, dp(3), 0);
         key.setIncludeFontPadding(false);
-        android.graphics.drawable.GradientDrawable background = NotebookUi.rounded(getResources().getDisplayMetrics().density, 5);
+        GradientDrawable background = NotebookUi.rounded(getResources().getDisplayMetrics().density, 5);
         background.setColor(action ? 0xffeeeeee : Color.WHITE);
-        key.setBackground(background);
+        if (compact) {
+            // Separate the outlines while keeping the full height available for taps.
+            int side = dp(3), vertical = dp(4);
+            key.setBackground(new InsetDrawable(background, side, vertical, side, vertical));
+        } else key.setBackground(background);
+        int padding = dp(compact ? 8 : 3);
+        key.setPadding(padding, 0, padding, 0);
         key.setContentDescription(name);
         if (click != null) key.setOnClickListener(view -> click.run());
         return key;

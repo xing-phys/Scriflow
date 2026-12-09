@@ -6,6 +6,10 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.6 — Spaced keyboard tabs
+
+- Use smaller outlines and add gaps between language, Pinyin, and candidate tabs. Android versionCode 170.
+
 ## 0.53.0-alpha.5 — Handwriting pad border
 
 - Inset the handwriting surface so all four rounded corners of the frame stay visible. Android versionCode 169.
