@@ -75,7 +75,7 @@ tasks.register('prepareLicenseAssets', Copy) {
     from rootProject.file('LICENSE-ICON.md')
     from(rootProject.file('licenses')) {
         include 'pdfbox-android-*', 'bouncycastle-*', 'androidsvg-*', 'geckoview-*', 'deepseek-chat-demo-*', 'aosp-pinyin-*', 'frequencywords-*',
-            'paddleocr-*', 'onnxruntime-*'
+            'paddleocr-*', 'onnxruntime-*', 'ma-shan-zheng-OFL.txt'
     }
     into licenseAssets
 }

@@ -131,7 +131,12 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
     }
 
     protected final void addWorkspaceHeader(LinearLayout root, View pageControls) {
-        LinearLayout header = desktopHeader(this, desktopTitle(this, getText(R.string.app_name)), null);
+        NotebookDesktopUi ui = new NotebookDesktopUi(this);
+        LinearLayout header = desktopHeaderRow(ui);
+        FrameLayout title = new FrameLayout(this);
+        title.addView(NotebookDesktopArtwork.title(this),
+            new FrameLayout.LayoutParams(-2, ui.dp(36), Gravity.START | Gravity.CENTER_VERTICAL));
+        header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
         addDesktopStatus(header);
         root.addView(header);
@@ -156,9 +161,7 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
 
     static LinearLayout desktopHeader(Context context, TextView title, Runnable openHome) {
         NotebookDesktopUi ui = new NotebookDesktopUi(context);
-        LinearLayout header = ui.row();
-        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(42)));
-        header.setPaddingRelative(ui.dp(16), 0, ui.dp(8), 0);
+        LinearLayout header = desktopHeaderRow(ui);
         FrameLayout home = new FrameLayout(context);
         ImageView artwork = new ImageView(context);
         artwork.setImageResource(R.mipmap.ic_launcher);
@@ -173,6 +176,13 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         }
         header.addView(home, new LinearLayout.LayoutParams(ui.dp(35), -1));
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+        return header;
+    }
+
+    private static LinearLayout desktopHeaderRow(NotebookDesktopUi ui) {
+        LinearLayout header = ui.row();
+        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(42)));
+        header.setPaddingRelative(ui.dp(16), 0, ui.dp(8), 0);
         return header;
     }
 

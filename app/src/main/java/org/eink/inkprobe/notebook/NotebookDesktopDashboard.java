@@ -45,7 +45,6 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private final NotebookEbookStore ebooks;
     private final LinearLayout noteRows, ebookRows, recentAppIcons;
     private final FrameLayout recentAppStrip;
-    private final View recentAppsCard;
     private final NotebookDesktopPlannerLayout layout;
     private final boolean landscape, compact, portraitCompact, singlePortraitShortcutRow;
     private final int recentLimit, portraitWidth, portraitHeightDifference;
@@ -102,10 +101,9 @@ final class NotebookDesktopDashboard extends LinearLayout {
         recentAppStrip.setOverScrollMode(OVER_SCROLL_NEVER);
         recentAppIcons = landscape ? ui.row() : ui.column();
         recentAppStrip.addView(recentAppIcons, new FrameLayout.LayoutParams(landscape ? -2 : -1, landscape ? -1 : -2));
-        recentAppsCard = landscape ? landscapeRecentApps() : recentAppStrip;
-        recentAppsCard.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
-        recentAppsCard.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
-        recentAppsCard.setVisibility(GONE);
+        recentAppStrip.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
+        recentAppStrip.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
+        recentAppStrip.setVisibility(GONE);
 
         clockCard = new NotebookDesktopClock(ui, size.getLocales().get(0), landscape);
         if (landscape) {
@@ -162,7 +160,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         addTile(information, documents, true, 1);
         LinearLayout.LayoutParams apps = new LinearLayout.LayoutParams(-1, recentAppsHeight());
         apps.topMargin = gap;
-        information.addView(recentAppsCard, apps);
+        information.addView(recentAppStrip, apps);
 
         LinearLayout main = ui.row();
         addTile(main, information, false, 1);
@@ -172,21 +170,6 @@ final class NotebookDesktopDashboard extends LinearLayout {
         main.addView(shortcuts(), rail);
         addView(main, new LinearLayout.LayoutParams(-1, -1));
         return dates;
-    }
-
-    private View landscapeRecentApps() {
-        LinearLayout row = ui.row();
-        TextView label = ui.title(R.string.desktop_recent_apps);
-        label.setTextSize(13);
-        label.setSingleLine(true);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setMaxWidth(ui.dp(112));
-        LinearLayout.LayoutParams title = new LinearLayout.LayoutParams(-2, -2);
-        title.setMarginStart(ui.dp(10));
-        title.setMarginEnd(ui.dp(6));
-        row.addView(label, title);
-        row.addView(recentAppStrip, new LinearLayout.LayoutParams(0, -1, 1));
-        return row;
     }
 
     private LinearLayout plannerColumn() {
@@ -380,7 +363,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         if (recent.equals(shownApps)) return;
         shownApps = recent;
         recentAppIcons.removeAllViews();
-        recentAppsCard.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
+        recentAppStrip.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
         int size = recentAppIconSize();
         for (NotebookDesktopApps.Entry app : recent) {
             ImageView icon = new ImageView(host);
@@ -482,7 +465,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         addTile(recents, documents, false, 1);
         LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(compact ? 48 : 54), -1);
         rail.setMarginStart(ui.dp(layout.gap));
-        recents.addView(recentAppsCard, rail);
+        recents.addView(recentAppStrip, rail);
         return recents;
     }
 

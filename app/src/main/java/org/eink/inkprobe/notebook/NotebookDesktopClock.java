@@ -3,10 +3,13 @@ package org.eink.inkprobe.notebook;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.Picture;
 import android.graphics.Typeface;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -21,6 +24,7 @@ import java.time.format.TextStyle;
 import java.util.Calendar;
 import java.util.Locale;
 import java.util.TimeZone;
+import org.eink.inkprobe.R;
 
 /** A two-hand dial and a seconds readout with separate redraws. */
 final class NotebookDesktopClock extends LinearLayout {
@@ -84,12 +88,18 @@ final class NotebookDesktopClock extends LinearLayout {
         details.addView(weekday, new LinearLayout.LayoutParams(-1, -2));
         monthDay = caption(13);
         details.addView(monthDay, new LinearLayout.LayoutParams(-1, -2));
-        lunarDate = caption(13);
+        Typeface lunarCalligraphy = getResources().getFont(R.font.scriflow_lunar_calligraphy);
+        lunarDate = caption(16);
+        lunarDate.setTypeface(lunarCalligraphy);
+        lunarDate.setTextColor(Color.BLACK);
         LinearLayout.LayoutParams lunarLine = new LinearLayout.LayoutParams(-1, -2);
         lunarLine.topMargin = ui.dp(4);
         details.addView(lunarDate, lunarLine);
-        lunarOccasions = caption(13);
-        lunarOccasions.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        lunarOccasions = caption(16);
+        lunarOccasions.setTypeface(lunarCalligraphy);
+        lunarOccasions.setTextColor(Color.BLACK);
+        lunarOccasions.setSingleLine(false);
+        lunarOccasions.setMaxLines(2);
         details.addView(lunarOccasions, new LinearLayout.LayoutParams(-1, -2));
         refreshTimePreference();
     }
@@ -138,7 +148,13 @@ final class NotebookDesktopClock extends LinearLayout {
         weekday.setText(date.getDayOfWeek().getDisplayName(TextStyle.FULL, locale));
         monthDay.setText(date.format(monthDayFormat));
         NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
-        lunarDate.setText(lunar.lunarDate.isEmpty() ? "" : "农历" + lunar.lunarDate);
+        if (lunar.lunarDate.isEmpty()) lunarDate.setText("");
+        else {
+            String prefix = "农历";
+            SpannableString dateLabel = new SpannableString(prefix + lunar.lunarDate);
+            dateLabel.setSpan(new RelativeSizeSpan(.84f), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            lunarDate.setText(dateLabel);
+        }
         lunarDate.setVisibility(lunar.lunarDate.isEmpty() ? GONE : VISIBLE);
         String occasions = lunar.occasions();
         lunarOccasions.setText(occasions);
@@ -203,6 +219,7 @@ final class NotebookDesktopClock extends LinearLayout {
 
     private final class Dial extends View {
         private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Picture numerals = NotebookDesktopArtwork.picture(ui.context, R.raw.scriflow_dial_numerals);
         private int hour = -1, minute = -1;
 
         Dial() {
@@ -237,28 +254,16 @@ final class NotebookDesktopClock extends LinearLayout {
                 canvas.drawLine(0, -54, 0, hourTick ? -49 : -52, pen);
                 canvas.restoreToCount(mark);
             }
-            for (int number = 1; number <= 12; number++) {
-                double angle = Math.toRadians(number * 30);
-                drawNumeral(canvas, number, (float) Math.sin(angle) * 41, (float) -Math.cos(angle) * 41);
+            if (numerals != null) {
+                int artwork = canvas.save();
+                canvas.translate(-60, -60);
+                canvas.drawPicture(numerals);
+                canvas.restoreToCount(artwork);
             }
             drawHand(canvas, hour * 30f + minute * .5f, 26, 3);
             drawHand(canvas, minute * 6f, 37, 2);
             pen.setStyle(Paint.Style.FILL);
             canvas.drawCircle(0, 0, 2.5f, pen);
-            canvas.restoreToCount(saved);
-        }
-
-        private void drawNumeral(Canvas canvas, int number, float x, float y) {
-            int saved = canvas.save();
-            canvas.translate(x, y);
-            canvas.scale(.42f, .42f);
-            pen.setStrokeWidth(2.25f);
-            if (number >= 10) {
-                canvas.translate(-18, -15);
-                canvas.drawPath(NUMERALS[1], pen);
-                canvas.translate(16, 0);
-            } else canvas.translate(-10, -15);
-            canvas.drawPath(NUMERALS[number % 10], pen);
             canvas.restoreToCount(saved);
         }
 
@@ -269,69 +274,5 @@ final class NotebookDesktopClock extends LinearLayout {
             canvas.drawLine(0, 3, 0, -length, pen);
             canvas.restoreToCount(saved);
         }
-    }
-
-    // Original pen strokes on a 20 × 30 grid, with round ends and irregular curves.
-    private static final Path[] NUMERALS = createNumerals();
-
-    private static Path[] createNumerals() {
-        Path[] glyphs = new Path[10];
-        for (int i = 0; i < glyphs.length; i++) glyphs[i] = new Path();
-
-        glyphs[0].moveTo(11, 3);
-        glyphs[0].cubicTo(5, 2, 2, 9, 2.5f, 18);
-        glyphs[0].cubicTo(3, 25, 5.5f, 28, 10, 27);
-        glyphs[0].cubicTo(16, 26, 18.5f, 19, 17.5f, 11);
-        glyphs[0].cubicTo(17, 6, 14.5f, 2.5f, 11, 3);
-
-        glyphs[1].moveTo(5, 9);
-        glyphs[1].quadTo(8, 8, 12, 3.5f);
-        glyphs[1].quadTo(11, 16, 11.5f, 27);
-        glyphs[1].moveTo(5.5f, 27);
-        glyphs[1].quadTo(11, 26, 17, 26.5f);
-
-        glyphs[2].moveTo(3, 8);
-        glyphs[2].cubicTo(6, 0, 18, 2, 17, 10);
-        glyphs[2].cubicTo(16.5f, 15, 8, 21, 3, 26);
-        glyphs[2].quadTo(8.5f, 26, 18, 26.5f);
-
-        glyphs[3].moveTo(3, 5.5f);
-        glyphs[3].cubicTo(10, 0, 19, 4, 15.5f, 10);
-        glyphs[3].quadTo(13, 13.5f, 8, 14);
-        glyphs[3].cubicTo(20, 12, 21, 28, 9, 27);
-        glyphs[3].quadTo(5, 27, 2.5f, 24.5f);
-
-        glyphs[4].moveTo(13, 3.5f);
-        glyphs[4].quadTo(8, 11, 3, 19.5f);
-        glyphs[4].quadTo(10, 20, 18.5f, 19);
-        glyphs[4].moveTo(14, 9);
-        glyphs[4].quadTo(13, 18, 13.5f, 27);
-
-        glyphs[5].moveTo(17, 4);
-        glyphs[5].lineTo(5.5f, 4.5f);
-        glyphs[5].quadTo(4.5f, 9, 4, 14);
-        glyphs[5].cubicTo(12, 10, 18, 13, 17, 21);
-        glyphs[5].cubicTo(16, 27, 7, 29, 3, 24.5f);
-
-        glyphs[6].moveTo(15, 4);
-        glyphs[6].cubicTo(8, 3, 3, 11, 3, 19.5f);
-        glyphs[6].cubicTo(3, 28, 13, 30, 16.5f, 22);
-        glyphs[6].cubicTo(20, 14, 10, 10, 4, 16.5f);
-
-        glyphs[7].moveTo(3, 5);
-        glyphs[7].quadTo(10, 4, 18, 4);
-        glyphs[7].quadTo(11, 14, 7.5f, 27);
-
-        glyphs[8].moveTo(10, 14);
-        glyphs[8].cubicTo(-3, 8, 9, -1, 15, 5);
-        glyphs[8].cubicTo(20, 10, 14, 13, 10, 14);
-        glyphs[8].cubicTo(-4, 20, 3, 29, 12, 27);
-        glyphs[8].cubicTo(21, 25, 18, 17, 10, 14);
-
-        glyphs[9].moveTo(16, 13);
-        glyphs[9].cubicTo(11, 19, 1, 17, 3, 9);
-        glyphs[9].cubicTo(5, 1, 16.5f, 1, 17, 10);
-        glyphs[9].cubicTo(17.5f, 19, 14, 26, 6, 27);
-        return glyphs;
     }
 }
