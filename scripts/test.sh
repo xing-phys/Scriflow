@@ -16,6 +16,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyin.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyinDecoder.java tests/NotebookPinyinTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookEnglishWords.java tests/NotebookEnglishWordsTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookHandwritingCandidates.java tests/NotebookHandwritingCandidatesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookReleaseVersion.java tests/NotebookReleaseVersionTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookDesktopLunarCalendar.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookDesktopLunarTable.java tests/NotebookDesktopLunarCalendarTest.java \
@@ -134,6 +135,7 @@ java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookFilesTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookReleaseVersionTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPinyinTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookEnglishWordsTest
+java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookHandwritingCandidatesTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookDesktopLunarCalendarTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookUpdateSourceTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookFileTypesTest

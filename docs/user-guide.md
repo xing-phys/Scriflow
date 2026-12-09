@@ -32,6 +32,13 @@ email address, or snippet, open **Settings → Keyboard → Text shortcuts**. Sa
 a trigger made of English letters, type it in either keyboard language, then
 tap its expansion in the suggestion row.
 
+Tap the **pen** on the keyboard to handwrite Chinese. Write one character or a
+short line from left to right with the stylus. Pause briefly, then tap a
+candidate to insert it into the current field. Use **Undo** to remove the
+last stroke, **Clear** to erase the pad, or **ABC** to return to the keys.
+The pad uses the native Huawei pen surface from blank notes. Recognition runs
+on the device from completed strokes after a pause.
+
 ## Cast to your Mac or another browser
 
 Connect the tablet and viewer to the same trusted Wi-Fi. Open **Settings →

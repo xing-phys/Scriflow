@@ -6,6 +6,11 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.4 — Chinese handwriting input
+
+- Tap the pen on the floating keyboard, write Chinese characters or a phrase left to right, then select a candidate to insert it.
+- The pad uses the blank notebook's Huawei pen surface and pressure brush. Offline recognition works from completed strokes after a pause. Android versionCode 168.
+
 ## 0.53.0-alpha.3 — Faster keyboard input
 
 - Type complete Pinyin sentences, initials, or a mix of initials and full syllables.

@@ -8,6 +8,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import java.util.List;
@@ -21,6 +22,9 @@ final class NotebookKeyboardPanel extends LinearLayout {
         void backspace();
         void enter();
         void switchLanguage();
+        void handwrite();
+        void undoInk();
+        void clearInk();
         void hide();
         void literal();
         void resize();
@@ -39,11 +43,13 @@ final class NotebookKeyboardPanel extends LinearLayout {
 
     private final Actions actions;
     private final Button language, spelling;
+    private final NotebookIconButton pen, undo, clear;
     private final LinearLayout composition, candidates, keys;
     private final HorizontalScrollView candidateScroller;
+    private final FrameLayout writingArea;
     private final boolean numeric, restricted, englishSuggestions;
     private final String enterLabel;
-    private boolean chinese, shifted, symbols;
+    private boolean chinese, shifted, symbols, handwriting;
 
     NotebookKeyboardPanel(Context context, boolean chinese, boolean numeric, boolean restricted, boolean englishSuggestions, String enterLabel,
             Actions actions, OnTouchListener drag) {
@@ -63,16 +69,15 @@ final class NotebookKeyboardPanel extends LinearLayout {
         LinearLayout header = horizontal();
         language = button("", "", actions::switchLanguage, true);
         header.addView(language, new LayoutParams(dp(56), -1));
+        pen = headerButton(header, NotebookIconDrawable.Icon.PEN, "Handwrite Chinese", actions::handwrite);
         NotebookIconButton grip = new NotebookIconButton(context, NotebookIconDrawable.Icon.MOVE, "Move keyboard");
         grip.setCircleVisible(false);
         grip.setFocusable(false);
         grip.setOnTouchListener(drag);
         header.addView(grip, new LayoutParams(0, -1, 1));
-        NotebookIconButton close = new NotebookIconButton(context, NotebookIconDrawable.Icon.CLOSE, "Hide keyboard");
-        close.setCircleVisible(false);
-        close.setFocusable(false);
-        close.setOnClickListener(view -> actions.hide());
-        header.addView(close, new LayoutParams(dp(38), -1));
+        undo = headerButton(header, NotebookIconDrawable.Icon.UNDO, "Undo handwriting stroke", actions::undoInk);
+        clear = headerButton(header, NotebookIconDrawable.Icon.DELETE, "Clear handwriting pad", actions::clearInk);
+        headerButton(header, NotebookIconDrawable.Icon.CLOSE, "Hide keyboard", actions::hide);
         addView(header, new LayoutParams(-1, 0, 0.85f));
 
         composition = horizontal();
@@ -91,12 +96,24 @@ final class NotebookKeyboardPanel extends LinearLayout {
         keys = new LinearLayout(context);
         keys.setOrientation(VERTICAL);
         addView(keys, new LayoutParams(-1, 0, 4));
+        writingArea = new FrameLayout(context);
+        writingArea.setContentDescription("Chinese handwriting pad");
+        writingArea.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 5));
+        writingArea.setPadding(dp(1), dp(1), dp(1), dp(1));
+        addView(writingArea, new LayoutParams(-1, 0, 4));
         renderKeys();
     }
 
-    int height() { return dp(numeric ? 124 : symbols ? 232 : offersSuggestions() ? 228 : 194); }
-    boolean composes() { return chinese && !symbols; }
-    boolean offersSuggestions() { return !symbols && !restricted && (chinese || englishSuggestions); }
+    int height() { return dp(handwriting ? 228 : numeric ? 124 : symbols ? 232 : offersSuggestions() ? 228 : 194); }
+    boolean composes() { return !handwriting && chinese && !symbols; }
+    boolean offersSuggestions() { return !handwriting && !symbols && !restricted && (chinese || englishSuggestions); }
+    FrameLayout writingArea() { return writingArea; }
+
+    void handwriting(boolean value) {
+        handwriting = value;
+        renderKeys();
+        actions.resize();
+    }
 
     void language(boolean value) {
         chinese = value;
@@ -110,11 +127,16 @@ final class NotebookKeyboardPanel extends LinearLayout {
         spelling.setText(text.isEmpty() ? "Type Pinyin" : text);
         spelling.setContentDescription(text.isEmpty() ? "Type Pinyin" : "Insert Pinyin as typed: " + text);
         spelling.setClickable(!text.isEmpty());
+        suggestions(loading && !text.isEmpty() ? "Loading candidates…" : "", values);
+    }
+
+    void handwritingCandidates(String status, List<Suggestion> values) {
+        suggestions(status, values);
+    }
+
+    private void suggestions(String status, List<Suggestion> values) {
         candidates.removeAllViews();
-        if (loading && !text.isEmpty()) {
-            Button loadingLabel = button("Loading candidates…", "Loading candidates", null, false);
-            candidates.addView(loadingLabel, new LayoutParams(-2, -1));
-        }
+        if (!status.isEmpty()) candidates.addView(button(status, status, null, false), new LayoutParams(-2, -1));
         for (Suggestion candidate : values) {
             Button key = button(candidate.text, candidate.description, candidate.choose, false);
             key.setPadding(dp(9), 0, dp(9), 0);
@@ -124,11 +146,17 @@ final class NotebookKeyboardPanel extends LinearLayout {
     }
 
     private void renderKeys() {
-        language.setText(chinese ? "中文" : "EN");
-        language.setContentDescription(chinese ? "Switch to English" : "Switch to Chinese Pinyin");
+        language.setText(handwriting ? "ABC" : chinese ? "中文" : "EN");
+        language.setContentDescription(handwriting ? "Return to keyboard" : chinese ? "Switch to English" : "Switch to Chinese Pinyin");
         language.setVisibility(restricted ? INVISIBLE : VISIBLE);
-        composition.setVisibility(offersSuggestions() ? VISIBLE : GONE);
-        spelling.setVisibility(chinese ? VISIBLE : GONE);
+        pen.setVisibility(!handwriting && !restricted ? VISIBLE : GONE);
+        undo.setVisibility(handwriting ? VISIBLE : GONE);
+        clear.setVisibility(handwriting ? VISIBLE : GONE);
+        composition.setVisibility(handwriting || offersSuggestions() ? VISIBLE : GONE);
+        spelling.setVisibility(composes() ? VISIBLE : GONE);
+        writingArea.setVisibility(handwriting ? VISIBLE : GONE);
+        keys.setVisibility(handwriting ? GONE : VISIBLE);
+        if (handwriting) return;
         keys.setLayoutParams(new LayoutParams(-1, 0, numeric ? 2.5f : symbols ? 5 : 4));
         keys.removeAllViews();
         if (numeric) {
@@ -227,6 +255,15 @@ final class NotebookKeyboardPanel extends LinearLayout {
         LayoutParams size = new LayoutParams(0, -1, width);
         size.setMargins(dp(1), dp(1), dp(1), dp(1));
         row.addView(button(label, description, click, action), size);
+    }
+
+    private NotebookIconButton headerButton(LinearLayout row, NotebookIconDrawable.Icon icon, String name, Runnable click) {
+        NotebookIconButton button = new NotebookIconButton(getContext(), icon, name);
+        button.setCircleVisible(false);
+        button.setFocusable(false);
+        button.setOnClickListener(view -> click.run());
+        row.addView(button, new LayoutParams(dp(38), -1));
+        return button;
     }
 
     private Button button(String label, String name, Runnable click, boolean action) {

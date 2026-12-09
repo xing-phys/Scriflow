@@ -5,6 +5,7 @@ dependencies {
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
     implementation 'org.mozilla.geckoview:geckoview:161.0.20261130185826'
     implementation 'com.squareup.okhttp3:okhttp-android:5.5.1'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
 }
 
 def appVersion = new Properties()
@@ -73,7 +74,8 @@ tasks.register('prepareLicenseAssets', Copy) {
     from rootProject.file('LICENSE')
     from rootProject.file('LICENSE-ICON.md')
     from(rootProject.file('licenses')) {
-        include 'pdfbox-android-*', 'bouncycastle-*', 'androidsvg-*', 'geckoview-*', 'deepseek-chat-demo-*', 'aosp-pinyin-*', 'frequencywords-*'
+        include 'pdfbox-android-*', 'bouncycastle-*', 'androidsvg-*', 'geckoview-*', 'deepseek-chat-demo-*', 'aosp-pinyin-*', 'frequencywords-*',
+            'paddleocr-*', 'onnxruntime-*'
     }
     into licenseAssets
 }
@@ -127,6 +129,7 @@ android {
         disable 'ExpiredTargetSdkVersion'
     }
     buildFeatures { buildConfig false }
+    androidResources { noCompress += 'onnx' }
     packaging { jniLibs { useLegacyPackaging = true } }
     sourceSets.main.assets.srcDir(licenseAssets.get().asFile)
     sourceSets.main.assets.srcDir(markdownAssets.get().asFile)

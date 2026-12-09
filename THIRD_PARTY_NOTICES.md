@@ -25,6 +25,21 @@ compressed asset. The adapted data is under
 [pinned English frequency list](https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt)
 to `python3 scripts/build-english-dictionary.py`.
 
+## Offline handwriting recognition
+
+The keyboard ships PaddlePaddle's [PP-OCRv6 small recognition model](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/tree/b8f84f0b80c529de40b4fbb3544b84fa7233a513)
+under the [Apache License 2.0](licenses/paddleocr-Apache-2.0.txt). The original
+ONNX file has SHA-256
+`5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634`.
+The UTF-8 alphabet preserves the model's `PostProcess.character_dict` order
+from the same revision's `inference.yml`. Scriflow adds the CTC blank and
+space classes when reading the alphabet.
+
+Inference uses [ONNX Runtime Android 1.32.0](https://github.com/microsoft/onnxruntime/tree/v1.32.0).
+Its [MIT license](licenses/onnxruntime-MIT.txt) and
+[third-party notices](licenses/onnxruntime-ThirdPartyNotices.txt) ship with
+the APK.
+
 ## Gradle Wrapper
 
 The repository includes the Gradle Wrapper for its development build tooling:

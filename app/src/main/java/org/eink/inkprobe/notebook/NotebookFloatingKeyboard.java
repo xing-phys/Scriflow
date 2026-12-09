@@ -47,6 +47,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private final SharedPreferences shortcuts;
     private final boolean personalize, completeEnglish;
     private final NotebookKeyboardPanel panel;
+    private NotebookHandwritingPad handwriting;
     private final InputConnection input;
     private final int editorAction;
     private final Rect usable = new Rect();
@@ -117,6 +118,12 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     static boolean isShowing(View target) {
         NotebookFloatingKeyboard current = active.get();
         return current != null && current.target == target;
+    }
+
+    static boolean hasPendingHandwriting(Activity owner) {
+        NotebookFloatingKeyboard current = active.get();
+        return current != null && current.activity == owner && current.handwriting != null
+            && current.handwriting.hasPendingInput();
     }
 
     static void editorChanged(View target) {
@@ -205,6 +212,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         closed = true;
         if (active.get() == this) active.clear();
         MAIN.removeCallbacks(readEditor);
+        closeHandwriting();
         decor.removeOnLayoutChangeListener(layout);
         target.removeOnAttachStateChangeListener(this);
         if (observer.isAlive()) {
@@ -273,7 +281,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
                 return true;
             case MotionEvent.ACTION_MOVE:
                 float dx = event.getRawX() - downX, dy = event.getRawY() - downY;
-                if (!dragging && Math.hypot(dx, dy) < slop) return true;
+                if (!dragging && (Math.hypot(dx, dy) < slop || handwriting != null && !handwriting.startMove())) return true;
                 dragging = true;
                 move(startX + Math.round(dx), startY + Math.round(dy));
                 return true;
@@ -285,6 +293,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
                     fractionX = fraction(bounds.left - usable.left, usable.width() - bounds.width());
                     fractionY = fraction(bounds.top - usable.top, usable.height() - bounds.height());
                     prefs.edit().putFloat("x", fractionX).putFloat("y", fractionY).apply();
+                    if (handwriting != null) handwriting.finishMove();
                 }
                 return true;
             default:
@@ -295,10 +304,57 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private static float fraction(int value, int range) { return range <= 0 ? 0 : (float) value / range; }
 
     @Override public void switchLanguage() {
+        if (handwriting != null) {
+            closeHandwriting();
+            panel.handwriting(false);
+            return;
+        }
         literal();
         chinese = !chinese;
         prefs.edit().putBoolean("chinese", chinese).apply();
         panel.language(chinese);
+    }
+
+    @Override public void handwrite() {
+        if (closed || handwriting != null || !ready(target)) return;
+        if (activity instanceof NotebookActivity && !((NotebookActivity) activity).beginKeyboardHandwriting()) return;
+        literal();
+        editorRevision++;
+        MAIN.removeCallbacks(readEditor);
+        handwriting = new NotebookHandwritingPad(activity, panel.writingArea(), new NotebookHandwritingPad.Listener() {
+            @Override public void candidates(String status, List<String> words) {
+                NotebookHandwritingPad current = handwriting;
+                if (current == null) return;
+                List<NotebookKeyboardPanel.Suggestion> choices = new ArrayList<>();
+                for (String word : words)
+                    choices.add(new NotebookKeyboardPanel.Suggestion(word, "Insert " + word, () -> current.select(word)));
+                panel.handwritingCandidates(status, choices);
+            }
+
+            @Override public void insert(String text, Consumer<Boolean> completion) {
+                if (!operate(connection -> {
+                    boolean inserted = connection.commitText(text, 1);
+                    MAIN.post(() -> completion.accept(inserted));
+                })) completion.accept(false);
+            }
+        });
+        panel.handwriting(true);
+        handwriting.open();
+    }
+
+    @Override public void undoInk() {
+        if (handwriting != null) handwriting.undo();
+    }
+
+    @Override public void clearInk() {
+        if (handwriting != null) handwriting.clear();
+    }
+
+    private void closeHandwriting() {
+        if (handwriting == null) return;
+        NotebookHandwritingPad old = handwriting;
+        handwriting = null;
+        old.close();
     }
 
     @Override public void type(String text) {
@@ -364,6 +420,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     }
 
     private void refreshCandidates() {
+        if (handwriting != null) return;
         editorRevision++;
         MAIN.removeCallbacks(readEditor);
         if (!panel.composes()) {
@@ -415,7 +472,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     }
 
     private void scheduleEditorSuggestions() {
-        if (closed || chinese || !panel.offersSuggestions()) return;
+        if (closed || handwriting != null || chinese || !panel.offersSuggestions()) return;
         editorRevision++;
         MAIN.removeCallbacks(readEditor);
         MAIN.postDelayed(readEditor, 40);
@@ -534,12 +591,14 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         scheduleEditorSuggestions();
     }
 
-    private void operate(Consumer<InputConnection> operation) {
-        if (closed || !target.hasFocus() || !target.hasWindowFocus() || !target.isShown()) return;
+    private boolean operate(Consumer<InputConnection> operation) {
+        if (closed || !target.hasFocus() || !target.hasWindowFocus() || !target.isShown()) return false;
         Handler handler = input.getHandler();
         if (handler != null && handler.getLooper() != Looper.myLooper()) {
-            handler.post(() -> { if (!closed) operation.accept(input); });
-        } else operation.accept(input);
+            return handler.post(() -> { if (!closed) operation.accept(input); });
+        }
+        operation.accept(input);
+        return true;
     }
 
     private int dp(float value) { return Math.round(value * panel.getResources().getDisplayMetrics().density); }

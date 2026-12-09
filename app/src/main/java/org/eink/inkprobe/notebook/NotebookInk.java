@@ -54,7 +54,7 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
     private PaperRenderer paperRenderer;
     private boolean paperDirty, previewVisible, paperBindingDirty = true;
     private boolean viewPaper;
-    private boolean alive = true, wanted, prepared, enabled, restored, attached;
+    private boolean alive = true, wanted, prepared, enabled, restored, attached, heldByHandwritingPad;
     private boolean penDown, failed, geometryReported, restoring;
     private int surfaceWidth, surfaceHeight, retries;
     private float penWidth = NotebookPenConfig.DEFAULT_WIDTH;
@@ -114,6 +114,17 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
         wanted = true;
         retries = 0;
         view.post(this::tryEnable);
+    }
+
+    /** Lend native input to the keyboard without altering the note or its save state. */
+    void holdForHandwritingPad(boolean hold) {
+        if (heldByHandwritingPad == hold) return;
+        heldByHandwritingPad = hold;
+        if (hold && enabled) {
+            boolean resume = wanted;
+            pauseForEdit();
+            wanted = resume;
+        } else if (!hold && wanted) start();
     }
 
     /** Activity recreates this widget after pause, so its private partial native stroke is discarded. */
@@ -433,7 +444,7 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
     }
 
     private void tryEnable() {
-        if (!alive || failed || !wanted || enabled || lassoCompletion.isPending()) return;
+        if (!alive || failed || !wanted || enabled || heldByHandwritingPad || lassoCompletion.isPending()) return;
         if (!prepared || !view.getHolder().getSurface().isValid()) {
             if (++retries <= 20) view.postDelayed(this::tryEnable, 100);
             else fail("Writing surface did not become ready", null);

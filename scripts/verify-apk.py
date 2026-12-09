@@ -446,11 +446,21 @@ def main():
                     'Packaged icon rights notice differs from the project notice.')
             for name, source in (('pinyin-dictionary.dat', 'app/src/main/assets'),
                                  ('english-dictionary.dat', 'app/src/main/assets'),
+                                 ('handwriting/PP-OCRv6_small_rec.onnx', 'app/src/main/assets'),
+                                 ('handwriting/alphabet.txt', 'app/src/main/assets'),
                                  ('aosp-pinyin-NOTICE.txt', 'licenses'),
-                                 ('frequencywords-CC-BY-SA-4.0.txt', 'licenses')):
+                                 ('frequencywords-CC-BY-SA-4.0.txt', 'licenses'),
+                                 ('paddleocr-Apache-2.0.txt', 'licenses'),
+                                 ('onnxruntime-MIT.txt', 'licenses'),
+                                 ('onnxruntime-ThirdPartyNotices.txt', 'licenses')):
                 require('assets/' + name in package.namelist(), 'APK is missing ' + name)
                 require(package.read('assets/' + name) == (ROOT / source / name).read_bytes(),
                         'Packaged keyboard asset differs from its source: ' + name)
+            require(package.getinfo('assets/handwriting/PP-OCRv6_small_rec.onnx').compress_type == zipfile.ZIP_STORED,
+                    'The handwriting model must be stored for memory-mapped loading.')
+            for abi in ('arm64-v8a', 'armeabi-v7a'):
+                for library in ('libonnxruntime.so', 'libonnxruntime4j_jni.so'):
+                    require(f'lib/{abi}/{library}' in package.namelist(), f'Handwriting runtime missing for {abi}: {library}')
             require('assets/markdown-assets.sha256.json' in package.namelist(), 'APK is missing its offline Markdown assets.')
             markdown_assets = json.loads(package.read('assets/markdown-assets.sha256.json'))
             for name in ('markdown/index.html', 'markdown/renderer.js', 'markdown/mathjax/tex-mml-svg.js',

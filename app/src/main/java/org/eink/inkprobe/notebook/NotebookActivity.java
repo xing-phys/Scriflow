@@ -57,11 +57,12 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private long browserNotesRevision;
     private boolean parkBrowserNotesOnLaunch;
     private NotebookInkBackend ink;
+    private boolean handwritingPadOpen;
     private final NotebookWritingGate writingGate = new NotebookWritingGate(SystemClock::uptimeMillis,
         new NotebookWritingGate.Scheduler() {
             public void postDelayed(Runnable task, long delay) { main.postDelayed(task, delay); }
             public void removeCallbacks(Runnable task) { main.removeCallbacks(task); }
-        }, () -> ink != null && ink.hasPendingInput());
+        }, () -> ink != null && ink.hasPendingInput() || NotebookFloatingKeyboard.hasPendingHandwriting(this));
     private final Runnable writingUi = this::finishWritingUi;
     private final Runnable paperAfterWriting = this::refreshRestingPaper;
     @Override public NotebookWritingGate writingGate() { return writingGate; }
@@ -664,6 +665,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         // surface. Apply the latest shared choices before handwriting resumes.
         if (ink != null) {
             if (tool != NotebookInk.Tool.PEN) castPrepareTool();
+            if (handwritingPadOpen && ink instanceof NotebookInk) ((NotebookInk) ink).holdForHandwritingPad(true);
             ink.setTool(inputTool());
             ink.setPenWidth(fittedPenWidth());
             ink.setEraserWidth(fittedEraserWidth());
@@ -1811,6 +1813,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (resume) ink.pauseForEdit();
         floatingKeyboardBounds.set(next); updateOverlayBounds();
         if (resume) { ink.redrawAfterOverlayChange(); ink.start(); }
+    }
+
+    boolean beginKeyboardHandwriting() {
+        if (handwritingPadOpen || ink != null && ink.isPenDown()) return false;
+        handwritingPadOpen = true;
+        if (ink instanceof NotebookInk) ((NotebookInk) ink).holdForHandwritingPad(true);
+        return true;
+    }
+
+    void endKeyboardHandwriting() {
+        handwritingPadOpen = false;
+        if (ink instanceof NotebookInk) ((NotebookInk) ink).holdForHandwritingPad(false);
     }
 
     private void finishAiContact() {

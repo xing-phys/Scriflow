@@ -28,7 +28,7 @@ public final class NotebookBrowserSelfTestActivity extends NotebookBrowserActivi
         }
     };
     @Override protected NotebookInkBackend createWritingSurface(NotebookPage initial, NotebookInkBackend.Listener listener) throws Exception {
-        return getIntent().getBooleanExtra("softwareInk", false) ? new NotebookBrowserTestInk(this, initial, listener)
+        return getIntent().getBooleanExtra("softwareInk", false) ? new NotebookBrowserTestInk(this, initial, listener, listener instanceof NotebookHandwritingPad)
             : super.createWritingSurface(initial, listener);
     }
     @Override protected void onResume() { super.onResume(); lifecycle = "resumed"; }

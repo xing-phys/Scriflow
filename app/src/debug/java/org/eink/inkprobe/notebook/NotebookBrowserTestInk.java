@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Debug emulator fixture for real note controllers; never substitutes for Huawei pen acceptance. */
@@ -17,8 +18,13 @@ final class NotebookBrowserTestInk implements NotebookInkBackend {
     private NotebookPage page;
     private PaperRenderer paper;
     private boolean alive = true, wanted, ready, viewPaper, fingerStream;
+    private List<NotebookPage.Point> penPoints;
+    private float penWidth = 3;
     private int width, height, viewportUpdates;
     NotebookBrowserTestInk(Context context, NotebookPage initial, Listener listener) {
+        this(context, initial, listener, false);
+    }
+    NotebookBrowserTestInk(Context context, NotebookPage initial, Listener listener, boolean handwritingPad) {
         this.listener = listener; page = initial;
         view = new View(context) {
             @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -29,12 +35,19 @@ final class NotebookBrowserTestInk implements NotebookInkBackend {
                 canvas.drawColor(Color.WHITE);
                 if (paper != null) paper.draw(canvas,getWidth(),getHeight());
                 Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-                for(NotebookPage.Stroke stroke:page.strokes) NotebookStrokeRenderer.draw(canvas,stroke,paint);
+                for (NotebookPage.Stroke stroke : page.strokes) {
+                    if (handwritingPad) {
+                        paint.setColor(stroke.color);
+                        paint.setStrokeWidth(stroke.width);
+                        NotebookHandwritingRecognition.drawTrack(canvas, paint, stroke, () -> false);
+                    } else NotebookStrokeRenderer.draw(canvas, stroke, paint);
+                }
                 // A visible fixture mark lets screenshots detect a lost note behind PROCESS_TEXT.
                 paint.setColor(Color.DKGRAY);paint.setTextSize(24*getResources().getDisplayMetrics().scaledDensity);
-                canvas.drawText("Note surface fixture",24,180,paint);
+                if (!handwritingPad) canvas.drawText("Note surface fixture",24,180,paint);
             }
             @Override public boolean onTouchEvent(MotionEvent event) {
+                if (handwritingPad) return fakePen(event);
                 // Production still forwards finger input while handwriting is paused for scrolling.
                 if(event.getActionMasked()==MotionEvent.ACTION_DOWN)fingerStream=alive;
                 if(alive&&fingerStream){
@@ -57,24 +70,48 @@ final class NotebookBrowserTestInk implements NotebookInkBackend {
             }
         };
     }
+
+    private boolean fakePen(MotionEvent event) {
+        if (!isReady() || !page.isInitialized()) return true;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            penPoints = new ArrayList<>();
+            listener.onPenStateChanged(true);
+        }
+        if (penPoints == null) return true;
+        if (action != MotionEvent.ACTION_CANCEL) penPoints.add(new NotebookPage.Point(
+            event.getX() * page.width / width, event.getY() * page.height / height, event.getEventTime(), 1));
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            List<NotebookPage.Point> finished = penPoints;
+            penPoints = null;
+            listener.onPenStateChanged(false);
+            if (action == MotionEvent.ACTION_UP) {
+                NotebookPage.Stroke stroke = new NotebookPage.Stroke(0, penWidth, Color.BLACK, finished);
+                page = page.withStroke(stroke);
+                view.invalidate();
+                listener.onStrokeComplete(stroke);
+            }
+        }
+        return true;
+    }
     private void publish() {
         if (!alive || !wanted || width<1 || height<1 || ready) return;
         ready=true; view.post(() -> { if(alive&&ready) listener.onReady(); });
     }
     public View view(){return view;}
     public void start(){wanted=true;publish();}
-    public void stop(){wanted=false;ready=false;}
+    public void stop(){wanted=false;ready=false;if(penPoints!=null){penPoints=null;listener.onPenStateChanged(false);}}
     public void release(){alive=false;stop();}
     public void pauseForEdit(){ready=false;wanted=false;}
     public boolean isReady(){return alive&&ready;}
-    public boolean isPenDown(){return false;}
-    public boolean hasPendingInput(){return false;}
+    public boolean isPenDown(){return penPoints!=null;}
+    public boolean hasPendingInput(){return isPenDown();}
     public void useViewPaper(){viewPaper=true;}
     public boolean usesViewPaper(){return viewPaper;}
     public boolean hasGeometry(int w,int h){return width==w&&height==h&&w>0&&h>0;}
     public void setTool(Tool value){}
     public void setSelectionMode(boolean value){}
-    public void setPenWidth(float value){}
+    public void setPenWidth(float value){penWidth=value;}
     public void setEraserWidth(float value){}
     public void setOverlayBounds(Rect... bounds){}
     public void redrawAfterOverlayChange(){view.invalidate();}
