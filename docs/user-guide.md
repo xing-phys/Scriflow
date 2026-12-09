@@ -23,6 +23,15 @@ numbers and punctuation. Both languages work offline.
 Scriflow remembers the Chinese candidates you choose and moves frequent and
 recent choices up for the same spelling. The history stays on the device.
 
+Type a whole sentence in one go, such as `woxiangqubeijing` for **我想去北京**.
+Use initials such as `zg` for **中国**, or mix full syllables and initials, as in
+`zhonggr` for **中国人**.
+
+In English, tap a word in the suggestion row to finish it. To reuse a phrase,
+email address, or snippet, open **Settings → Keyboard → Text shortcuts**. Save
+a trigger made of English letters, type it in either keyboard language, then
+tap its expansion in the suggestion row.
+
 ## Cast to your Mac or another browser
 
 Connect the tablet and viewer to the same trusted Wi-Fi. Open **Settings →

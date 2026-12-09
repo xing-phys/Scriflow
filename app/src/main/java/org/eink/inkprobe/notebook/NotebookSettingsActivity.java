@@ -55,6 +55,10 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         desktopSettings(body);
         about = new NotebookAboutSection(this, body);
 
+        section(body, "Keyboard");
+        body.addView(button("Text shortcuts…", () -> NotebookKeyboardShortcuts.show(this)),
+            new LinearLayout.LayoutParams(-2, dp(40)));
+
         section(body, "Text size");
         textSizeRow(body, "AI chat replies", true);
         textSizeRow(body, "Markdown blocks", false);

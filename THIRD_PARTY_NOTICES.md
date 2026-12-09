@@ -15,6 +15,16 @@ and [upstream license and notice](licenses/aosp-pinyin-NOTICE.txt). To regenerat
 the asset, download the source from Gitiles with `?format=TEXT`, then pass the
 downloaded file to `python3 scripts/build-pinyin-dictionary.py`.
 
+## Offline English word completion
+
+The English keyboard data is adapted from **FrequencyWords** by Hermit Dave,
+derived from OpenSubtitles 2018. Scriflow filters to 24,000 frequent English
+words and preserves their frequency order as a rank in an alphabetized,
+compressed asset. The adapted data is under
+[CC BY-SA 4.0](licenses/frequencywords-CC-BY-SA-4.0.txt). To regenerate it, pass the
+[pinned English frequency list](https://github.com/hermitdave/FrequencyWords/blob/525f9b560de45753a5ea01069454e72e9aa541c6/content/2018/en/en_50k.txt)
+to `python3 scripts/build-english-dictionary.py`.
+
 ## Gradle Wrapper
 
 The repository includes the Gradle Wrapper for its development build tooling:

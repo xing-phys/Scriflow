@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.3 — Faster keyboard input
+
+- Type complete Pinyin sentences, initials, or a mix of initials and full syllables.
+- Tap to accept offline English word completions. Create personal text shortcuts in Settings and use them in either language.
+- Android versionCode 167.
+
 ## 0.53.0-alpha.2 — Pinyin phrase learning
 
 - The keyboard remembers selected Chinese phrases on the device and promotes frequent and recent choices for the same Pinyin. Android versionCode 166.

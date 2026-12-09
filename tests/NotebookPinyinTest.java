@@ -17,10 +17,16 @@ public final class NotebookPinyinTest {
         first(pinyin, "ni'hao", "你好", 6);
         first(pinyin, "niha", "你好", 4);
         first(pinyin, "nihaoma", "你好吗", 7);
-        first(pinyin, "nihaozzz", "你好", 5);
-        first(pinyin, "ni'hao'zzz", "你好", 7);
+        first(pinyin, "nihaovvv", "你好", 5);
+        first(pinyin, "ni'hao'vvv", "你好", 7);
+        first(pinyin, "woxiangqubeijing", "我想去北京", 16);
+        first(pinyin, "wo'xiang'qu'bei'jing", "我想去北京", 20);
+        first(pinyin, "woxiangqubeijingwoxiangqubeijingwoxiangqubeijing", "我想去北京我想去北京我想去北京", 48);
+        first(pinyin, "zhonggr", "中国人", 7);
+        first(pinyin, "zhong'g'ren", "中国人", 11);
+        assert pinyin.candidates("zg").stream().anyMatch(candidate -> candidate.word.equals("中国") && candidate.consumed == 2);
         assert pinyin.candidates("").isEmpty();
-        assert pinyin.candidates("zzzzzz").isEmpty();
+        assert pinyin.candidates("vvvvvv").isEmpty();
         assert pinyin.candidates("xi'an").stream().noneMatch(candidate -> candidate.word.equals("先"));
         List<NotebookPinyin.Candidate> homophones = pinyin.candidates("shi");
         assert homophones.stream().map(candidate -> candidate.word).distinct().count() == homophones.size();
@@ -34,7 +40,7 @@ public final class NotebookPinyinTest {
         for (int i = 0; i < 300; i++) history = NotebookPinyin.remember(history, "nihao", "你好");
         assert history.split("\n").length == 256;
         assert !history.contains("shi\t");
-        System.out.println("PASS Pinyin phrases, incomplete spellings, explicit boundaries, and candidate ranking");
+        System.out.println("PASS Pinyin phrases, continuous sentences, mixed initials, explicit boundaries, and candidate ranking");
     }
 
     private static void first(NotebookPinyin pinyin, String typed, String expected, int consumed) {

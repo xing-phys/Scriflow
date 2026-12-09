@@ -27,6 +27,10 @@ final class NotebookGeckoView extends GeckoView {
                     showSoftInput(owner);
                 }
             }
+
+            @Override public void updateSelection(GeckoSession owner, int start, int end, int compositionStart, int compositionEnd) {
+                NotebookFloatingKeyboard.editorChanged(NotebookGeckoView.this);
+            }
         });
     }
 

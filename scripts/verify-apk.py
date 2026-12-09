@@ -445,10 +445,12 @@ def main():
             require(package.read('assets/LICENSE-ICON.md') == (ROOT / 'LICENSE-ICON.md').read_bytes(),
                     'Packaged icon rights notice differs from the project notice.')
             for name, source in (('pinyin-dictionary.dat', 'app/src/main/assets'),
-                                 ('aosp-pinyin-NOTICE.txt', 'licenses')):
+                                 ('english-dictionary.dat', 'app/src/main/assets'),
+                                 ('aosp-pinyin-NOTICE.txt', 'licenses'),
+                                 ('frequencywords-CC-BY-SA-4.0.txt', 'licenses')):
                 require('assets/' + name in package.namelist(), 'APK is missing ' + name)
                 require(package.read('assets/' + name) == (ROOT / source / name).read_bytes(),
-                        'Packaged Pinyin asset differs from its source: ' + name)
+                        'Packaged keyboard asset differs from its source: ' + name)
             require('assets/markdown-assets.sha256.json' in package.namelist(), 'APK is missing its offline Markdown assets.')
             markdown_assets = json.loads(package.read('assets/markdown-assets.sha256.json'))
             for name in ('markdown/index.html', 'markdown/renderer.js', 'markdown/mathjax/tex-mml-svg.js',

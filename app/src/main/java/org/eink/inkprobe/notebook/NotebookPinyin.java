@@ -19,7 +19,7 @@ import java.util.zip.GZIPInputStream;
 /** Offline, frequency-ranked lookup with optional explicit syllable boundaries. */
 final class NotebookPinyin {
     static final String ASSET = "pinyin-dictionary.dat";
-    static final int MAX_INPUT = 32;
+    static final int MAX_INPUT = 64;
     private static final int MAX_CANDIDATES = 36, MAX_COMPLETIONS = 6;
     private static final int HISTORY_SIZE = 256;
 
@@ -89,6 +89,7 @@ final class NotebookPinyin {
     }
 
     private final Entry[] entries;
+    private final NotebookPinyinDecoder decoder;
 
     NotebookPinyin(InputStream compressed) throws IOException {
         List<Entry> words = new ArrayList<>();
@@ -101,6 +102,10 @@ final class NotebookPinyin {
             }
         }
         entries = words.toArray(new Entry[0]);
+        long totalFrequency = 0;
+        for (Entry entry : entries) totalFrequency += entry.frequency;
+        decoder = new NotebookPinyinDecoder(totalFrequency);
+        for (Entry entry : entries) decoder.add(entry.spelling, entry.word, entry.frequency);
     }
 
     List<Candidate> candidates(String input) {
@@ -110,7 +115,16 @@ final class NotebookPinyin {
         List<Candidate> result = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         addExact(letters, input, input.length(), result, seen);
+        boolean exact = !result.isEmpty();
         if (result.size() < MAX_CANDIDATES) addCompletions(letters, input, result, seen);
+        if (!exact && letters.length() > 1 && result.size() < MAX_CANDIDATES) {
+            List<Candidate> whole = decoder.decode(input, false);
+            if (whole.isEmpty()) whole = decoder.decode(input, true);
+            for (Candidate candidate : whole) {
+                if (result.size() >= MAX_CANDIDATES) break;
+                if (seen.add(candidate.word)) result.add(candidate);
+            }
+        }
 
         // For a phrase outside the dictionary, let the user pick its longest
         // recognized prefix and leave the remaining syllables in the keyboard.

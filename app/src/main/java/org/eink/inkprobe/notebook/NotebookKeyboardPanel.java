@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -11,7 +12,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import java.util.List;
 
-/** Compact monochrome keys and a scrollable row of Pinyin candidates. */
+/** Compact monochrome keys and a scrollable suggestion row. */
 @SuppressLint("ViewConstructor")
 final class NotebookKeyboardPanel extends LinearLayout {
     interface Actions {
@@ -21,25 +22,36 @@ final class NotebookKeyboardPanel extends LinearLayout {
         void enter();
         void switchLanguage();
         void hide();
-        void choose(NotebookPinyin.Candidate candidate);
         void literal();
         void resize();
+    }
+
+    static final class Suggestion {
+        final String text, description;
+        final Runnable choose;
+
+        Suggestion(String text, String description, Runnable choose) {
+            this.text = text;
+            this.description = description;
+            this.choose = choose;
+        }
     }
 
     private final Actions actions;
     private final Button language, spelling;
     private final LinearLayout composition, candidates, keys;
     private final HorizontalScrollView candidateScroller;
-    private final boolean numeric, restricted;
+    private final boolean numeric, restricted, englishSuggestions;
     private final String enterLabel;
     private boolean chinese, shifted, symbols;
 
-    NotebookKeyboardPanel(Context context, boolean chinese, boolean numeric, boolean restricted, String enterLabel,
+    NotebookKeyboardPanel(Context context, boolean chinese, boolean numeric, boolean restricted, boolean englishSuggestions, String enterLabel,
             Actions actions, OnTouchListener drag) {
         super(context);
         this.chinese = chinese;
         this.numeric = numeric;
         this.restricted = restricted;
+        this.englishSuggestions = englishSuggestions;
         this.enterLabel = enterLabel;
         this.actions = actions;
         setOrientation(VERTICAL);
@@ -66,6 +78,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         composition = horizontal();
         spelling = button("", "", actions::literal, false);
         spelling.setMaxWidth(dp(120));
+        spelling.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         composition.addView(spelling, new LayoutParams(-2, -1));
         candidateScroller = new HorizontalScrollView(context);
         candidateScroller.setHorizontalScrollBarEnabled(false);
@@ -81,8 +94,9 @@ final class NotebookKeyboardPanel extends LinearLayout {
         renderKeys();
     }
 
-    int height() { return dp(numeric ? 124 : symbols ? 232 : chinese ? 228 : 194); }
+    int height() { return dp(numeric ? 124 : symbols ? 232 : offersSuggestions() ? 228 : 194); }
     boolean composes() { return chinese && !symbols; }
+    boolean offersSuggestions() { return !symbols && !restricted && (chinese || englishSuggestions); }
 
     void language(boolean value) {
         chinese = value;
@@ -92,7 +106,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         actions.resize();
     }
 
-    void candidates(String text, List<NotebookPinyin.Candidate> values, boolean loading) {
+    void candidates(String text, List<Suggestion> values, boolean loading) {
         spelling.setText(text.isEmpty() ? "Type Pinyin" : text);
         spelling.setContentDescription(text.isEmpty() ? "Type Pinyin" : "Insert Pinyin as typed: " + text);
         spelling.setClickable(!text.isEmpty());
@@ -101,8 +115,8 @@ final class NotebookKeyboardPanel extends LinearLayout {
             Button loadingLabel = button("Loading candidates…", "Loading candidates", null, false);
             candidates.addView(loadingLabel, new LayoutParams(-2, -1));
         }
-        for (NotebookPinyin.Candidate candidate : values) {
-            Button key = button(candidate.word, candidate.word, () -> actions.choose(candidate), false);
+        for (Suggestion candidate : values) {
+            Button key = button(candidate.text, candidate.description, candidate.choose, false);
             key.setPadding(dp(9), 0, dp(9), 0);
             candidates.addView(key, new LayoutParams(-2, -1));
         }
@@ -113,7 +127,8 @@ final class NotebookKeyboardPanel extends LinearLayout {
         language.setText(chinese ? "中文" : "EN");
         language.setContentDescription(chinese ? "Switch to English" : "Switch to Chinese Pinyin");
         language.setVisibility(restricted ? INVISIBLE : VISIBLE);
-        composition.setVisibility(chinese && !symbols ? VISIBLE : GONE);
+        composition.setVisibility(offersSuggestions() ? VISIBLE : GONE);
+        spelling.setVisibility(chinese ? VISIBLE : GONE);
         keys.setLayoutParams(new LayoutParams(-1, 0, numeric ? 2.5f : symbols ? 5 : 4));
         keys.removeAllViews();
         if (numeric) {

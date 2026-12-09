@@ -53,6 +53,11 @@ class NotebookEditText extends EditText {
         if (focused) showPendingKeyboard();
     }
 
+    @Override protected void onSelectionChanged(int start, int end) {
+        super.onSelectionChanged(start, end);
+        NotebookFloatingKeyboard.editorChanged(this);
+    }
+
     @Override public boolean onKeyPreIme(int key, KeyEvent event) {
         return NotebookFloatingKeyboard.back(this, key, event) || super.onKeyPreIme(key, event);
     }

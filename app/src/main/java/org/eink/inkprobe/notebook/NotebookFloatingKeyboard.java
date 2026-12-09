@@ -25,6 +25,7 @@ import android.widget.EditText;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -34,7 +35,8 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static WeakReference<NotebookFloatingKeyboard> active = new WeakReference<>(null);
     private static NotebookPinyin dictionary;
-    private static boolean opening, dictionaryRequested, dictionaryLoading;
+    private static NotebookEnglishWords english;
+    private static boolean opening, dictionaryRequested, dictionaryLoading, englishRequested;
 
     private final Activity activity;
     private final View target, decor;
@@ -42,7 +44,8 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private final WindowManager windows;
     private final WindowManager.LayoutParams position;
     private final SharedPreferences prefs;
-    private final boolean learnPhrases;
+    private final SharedPreferences shortcuts;
+    private final boolean personalize, completeEnglish;
     private final NotebookKeyboardPanel panel;
     private final InputConnection input;
     private final int editorAction;
@@ -56,10 +59,12 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         if (!focused) hide();
     };
     private final ViewTreeObserver.OnGlobalFocusChangeListener viewFocus = (oldView, newView) -> focusChanged(newView);
+    private final Runnable readEditor = this::readEditorSuggestions;
     private volatile boolean closed;
     private boolean chinese, moved, dragging;
     private float fractionX, fractionY, downX, downY;
     private int startX, startY;
+    private int editorRevision;
     private String pinyin = "";
     private List<NotebookPinyin.Candidate> candidates = Collections.emptyList();
 
@@ -73,6 +78,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
                 current.editorBounds.set(fieldBounds);
                 current.place();
             }
+            current.scheduleEditorSuggestions();
             return true;
         }
         Activity owner = NotebookPopupHost.activity(target.getContext());
@@ -113,6 +119,11 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         return current != null && current.target == target;
     }
 
+    static void editorChanged(View target) {
+        NotebookFloatingKeyboard current = active.get();
+        if (current != null && current.target == target) current.scheduleEditorSuggestions();
+    }
+
     static boolean back(View target, int key, KeyEvent event) {
         if (key != KeyEvent.KEYCODE_BACK || !isShowing(target)) return false;
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) hide(target);
@@ -128,6 +139,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         observer = target.getViewTreeObserver();
         windows = activity.getWindowManager();
         prefs = activity.getSharedPreferences("floating-keyboard", Context.MODE_PRIVATE);
+        shortcuts = NotebookKeyboardShortcuts.preferences(activity);
         slop = ViewConfiguration.get(activity).getScaledTouchSlop();
         moved = prefs.contains("x");
         fractionX = prefs.getFloat("x", 0.5f);
@@ -140,15 +152,21 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         boolean password = kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
             || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         chinese = !numeric && !password && prefs.getBoolean("chinese", false);
-        learnPhrases = !numeric && !password && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
+        personalize = !numeric && !password && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
+        completeEnglish = kind == InputType.TYPE_CLASS_TEXT && !password
+            && (info.inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+            && variation != InputType.TYPE_TEXT_VARIATION_URI && variation != InputType.TYPE_TEXT_VARIATION_FILTER
+            && variation != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS && variation != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
         multiline = (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         editorAction = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 ? EditorInfo.IME_ACTION_NONE
             : info.imeOptions & EditorInfo.IME_MASK_ACTION;
-        panel = new NotebookKeyboardPanel(activity, chinese, numeric, numeric || password, actionLabel(), this, this::drag);
+        panel = new NotebookKeyboardPanel(activity, chinese, numeric, numeric || password,
+            completeEnglish || personalize, actionLabel(), this, this::drag);
 
         position = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+        position.flags |= activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE;
         position.token = target.getApplicationWindowToken();
         position.gravity = Gravity.TOP | Gravity.LEFT;
         position.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
@@ -186,6 +204,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         if (closed) return;
         closed = true;
         if (active.get() == this) active.clear();
+        MAIN.removeCallbacks(readEditor);
         decor.removeOnLayoutChangeListener(layout);
         target.removeOnAttachStateChangeListener(this);
         if (observer.isAlive()) {
@@ -196,7 +215,10 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         if (activity instanceof NotebookActivity) ((NotebookActivity) activity).floatingKeyboardBoundsChanged(new Rect());
     }
 
-    @Override public void resize() { place(); }
+    @Override public void resize() {
+        place();
+        refreshCandidates();
+    }
 
     private void place() {
         if (closed || dragging) return;
@@ -277,7 +299,6 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         chinese = !chinese;
         prefs.edit().putBoolean("chinese", chinese).apply();
         panel.language(chinese);
-        refreshCandidates();
     }
 
     @Override public void type(String text) {
@@ -326,10 +347,10 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         refreshCandidates();
     }
 
-    @Override public void choose(NotebookPinyin.Candidate candidate) {
+    private void choose(NotebookPinyin.Candidate candidate) {
         String spelling = pinyin.substring(0, candidate.consumed);
         operate(connection -> {
-            if (connection.commitText(candidate.word, 1) && learnPhrases) {
+            if (connection.commitText(candidate.word, 1) && personalize) {
                 MAIN.post(() -> prefs.edit().putString("pinyinHistory",
                     NotebookPinyin.remember(prefs.getString("pinyinHistory", ""), spelling, candidate.word)).apply());
             }
@@ -343,15 +364,128 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     }
 
     private void refreshCandidates() {
-        if (chinese && !dictionaryRequested) {
+        editorRevision++;
+        MAIN.removeCallbacks(readEditor);
+        if (!panel.composes()) {
+            candidates = Collections.emptyList();
+            panel.candidates("", Collections.emptyList(), false);
+            if (!panel.offersSuggestions()) return;
+            if (completeEnglish && !englishRequested) {
+                englishRequested = true;
+                Context app = activity.getApplicationContext();
+                new Thread(() -> loadEnglish(app), "Scriflow English words").start();
+            }
+            scheduleEditorSuggestions();
+            return;
+        }
+        if (!dictionaryRequested) {
             dictionaryRequested = dictionaryLoading = true;
             Context app = activity.getApplicationContext();
             new Thread(() -> loadDictionary(app), "Scriflow Pinyin").start();
         }
-        candidates = dictionary == null ? Collections.emptyList() : dictionary.candidates(pinyin);
-        if (learnPhrases && !pinyin.isEmpty())
-            candidates = NotebookPinyin.personalize(candidates, pinyin, prefs.getString("pinyinHistory", ""));
-        panel.candidates(pinyin, candidates, dictionaryLoading);
+        String typed = pinyin;
+        candidates = dictionary == null ? Collections.emptyList() : dictionary.candidates(typed);
+        if (personalize && !typed.isEmpty())
+            candidates = NotebookPinyin.personalize(candidates, typed, prefs.getString("pinyinHistory", ""));
+        List<NotebookKeyboardPanel.Suggestion> suggestions = new ArrayList<>();
+        String expansion = shortcut(typed);
+        if (expansion != null) suggestions.add(shortcutSuggestion(typed, expansion, () -> {
+            if (!pinyin.equals(typed)) return;
+            insert(expansion);
+            pinyin = "";
+            refreshCandidates();
+        }));
+        for (NotebookPinyin.Candidate candidate : candidates)
+            suggestions.add(new NotebookKeyboardPanel.Suggestion(candidate.word, candidate.word, () -> {
+                if (pinyin.equals(typed)) choose(candidate);
+            }));
+        panel.candidates(typed, suggestions, dictionaryLoading);
+    }
+
+    private String shortcut(String typed) {
+        return personalize && !typed.isEmpty() ? NotebookKeyboardShortcuts.expansion(shortcuts, typed) : null;
+    }
+
+    private static NotebookKeyboardPanel.Suggestion shortcutSuggestion(String typed, String expansion, Runnable choose) {
+        int end = expansion.offsetByCodePoints(0, Math.min(28, expansion.codePointCount(0, expansion.length())));
+        String preview = expansion.substring(0, end).replace('\n', ' ');
+        if (end < expansion.length()) preview += "…";
+        return new NotebookKeyboardPanel.Suggestion(typed + " → " + preview,
+            "Expand shortcut " + typed, choose);
+    }
+
+    private void scheduleEditorSuggestions() {
+        if (closed || chinese || !panel.offersSuggestions()) return;
+        editorRevision++;
+        MAIN.removeCallbacks(readEditor);
+        MAIN.postDelayed(readEditor, 40);
+    }
+
+    private void readEditorSuggestions() {
+        int request = editorRevision;
+        operate(connection -> {
+            String prefix = editorPrefix(connection);
+            MAIN.post(() -> {
+                if (!closed && request == editorRevision && !chinese && panel.offersSuggestions())
+                    showEditorSuggestions(prefix);
+            });
+        });
+    }
+
+    private static String editorPrefix(InputConnection connection) {
+        CharSequence selected = connection.getSelectedText(0);
+        if (selected != null && selected.length() != 0) return "";
+        return NotebookEnglishWords.prefix(connection.getTextBeforeCursor(NotebookEnglishWords.CONTEXT_LENGTH, 0),
+            connection.getTextAfterCursor(2, 0));
+    }
+
+    private void showEditorSuggestions(String prefix) {
+        List<NotebookKeyboardPanel.Suggestion> suggestions = new ArrayList<>();
+        String expansion = shortcut(prefix);
+        if (expansion != null)
+            suggestions.add(shortcutSuggestion(prefix, expansion, () -> acceptEditorSuggestion(prefix, expansion, true)));
+        if (completeEnglish && english != null) {
+            for (String word : english.complete(prefix)) {
+                suggestions.add(new NotebookKeyboardPanel.Suggestion(word, "Complete " + word,
+                    () -> acceptEditorSuggestion(prefix, word.substring(prefix.length()), false)));
+            }
+        }
+        panel.candidates("", suggestions, false);
+    }
+
+    private void acceptEditorSuggestion(String prefix, String text, boolean replace) {
+        if (chinese || !panel.offersSuggestions()) return;
+        operate(connection -> {
+            // A delayed tap must still refer to the unselected word at the caret.
+            if (!prefix.equals(editorPrefix(connection))) return;
+            if (!replace) {
+                connection.commitText(text, 1);
+                return;
+            }
+            connection.beginBatchEdit();
+            try {
+                if (connection.deleteSurroundingText(prefix.length(), 0) && !connection.commitText(text, 1))
+                    connection.commitText(prefix, 1);
+            } finally {
+                connection.endBatchEdit();
+            }
+        });
+        scheduleEditorSuggestions();
+    }
+
+    private static void loadEnglish(Context app) {
+        NotebookEnglishWords loaded = null;
+        try (InputStream source = app.getAssets().open(NotebookEnglishWords.ASSET)) {
+            loaded = new NotebookEnglishWords(source);
+        } catch (IOException | IllegalArgumentException error) {
+            Log.w("ScriflowKeyboard", "Could not load the English dictionary", error);
+        }
+        NotebookEnglishWords result = loaded;
+        MAIN.post(() -> {
+            english = result;
+            NotebookFloatingKeyboard keyboard = active.get();
+            if (keyboard != null) keyboard.scheduleEditorSuggestions();
+        });
     }
 
     private static void loadDictionary(Context app) {
@@ -382,7 +516,10 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         }
     }
 
-    private void insert(String text) { operate(connection -> connection.commitText(text, 1)); }
+    private void insert(String text) {
+        operate(connection -> connection.commitText(text, 1));
+        scheduleEditorSuggestions();
+    }
 
     private void sendKey(int key) {
         long now = SystemClock.uptimeMillis();
@@ -394,6 +531,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
                 else connection.sendKeyEvent(event);
             }
         });
+        scheduleEditorSuggestions();
     }
 
     private void operate(Consumer<InputConnection> operation) {
