@@ -20,6 +20,8 @@ Tap **EN** to switch to Simplified Chinese. Type Pinyin such as `nihao`, then ta
 Swipe the candidate row for more choices. Tap the spelling at the left to insert
 the letters as typed. Tap **中文** to return to English, or tap **123** for
 numbers and punctuation. Both languages work offline.
+Scriflow remembers the Chinese candidates you choose and moves frequent and
+recent choices up for the same spelling. The history stays on the device.
 
 ## Cast to your Mac or another browser
 

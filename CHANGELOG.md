@@ -6,6 +6,10 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-alpha.2 — Pinyin phrase learning
+
+- The keyboard remembers selected Chinese phrases on the device and promotes frequent and recent choices for the same Pinyin. Android versionCode 166.
+
 ## 0.53.0-alpha.1 — Floating keyboard
 
 - Drag Scriflow’s compact keyboard by its top handle. It remembers its position and leaves the current page in view.

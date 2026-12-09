@@ -8,8 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
@@ -19,6 +21,32 @@ final class NotebookPinyin {
     static final String ASSET = "pinyin-dictionary.dat";
     static final int MAX_INPUT = 32;
     private static final int MAX_CANDIDATES = 36, MAX_COMPLETIONS = 6;
+    private static final int HISTORY_SIZE = 256;
+
+    static String remember(String history, String spelling, String word) {
+        String updated = spelling + "\t" + word + "\n" + history;
+        int end = -1;
+        for (int i = 0; i < HISTORY_SIZE; i++) {
+            end = updated.indexOf('\n', end + 1);
+            if (end < 0) return updated;
+        }
+        return updated.substring(0, end + 1);
+    }
+
+    static List<Candidate> personalize(List<Candidate> candidates, String input, String history) {
+        if (history.isEmpty() || candidates.size() < 2) return candidates;
+        Map<String, Integer> scores = new HashMap<>();
+        String[] selections = history.split("\n");
+        for (int i = 0; i < selections.length; i++) {
+            // The newest choice breaks frequency ties.
+            scores.putIfAbsent(selections[i], HISTORY_SIZE - i);
+            scores.merge(selections[i], HISTORY_SIZE, Integer::sum);
+        }
+        List<Candidate> ranked = new ArrayList<>(candidates);
+        ranked.sort(Comparator.<Candidate>comparingInt(candidate -> candidate.consumed == input.length()
+            ? scores.getOrDefault(input + "\t" + candidate.word, 0) : 0).reversed());
+        return ranked;
+    }
     private static final Comparator<Entry> COMPLETION_ORDER = Comparator
         .comparingInt((Entry entry) -> entry.letters.length())
         .thenComparing(Comparator.comparingInt((Entry entry) -> entry.frequency).reversed())

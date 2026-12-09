@@ -25,6 +25,15 @@ public final class NotebookPinyinTest {
         List<NotebookPinyin.Candidate> homophones = pinyin.candidates("shi");
         assert homophones.stream().map(candidate -> candidate.word).distinct().count() == homophones.size();
         assert homophones.size() <= 36;
+        String usual = homophones.get(1).word;
+        String history = NotebookPinyin.remember("", "shi", usual);
+        history = NotebookPinyin.remember(history, "shi", usual);
+        history = NotebookPinyin.remember(history, "shi", homophones.get(0).word);
+        assert NotebookPinyin.personalize(homophones, "shi", history).get(0).word.equals(usual);
+        assert NotebookPinyin.personalize(pinyin.candidates("nihao"), "nihao", history).get(0).word.equals("你好");
+        for (int i = 0; i < 300; i++) history = NotebookPinyin.remember(history, "nihao", "你好");
+        assert history.split("\n").length == 256;
+        assert !history.contains("shi\t");
         System.out.println("PASS Pinyin phrases, incomplete spellings, explicit boundaries, and candidate ranking");
     }
 

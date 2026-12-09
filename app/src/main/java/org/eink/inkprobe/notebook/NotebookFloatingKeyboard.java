@@ -42,6 +42,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private final WindowManager windows;
     private final WindowManager.LayoutParams position;
     private final SharedPreferences prefs;
+    private final boolean learnPhrases;
     private final NotebookKeyboardPanel panel;
     private final InputConnection input;
     private final int editorAction;
@@ -139,6 +140,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         boolean password = kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
             || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         chinese = !numeric && !password && prefs.getBoolean("chinese", false);
+        learnPhrases = !numeric && !password && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
         multiline = (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         editorAction = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 ? EditorInfo.IME_ACTION_NONE
             : info.imeOptions & EditorInfo.IME_MASK_ACTION;
@@ -325,7 +327,13 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     }
 
     @Override public void choose(NotebookPinyin.Candidate candidate) {
-        insert(candidate.word);
+        String spelling = pinyin.substring(0, candidate.consumed);
+        operate(connection -> {
+            if (connection.commitText(candidate.word, 1) && learnPhrases) {
+                MAIN.post(() -> prefs.edit().putString("pinyinHistory",
+                    NotebookPinyin.remember(prefs.getString("pinyinHistory", ""), spelling, candidate.word)).apply());
+            }
+        });
         pinyin = pinyin.substring(candidate.consumed);
         refreshCandidates();
     }
@@ -341,6 +349,8 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
             new Thread(() -> loadDictionary(app), "Scriflow Pinyin").start();
         }
         candidates = dictionary == null ? Collections.emptyList() : dictionary.candidates(pinyin);
+        if (learnPhrases && !pinyin.isEmpty())
+            candidates = NotebookPinyin.personalize(candidates, pinyin, prefs.getString("pinyinHistory", ""));
         panel.candidates(pinyin, candidates, dictionaryLoading);
     }
 
