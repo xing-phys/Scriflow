@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.53.0-rc.1 — Floating keyboard and Chinese handwriting (2026-12-09)
+
+- Move the compact keyboard anywhere within Scriflow and switch between English, Chinese Pinyin, and Chinese handwriting.
+- Type continuous Pinyin or initials, reuse frequently selected phrases, accept English completions, or expand text shortcuts.
+- Use the same native pen surface as blank notes to write one character or a line of Chinese. Tap an offline recognition candidate to insert it.
+- Android versionCode 171. [Release notes](docs/releases/0.53.0-rc.1.md).
+
 ## 0.53.0-alpha.6 — Spaced keyboard tabs
 
 - Use smaller outlines and add gaps between language, Pinyin, and candidate tabs. Android versionCode 170.
