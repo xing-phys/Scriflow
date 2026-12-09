@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -78,20 +79,23 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
 
         if (NotebookDesktopFloatingService.supported(this)) {
-            FrameLayout desktop = new FrameLayout(this);
-            desktop.addView(root, new FrameLayout.LayoutParams(-1, -1));
             int size = ui.dp(38);
-            boolean landscape = getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-            FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(size, size,
-                Gravity.END | (landscape ? Gravity.BOTTOM : Gravity.CENTER_VERTICAL));
-            dock.setMarginEnd(ui.dp(5));
-            if (landscape) dock.bottomMargin = ui.dp(17);
             floatingBubble = ui.iconButton(NotebookIconDrawable.Icon.TABS,
                 R.string.desktop_float_minimized, this::showMinimizedApps);
             floatingBubble.setVisibility(View.GONE);
-            desktop.addView(floatingBubble, dock);
-            setContentView(desktop);
+            if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                LinearLayout.LayoutParams bubble = new LinearLayout.LayoutParams(size, size);
+                bubble.gravity = Gravity.CENTER_VERTICAL;
+                pageIndicator.addView(floatingBubble, bubble);
+                setContentView(root);
+            } else {
+                FrameLayout desktop = new FrameLayout(this);
+                desktop.addView(root, new FrameLayout.LayoutParams(-1, -1));
+                FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(size, size, Gravity.END | Gravity.CENTER_VERTICAL);
+                dock.setMarginEnd(ui.dp(5));
+                desktop.addView(floatingBubble, dock);
+                setContentView(desktop);
+            }
             NotebookDesktopFloatingService.attachDesktop(this);
         } else setContentView(root);
         boolean showApps = saved != null && saved.getBoolean("desktop-apps", saved.getInt("desktop-page") == 2);
@@ -160,6 +164,8 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
             int tool = event.getToolType(0);
             trackingSwipe = tool == MotionEvent.TOOL_TYPE_FINGER
                 || tool == MotionEvent.TOOL_TYPE_UNKNOWN && event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN);
+            if (trackingSwipe && page == Page.HOME && dashboard.scrollsRecentAppsAt(event.getRawX(), event.getRawY()))
+                trackingSwipe = false;
             touchX = event.getX();
             touchY = event.getY();
             NotebookDesktopFloatingService service = NotebookDesktopFloatingService.connected();

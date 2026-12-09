@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -17,6 +19,8 @@ import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,19 +35,28 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 import org.eink.inkprobe.R;
 
-/** The e-ink Home dashboard. Every card stays on the same screen. */
+/** The e-ink Home dashboard. */
 final class NotebookDesktopDashboard extends LinearLayout {
+    private static final float PORTRAIT_CLOCK_WEIGHT = .82f, PORTRAIT_CALENDAR_WEIGHT = 1.35f,
+        PORTRAIT_RECENTS_WEIGHT = 1.10f;
+    private static final float PORTRAIT_DATE_ROW_WEIGHT = 1.10f, PORTRAIT_PLANNER_ROW_WEIGHT = 1.4f,
+        PORTRAIT_RECENT_ROW_WEIGHT = .72f, PORTRAIT_CALENDAR_WIDTH_WEIGHT = 1.4f;
+    private static final int SHORTCUT_GAP = 8;
+    private static final int SHORTCUT_RAIL_WIDTH = 76;
+
     private final NotebookDesktopActivity host;
     private final NotebookDesktopUi ui;
     private final NotebookDesktopApps apps;
     private final NotebookDesktopPlanner planner;
     private final NotebookSession session;
     private final NotebookEbookStore ebooks;
-    private final LinearLayout noteRows, ebookRows, recentAppRows;
-    private final ScrollView recentAppRail;
+    private final LinearLayout noteRows, ebookRows, recentAppIcons;
+    private final FrameLayout recentAppStrip;
     private final NotebookDesktopPlannerLayout layout;
-    private final boolean landscape, compact;
-    private final int recentLimit;
+    private final boolean landscape, compact, portraitCompact, singlePortraitShortcutRow;
+    private final int recentLimit, portraitWidth, portraitHeightDifference;
+    private final View clockCard;
+    private final ScrollView landscapeDates;
     private final Locale locale;
     private final DateTimeFormatter monthDayFormat;
     private final CharSequence twelveHour, twentyFourHour;
@@ -76,10 +89,17 @@ final class NotebookDesktopDashboard extends LinearLayout {
         twelveHour = timeFormat;
         twentyFourHour = DateFormat.getBestDateTimePattern(locale, "Hm");
         layout = new NotebookDesktopPlannerLayout(size);
-        landscape = size.orientation == Configuration.ORIENTATION_LANDSCAPE && size.screenWidthDp >= 640;
-        compact = size.screenHeightDp < (landscape ? 630 : 800) || size.screenWidthDp < 500;
+        landscape = size.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        Point smallest = new Point(), largest = new Point();
+        if (landscape) host.getWindowManager().getDefaultDisplay().getCurrentSizeRange(smallest, largest);
+        portraitWidth = landscape ? smallest.x : ui.dp(size.screenWidthDp);
+        portraitHeightDifference = largest.y - smallest.y;
+        int portraitHeight = landscape ? largest.y : ui.dp(size.screenHeightDp);
+        portraitCompact = portraitWidth < ui.dp(500) || portraitHeight < ui.dp(800);
+        singlePortraitShortcutRow = portraitWidth >= ui.dp(660);
+        compact = landscape ? size.screenHeightDp < 630 : portraitCompact;
         recentLimit = landscape ? (compact ? 5 : 6) : (compact ? 2 : 3);
-        planner = new NotebookDesktopPlanner(host, ui, saved, compact);
+        planner = new NotebookDesktopPlanner(host, ui, saved, portraitCompact);
         session = NotebookSession.get(host);
         ebooks = new NotebookEbookStore(host.getFilesDir());
 
@@ -94,48 +114,135 @@ final class NotebookDesktopDashboard extends LinearLayout {
         LinearLayout books = titledCard(R.string.desktop_recent_ebooks);
         ebookRows = recentRows(books);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
-        recentAppRail = new ScrollView(host);
-        recentAppRail.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
-        recentAppRail.setPadding(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(4));
-        recentAppRail.setOverScrollMode(OVER_SCROLL_NEVER);
-        recentAppRows = ui.column();
-        recentAppRail.addView(recentAppRows, new ScrollView.LayoutParams(-1, -2));
-        recentAppRail.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
-        recentAppRail.setVisibility(GONE);
+        recentAppStrip = landscape ? new HorizontalScrollView(host) : new ScrollView(host);
+        recentAppStrip.setBackground(ui.surface(NotebookDesktopUi.PAPER, NotebookDesktopUi.RULE, 13));
+        recentAppStrip.setPadding(ui.dp(3), ui.dp(4), ui.dp(3), ui.dp(4));
+        recentAppStrip.setOverScrollMode(OVER_SCROLL_NEVER);
+        recentAppIcons = landscape ? ui.row() : ui.column();
+        recentAppStrip.addView(recentAppIcons, new FrameLayout.LayoutParams(landscape ? -2 : -1, landscape ? -1 : -2));
+        recentAppStrip.setAccessibilityPaneTitle(host.getString(R.string.desktop_recent_apps));
+        recentAppStrip.setVisibility(GONE);
 
-        View clock = clock();
+        clockCard = clock();
+        if (landscape) {
+            landscapeDates = addLandscape(notes, books);
+        } else {
+            landscapeDates = null;
+            addPortrait(notes, books);
+        }
+        refreshTime();
+        refreshClockDate();
+    }
+
+    private void addPortrait(View notes, View books) {
         LinearLayout recents = recentDocuments(notes, books);
-        if (layout.plannerColumn || landscape) {
+        if (layout.plannerColumn) {
             LinearLayout information = ui.column();
-            if (landscape) {
-                addTile(information, clockAndCalendar(clock), true, 1.65f);
-            } else {
-                addTile(information, clock, true, .82f);
-                addTile(information, planner.calendar, true, 1.35f);
-            }
-            addTile(information, recents, true, 1.10f);
-
-            LinearLayout planners = ui.column();
-            addTile(planners, planner.agenda, true, 1.1f);
-            addTile(planners, planner.tasks, true, 1);
+            addTile(information, clockCard, true, PORTRAIT_CLOCK_WEIGHT);
+            addTile(information, planner.calendar, true, PORTRAIT_CALENDAR_WEIGHT);
+            addTile(information, recents, true, PORTRAIT_RECENTS_WEIGHT);
             LinearLayout main = ui.row();
             addTile(main, information, false, 1);
-            addFixedTile(main, planners);
+            addFixedTile(main, plannerColumn());
             addTile(this, main, true, 1);
         } else {
-            addTile(this, clockAndCalendar(clock), true, 1.1f);
+            LinearLayout dates = ui.row();
+            addTile(dates, clockCard, false, 1);
+            addTile(dates, planner.calendar, false, PORTRAIT_CALENDAR_WIDTH_WEIGHT);
+            addTile(this, dates, true, PORTRAIT_DATE_ROW_WEIGHT);
             LinearLayout planners = ui.row();
             planners.setGravity(Gravity.CENTER);
             addFixedTile(planners, planner.agenda);
             addFixedTile(planners, planner.tasks);
-            addTile(this, planners, true, 1.4f);
-            addTile(this, recents, true, .72f);
+            addTile(this, planners, true, PORTRAIT_PLANNER_ROW_WEIGHT);
+            addTile(this, recents, true, PORTRAIT_RECENT_ROW_WEIGHT);
         }
         LinearLayout.LayoutParams shortcuts = new LinearLayout.LayoutParams(-1, -2);
         shortcuts.topMargin = ui.dp(layout.gap);
         addView(shortcuts(), shortcuts);
-        refreshTime();
-        refreshClockDate();
+    }
+
+    private ScrollView addLandscape(View notes, View books) {
+        int gap = ui.dp(layout.gap);
+        LinearLayout dates = ui.column();
+        dates.addView(clockCard, new LinearLayout.LayoutParams(0, 0));
+        LinearLayout.LayoutParams calendar = new LinearLayout.LayoutParams(-1, 0);
+        calendar.topMargin = gap;
+        dates.addView(planner.calendar, calendar);
+        LinearLayout.LayoutParams apps = new LinearLayout.LayoutParams(-1, recentAppIconSize() + 2 * ui.dp(4));
+        apps.topMargin = gap;
+        dates.addView(recentAppStrip, apps);
+        ScrollView dateColumn = new ScrollView(host);
+        dateColumn.setOverScrollMode(OVER_SCROLL_NEVER);
+        dateColumn.addView(dates, new ScrollView.LayoutParams(-1, -2));
+
+        LinearLayout documents = ui.column();
+        addTile(documents, notes, true, 1.1f);
+        addTile(documents, books, true, 1);
+        LinearLayout main = ui.row();
+        main.addView(dateColumn, new LinearLayout.LayoutParams(0, -1));
+        addTile(main, documents, false, 1);
+        addFixedTile(main, plannerColumn());
+        LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(SHORTCUT_RAIL_WIDTH), -1);
+        rail.setMarginStart(gap);
+        main.addView(shortcuts(), rail);
+        addView(main, new LinearLayout.LayoutParams(-1, -1));
+        return dateColumn;
+    }
+
+    private LinearLayout plannerColumn() {
+        LinearLayout planners = ui.column();
+        addTile(planners, planner.agenda, true, 1.1f);
+        addTile(planners, planner.tasks, true, 1);
+        return planners;
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (landscape) sizeLandscapeDates(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+        super.onMeasure(widthSpec, heightSpec);
+    }
+
+    private void sizeLandscapeDates(int width, int height) {
+        int gap = ui.dp(layout.gap);
+        int horizontalPadding = getPaddingLeft() + getPaddingRight();
+        int portraitShortcutHeight = shortcutHeight(portraitCompact);
+        if (!singlePortraitShortcutRow) portraitShortcutHeight = 2 * portraitShortcutHeight + ui.dp(SHORTCUT_GAP);
+        // Offset the measured dashboard height by the change in usable display height on rotation.
+        int portraitCardHeight = Math.max(0, height + portraitHeightDifference - getPaddingTop()
+            - getPaddingBottom() - portraitShortcutHeight - 3 * gap);
+        int portraitCardWidth = Math.max(0, portraitWidth - horizontalPadding - gap);
+        int clockWidth, calendarWidth, clockHeight, calendarHeight;
+        if (layout.plannerColumn) {
+            clockWidth = calendarWidth = Math.max(0, portraitCardWidth - ui.dp(layout.stickerWidth));
+            clockHeight = (int) (portraitCardHeight * PORTRAIT_CLOCK_WEIGHT
+                / (PORTRAIT_CLOCK_WEIGHT + PORTRAIT_CALENDAR_WEIGHT + PORTRAIT_RECENTS_WEIGHT));
+            calendarHeight = (int) ((portraitCardHeight - clockHeight) * PORTRAIT_CALENDAR_WEIGHT
+                / (PORTRAIT_CALENDAR_WEIGHT + PORTRAIT_RECENTS_WEIGHT));
+        } else {
+            clockWidth = (int) (portraitCardWidth / (1 + PORTRAIT_CALENDAR_WIDTH_WEIGHT));
+            calendarWidth = portraitCardWidth - clockWidth;
+            clockHeight = calendarHeight = (int) (portraitCardHeight * PORTRAIT_DATE_ROW_WEIGHT
+                / (PORTRAIT_DATE_ROW_WEIGHT + PORTRAIT_PLANNER_ROW_WEIGHT + PORTRAIT_RECENT_ROW_WEIGHT));
+        }
+        // Keep both the date cards and document list usable when the window is too narrow.
+        int available = Math.max(0, width - horizontalPadding - 3 * gap
+            - ui.dp(layout.stickerWidth) - ui.dp(SHORTCUT_RAIL_WIDTH));
+        int dateWidth = Math.min(Math.max(clockWidth, calendarWidth), Math.max(available / 2, available - ui.dp(96)));
+        landscapeDates.getLayoutParams().width = dateWidth;
+        clockCard.getLayoutParams().width = Math.min(clockWidth, dateWidth);
+        clockCard.getLayoutParams().height = clockHeight;
+        planner.calendar.getLayoutParams().height = calendarHeight;
+    }
+
+    boolean scrollsRecentAppsAt(float x, float y) {
+        if (!landscape || !recentAppStrip.isShown()
+                || !(recentAppStrip.canScrollHorizontally(-1) || recentAppStrip.canScrollHorizontally(1))) return false;
+        Rect bounds = new Rect();
+        if (!recentAppStrip.getGlobalVisibleRect(bounds)) return false;
+        int[] location = new int[2];
+        recentAppStrip.getRootView().getLocationOnScreen(location);
+        bounds.offset(location[0], location[1]);
+        return bounds.contains((int) x, (int) y);
     }
 
     void show() {
@@ -248,8 +355,14 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private LinearLayout titledCard(int title) {
         LinearLayout card = ui.card();
         boolean tight = compact || !landscape;
-        if (tight) card.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
-        card.addView(ui.title(title), new LinearLayout.LayoutParams(-1, ui.dp(tight ? 25 : 28)));
+        int verticalPadding = ui.dp(tight ? 8 : 12);
+        card.setPadding(ui.dp(10), verticalPadding, ui.dp(10), verticalPadding);
+        TextView heading = ui.title(title);
+        if (landscape) {
+            heading.setMaxLines(2);
+            heading.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP);
+        }
+        card.addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(tight ? 25 : 28)));
         return card;
     }
 
@@ -277,8 +390,9 @@ final class NotebookDesktopDashboard extends LinearLayout {
         List<NotebookDesktopApps.Entry> recent = apps.recent();
         if (recent.equals(shownApps)) return;
         shownApps = recent;
-        recentAppRows.removeAllViews();
-        recentAppRail.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
+        recentAppIcons.removeAllViews();
+        recentAppStrip.setVisibility(recent.isEmpty() ? GONE : VISIBLE);
+        int size = recentAppIconSize();
         for (NotebookDesktopApps.Entry app : recent) {
             ImageView icon = new ImageView(host);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -288,10 +402,12 @@ final class NotebookDesktopDashboard extends LinearLayout {
             icon.setContentDescription(app.title);
             icon.setFocusable(true);
             icon.setOnClickListener(view -> apps.open(app));
-            recentAppRows.addView(icon, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 42 : 46)));
+            recentAppIcons.addView(icon, new LinearLayout.LayoutParams(landscape ? size : -1, size));
         }
-        recentAppRail.scrollTo(0, 0);
+        recentAppStrip.scrollTo(0, 0);
     }
+
+    private int recentAppIconSize() { return ui.dp(compact ? 42 : 46); }
 
     private View clock() {
         LinearLayout card = ui.card();
@@ -300,7 +416,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         clockTime.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         clockTime.setMaxLines(1);
         clockTime.setAutoSizeTextTypeUniformWithConfiguration(18, 59, 1, TypedValue.COMPLEX_UNIT_SP);
-        card.addView(clockTime, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 62 : 84)));
+        card.addView(clockTime, new LinearLayout.LayoutParams(-1, ui.dp(portraitCompact ? 62 : 84)));
         View line = ui.rule();
         LinearLayout.LayoutParams underline = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(1));
         underline.topMargin = ui.dp(3);
@@ -342,12 +458,13 @@ final class NotebookDesktopDashboard extends LinearLayout {
         chats.setOnLongClickListener(view -> { host.openChatChooser(view); return true; });
         View settings = shortcut(R.string.desktop_app_settings, R.drawable.desktop_settings,
             () -> host.openTool(NotebookSettingsActivity.class));
-        if (getResources().getConfiguration().screenWidthDp >= 660)
-            return rowOfShortcuts(library, newNote, books, browser, files, websites, chats, settings);
+        View[] buttons = {library, newNote, books, browser, files, websites, chats, settings};
+        if (landscape) return columnOfShortcuts(buttons);
+        if (singlePortraitShortcutRow) return rowOfShortcuts(buttons);
         LinearLayout strip = ui.column();
         strip.addView(rowOfShortcuts(library, newNote, books, browser));
         LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
-        spacing.topMargin = ui.dp(8);
+        spacing.topMargin = ui.dp(SHORTCUT_GAP);
         strip.addView(rowOfShortcuts(files, websites, chats, settings), spacing);
         return strip;
     }
@@ -374,30 +491,39 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private View rowOfShortcuts(View... buttons) {
         LinearLayout row = ui.row();
         for (View button : buttons) {
-            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, ui.dp(compact ? 58 : 66), 1);
-            if (row.getChildCount() != 0) cell.setMarginStart(ui.dp(8));
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, shortcutHeight(compact), 1);
+            if (row.getChildCount() != 0) cell.setMarginStart(ui.dp(SHORTCUT_GAP));
             row.addView(button, cell);
         }
         return row;
     }
 
-    private LinearLayout clockAndCalendar(View clock) {
-        LinearLayout row = ui.row();
-        addTile(row, clock, false, 1);
-        addTile(row, planner.calendar, false, 1.4f);
-        return row;
+    private View columnOfShortcuts(View[] buttons) {
+        ScrollView rail = new ScrollView(host);
+        rail.setFillViewport(true);
+        rail.setOverScrollMode(OVER_SCROLL_NEVER);
+        LinearLayout strip = ui.column();
+        for (View button : buttons) {
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(-1, shortcutHeight(compact), 1);
+            if (strip.getChildCount() != 0) cell.topMargin = ui.dp(SHORTCUT_GAP);
+            strip.addView(button, cell);
+        }
+        rail.addView(strip, new ScrollView.LayoutParams(-1, -2));
+        return rail;
     }
+
+    private int shortcutHeight(boolean tight) { return ui.dp(tight ? 58 : 66); }
 
     private LinearLayout recentDocuments(View notes, View books) {
         LinearLayout recents = ui.row();
-        boolean stacked = layout.plannerColumn && !landscape;
+        boolean stacked = layout.plannerColumn;
         LinearLayout documents = stacked ? ui.column() : ui.row();
         addTile(documents, notes, stacked, 1);
         addTile(documents, books, stacked, 1);
         addTile(recents, documents, false, 1);
         LinearLayout.LayoutParams rail = new LinearLayout.LayoutParams(ui.dp(compact ? 48 : 54), -1);
         rail.setMarginStart(ui.dp(layout.gap));
-        recents.addView(recentAppRail, rail);
+        recents.addView(recentAppStrip, rail);
         return recents;
     }
 
