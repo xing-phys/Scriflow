@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.0-rc.1 — Scriflow Home and calligraphy (2026-12-10)
+
+- In landscape, use a shortcut rail on the right, side-by-side recent notes and ebooks, and an icon strip for recent apps.
+- Read the analog dial and digital time with smaller seconds in both orientations. The dial sits above the time in landscape and beside it in portrait.
+- Chalk lettering appears in the Scriflow wordmark, desktop card titles, and English date labels. Calendar day numbers are handwritten.
+- Choose 米芾, 颜真卿, or 赵孟頫 for lunar dates, festivals, and solar terms. The calendar grid has its own setting with a Plain option.
+- Android versionCode 172. [Release notes](docs/releases/0.54.0-rc.1.md).
+
 ## 0.53.0-rc.1 — Floating keyboard and Chinese handwriting (2026-12-09)
 
 - Move the compact keyboard anywhere within Scriflow and switch between English, Chinese Pinyin, and Chinese handwriting.
