@@ -70,12 +70,12 @@ tasks.register('prepareMarkdownAssets', Exec) {
     inputs.files rootProject.file('scripts/build-markdown-assets.sh'), rootProject.file('scripts/build-markdown-assets.cjs')
     outputs.dir markdownAssets
 }
-tasks.register('prepareLicenseAssets', Copy) {
+tasks.register('prepareLicenseAssets', Sync) {
     from rootProject.file('LICENSE')
     from rootProject.file('LICENSE-ICON.md')
     from(rootProject.file('licenses')) {
         include 'pdfbox-android-*', 'bouncycastle-*', 'androidsvg-*', 'geckoview-*', 'deepseek-chat-demo-*', 'aosp-pinyin-*', 'frequencywords-*',
-            'paddleocr-*', 'onnxruntime-*', 'ma-shan-zheng-OFL.txt'
+            'paddleocr-*', 'onnxruntime-*'
     }
     into licenseAssets
 }

@@ -1,51 +1,67 @@
 #!/usr/bin/env python3
-"""Generate the lunar brush font subset and the original SVG lettering."""
-import argparse
-from hashlib import sha256
+"""Rebuild Scriflow’s lunar brush font and SVG lettering with FontTools."""
 from math import ceil, cos, dist, hypot, radians, sin
 from pathlib import Path
 from random import Random
 import xml.etree.ElementTree as ET
 
-from fontTools import subset
+from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.bezierTools import cubicPointAtT, linePointAtT, quadraticPointAtT
+from fontTools.misc.timeTools import timestampSinceEpoch
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
-from fontTools.ttLib import TTFont
 
 
 ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "app/src/main/res"
 JAVA = ROOT / "app/src/main/java/org/eink/inkprobe/notebook"
 SVG = "http://www.w3.org/2000/svg"
-BRUSH_FONT_SHA256 = "6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb"
+LUNAR_GLYPHS = Path(__file__).with_name("desktop-lunar-glyphs.svg")
 
 
-def verify(path, checksum):
-    if sha256(path.read_bytes()).hexdigest() != checksum:
-        raise SystemExit(f"Unexpected SHA-256 for {path}; use the pinned source in THIRD_PARTY_NOTICES.md.")
+def lunar_font(characters):
+    source = ET.parse(LUNAR_GLYPHS).getroot()
+    artwork = {glyph.attrib["id"]: glyph for glyph in source.findall(f"{{{SVG}}}g")}
+    cmap = {ord(character): f"uni{ord(character):04X}" for character in sorted(characters)}
+    missing = [chr(code) for code, name in cmap.items() if name not in artwork]
+    if missing:
+        raise SystemExit(f"Missing lunar brush glyphs: {''.join(missing)}")
 
+    glyphs = {name: TTGlyphPen(None).glyph() for name in (".notdef", "space")}
+    metrics = {".notdef": (1000, 0), "space": (240, 0)}
+    for name in cmap.values():
+        contour = artwork[name].find(f"{{{SVG}}}path").attrib["d"]
+        pen = TTGlyphPen(None)
+        # The 1000-unit artwork cells use a downward axis and a baseline at 880.
+        parse_path(contour, TransformPen(Cu2QuPen(pen, max_err=1.0), (1, 0, 0, -1, 0, 880)))
+        glyph = pen.glyph()
+        glyph.recalcBounds(None)
+        glyphs[name] = glyph
+        metrics[name] = (int(artwork[name].attrib["data-advance"]), glyph.xMin)
 
-def font_subset(source, characters, family, destination):
-    with TTFont(source, recalcTimestamp=False) as font:
-        missing = sorted(set(characters) - {chr(code) for code in font.getBestCmap()})
-        if missing:
-            raise SystemExit(f"Missing glyphs in {source}: {''.join(missing)}")
-        options = subset.Options()
-        options.name_IDs = ["*"]
-        options.name_languages = ["*"]
-        subsetter = subset.Subsetter(options=options)
-        subsetter.populate(text=characters)
-        subsetter.subset(font)
-        names = font["name"]
-        postscript = family.replace(" ", "")
-        replaced_ids = {1, 2, 3, 4, 6, 16, 17, 18, 20, 21, 22, 25}
-        names.names = [record for record in names.names if record.nameID not in replaced_ids]
-        for key, value in ((1, family), (2, "Regular"), (3, postscript), (4, family), (6, postscript)):
-            names.setName(value, key, 3, 1, 0x409)
-        font.save(destination)
+    ascent, descent = 880, -120
+    family = "Scriflow Lunar Calligraphy"
+    font = FontBuilder(1000, isTTF=True)
+    epoch = timestampSinceEpoch(0)
+    font.setupHead(created=epoch, modified=epoch)
+    font.font.recalcTimestamp = False
+    font.setupGlyphOrder(list(glyphs))
+    font.setupCharacterMap({ord(" "): "space", **cmap})
+    font.setupGlyf(glyphs)
+    font.setupHorizontalMetrics(metrics)
+    font.setupHorizontalHeader(ascent=ascent, descent=descent)
+    font.setupNameTable({"familyName": family, "styleName": "Regular",
+                         "fullName": family, "psName": "ScriflowLunarCalligraphy",
+                         "uniqueFontIdentifier": "ScriflowLunarCalligraphy-2.0"})
+    font.setupOS2(version=4, sTypoAscender=ascent, sTypoDescender=descent,
+                  usWinAscent=ascent, usWinDescent=-descent, fsSelection=0xC0)
+    font.setupPost()
+    font.save(RES / "font/scriflow_lunar_calligraphy.ttf")
 
 
 # Hand-drawn centerlines for each letter and swash. The points share one
@@ -220,16 +236,11 @@ def dial_numerals():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("brush_font", type=Path)
-    args = parser.parse_args()
-    verify(args.brush_font, BRUSH_FONT_SHA256)
     lunar_source = "".join((JAVA / name).read_text() for name in (
         "NotebookDesktopLunarCalendar.java", "NotebookDesktopClock.java",
     ))
     han = {character for character in lunar_source if "\u3400" <= character <= "\u9fff"}
-    font_subset(args.brush_font, " " + "".join(sorted(han)), "Scriflow Lunar Calligraphy",
-                RES / "font/scriflow_lunar_calligraphy.ttf")
+    lunar_font(han)
     dial_numerals()
     wordmark()
     print(f"Generated the calligraphic dial, {len(han)} lunar glyphs, and the Scriflow SVG wordmark.")

@@ -5,15 +5,6 @@ Scriflow icon and derived branding are excluded from MIT and have a separate
 [rights notice](LICENSE-ICON.md). The third-party files below retain their
 upstream licenses and notices.
 
-## Desktop calligraphy
-
-The Home clock’s Chinese lunar dates, holidays and solar terms use a renamed
-subset of [Ma Shan Zheng’s brush calligraphy](https://github.com/google/fonts/blob/1179807583d55291a13604e30b6affd988d08bb4/ofl/mashanzheng/MaShanZheng-Regular.ttf)
-under the [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt). To
-regenerate the subset and Scriflow’s original dial and wordmark lettering, pass
-the pinned font file to `python3 tools/build-desktop-lettering.py` with FontTools
-installed.
-
 ## Offline Pinyin dictionary
 
 The keyboard bundles a UTF-8, frequency-sorted conversion of the Android Open
