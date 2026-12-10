@@ -10,6 +10,10 @@ dependencies {
 
 def appVersion = new Properties()
 file('version.properties').withInputStream { appVersion.load(it) }
+def releaseAbi = providers.gradleProperty('scriflowReleaseAbi').getOrElse('universal')
+if (!(releaseAbi in ['universal', 'arm64-v8a'])) {
+    throw new GradleException('scriflowReleaseAbi must be universal or arm64-v8a.')
+}
 def releaseEnvironment = [
     storeFile: 'SCRIFLOW_KEYSTORE',
     keyAlias: 'SCRIFLOW_KEY_ALIAS',
@@ -115,8 +119,11 @@ android {
             // Firmware reflection must remain intact. No credentials produces an unsigned APK.
             debuggable false
             minifyEnabled false
-            // Owner APK targets ARM tablets; emulator libraries remain in debug builds.
-            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+            // Emulator libraries remain in debug builds.
+            ndk {
+                abiFilters 'arm64-v8a'
+                if (releaseAbi == 'universal') abiFilters 'armeabi-v7a'
+            }
             if (signingRequested) signingConfig signingConfigs.publicRelease
         }
     }
@@ -130,7 +137,18 @@ android {
     }
     buildFeatures { buildConfig false }
     androidResources { noCompress += 'onnx' }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        dex { useLegacyPackaging = true }
+        jniLibs { useLegacyPackaging = true }
+        // PDFBox uses Bouncy Castle but has no callers for the Picnic or SIKE tables.
+        resources.excludes += [
+            'org/bouncycastle/pqc/crypto/picnic/lowmc.properties',
+            'org/bouncycastle/pqc/crypto/sike/p434.properties',
+            'org/bouncycastle/pqc/crypto/sike/p503.properties',
+            'org/bouncycastle/pqc/crypto/sike/p610.properties',
+            'org/bouncycastle/pqc/crypto/sike/p751.properties',
+        ]
+    }
     sourceSets.main.assets.srcDir(licenseAssets.get().asFile)
     sourceSets.main.assets.srcDir(markdownAssets.get().asFile)
     sourceSets.main.assets.srcDir(browserAssets.get().asFile)

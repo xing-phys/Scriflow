@@ -484,9 +484,13 @@ and [Android versioning](https://developer.android.com/studio/publish/versioning
    The helper runs release lint and assembly, copies the candidate privately,
    verifies those exact bytes and the configured signing certificate, then
    stages a versioned APK and SHA-256 checksum under
-   `build/releases/`. For this release these are `scriflow-0.41.0-alpha.1.apk` and
-   `scriflow-0.41.0-alpha.1.apk.sha256`. Debugging is disabled, diagnostic screens are
-   absent from the manifest, and only the library and PDF import are exported.
+   `build/releases/`. The default build contains ARM64 and 32-bit ARM libraries
+   and produces `scriflow-<version>.apk` and `scriflow-<version>.apk.sha256`.
+
+   Stage the smaller companion with `./scripts/build-release.sh --arm64` (add
+   `--offline` as needed). It uses the same release version, increased
+   `versionCode`, and signing certificate, and produces
+   `scriflow-<version>-arm64-v8a.apk` and its matching `.apk.sha256`.
 
 4. Compare the printed signer certificate SHA-256 with the intended permanent
    certificate. For later builds, pin that known digest during verification:
@@ -496,9 +500,10 @@ and [Android versioning](https://developer.android.com/studio/publish/versioning
    (cd build/releases && sha256sum -c scriflow-0.41.0-alpha.1.apk.sha256)
    ```
 
-   Substitute the current version and the actual known digest. The APK file's
-   SHA-256 checksum and the signer's certificate SHA-256 identify different
-   things; publish both clearly in the release notes.
+   Substitute the current version and the actual known digest. For the
+   companion APK, use its filename and pass `--abi arm64-v8a` to the verifier.
+   Include each APK checksum and the common signer certificate digest in the
+   release notes.
 
 The verifier checks version, application ID, API 29, Scriflow label/icon,
 the exact networking/storage/Gecko/AndroidX permission set, disabled cleartext traffic
@@ -704,8 +709,8 @@ Mark a GitHub development or beta release as a **pre-release** and use its full 
 tag and title, such as `v0.29.0-dev.2`. This identifies it as a test build
 without changing the ordinary APK installation process.
 
-When publishing is explicitly authorized, attach only the accepted signed APK
-and its checksum to the release, document its signer certificate, compatibility,
-installation/backup procedure and known limits, and add the real release link
-to the README. Keep the permanent signing key private. The local build helper
-performs none of those publishing actions.
+When publishing is explicitly authorized, attach the accepted signed universal
+APK and its checksum. Publish any accepted ARM64 companion and its checksum
+alongside that pair. Document the signer certificate, compatibility,
+installation and backup procedure, and known limits. Add the release link to
+the README. Keep the permanent signing key private.

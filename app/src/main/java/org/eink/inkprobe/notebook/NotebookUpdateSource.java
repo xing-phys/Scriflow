@@ -18,15 +18,44 @@ import org.xml.sax.helpers.DefaultHandler;
 
 /** Restrict update metadata to this project's release assets and HTTPS CDN redirects. */
 final class NotebookUpdateSource {
+    private static final String GITHUB = "https://github.com";
     private static final String RELEASE_PATH = "/xing-phys/Scriflow/releases";
-    private static final String RELEASES = "https://github.com" + RELEASE_PATH;
+    private static final String RELEASES = GITHUB + RELEASE_PATH;
     static final String STABLE = RELEASES + "/latest", FEED = RELEASES + ".atom";
     private static final String ATOM = "http://www.w3.org/2005/Atom";
     private static final Pattern CHECKSUM = Pattern.compile("(?i)^([0-9a-f]{64})[ \\t]+\\*?([^\\r\\n]+)[\\r\\n]*$");
     private NotebookUpdateSource() { }
-    static String apkName(String version) { return "scriflow-" + version + ".apk"; }
-    static String asset(NotebookReleaseVersion version, boolean checksum) {
-        return RELEASES + "/download/v" + version.value + "/" + apkName(version.value) + (checksum ? ".sha256" : "");
+
+    enum Apk {
+        UNIVERSAL(""), ARM64("-arm64-v8a");
+
+        private final String suffix;
+
+        Apk(String suffix) { this.suffix = suffix; }
+
+        String fileName(String version) { return "scriflow-" + version + suffix + ".apk"; }
+
+        private String path(String version, boolean checksum) {
+            return RELEASE_PATH + "/download/v" + version + "/" + fileName(version) + (checksum ? ".sha256" : "");
+        }
+
+        String asset(NotebookReleaseVersion version, boolean checksum) {
+            return GITHUB + path(version.value, checksum);
+        }
+
+        String checksum(String text, NotebookReleaseVersion version) {
+            if (text == null || text.length() > 1024) return null;
+            Matcher match = CHECKSUM.matcher(text);
+            return match.matches() && match.group(2).equals(fileName(version.value))
+                ? match.group(1).toLowerCase(Locale.ROOT) : null;
+        }
+    }
+
+    static Apk[] apkChoices(String[] supportedAbis) {
+        for (String abi : supportedAbis) {
+            if ("arm64-v8a".equals(abi)) return new Apk[]{Apk.ARM64, Apk.UNIVERSAL};
+        }
+        return new Apk[]{Apk.UNIVERSAL};
     }
     static NotebookReleaseVersion tag(String url) {
         if (url == null) return null;
@@ -69,9 +98,9 @@ final class NotebookUpdateSource {
         }
         return releases;
     }
-    static boolean releaseAsset(String url, String version, boolean checksum) {
+    static boolean releaseAsset(String url, String version, Apk apk, boolean checksum) {
         if (NotebookReleaseVersion.parse(version)==null) return false;
-        String expected=RELEASE_PATH+"/download/v"+version+"/"+apkName(version)+(checksum?".sha256":"");
+        String expected=apk.path(version, checksum);
         try {
             URI uri=new URI(url);
             return "https".equalsIgnoreCase(uri.getScheme()) && "github.com".equalsIgnoreCase(uri.getHost())
@@ -87,10 +116,5 @@ final class NotebookUpdateSource {
                 && uri.getUserInfo()==null && uri.getFragment()==null
                 && (host.equals("github.com")||host.equals("release-assets.githubusercontent.com")||host.equals("objects.githubusercontent.com"));
         } catch(Exception invalid){return false;}
-    }
-    static String checksum(String text,String version) {
-        if(text==null||text.length()>1024||NotebookReleaseVersion.parse(version)==null)return null;
-        Matcher match=CHECKSUM.matcher(text);
-        return match.matches() && match.group(2).equals(apkName(version)) ? match.group(1).toLowerCase(Locale.ROOT) : null;
     }
 }

@@ -417,12 +417,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('apk', type=Path)
     parser.add_argument('--variant', choices=('debug', 'release'), default='release')
+    parser.add_argument('--abi', choices=('universal', 'arm64-v8a'), default='universal',
+                        help='Expected release APK architecture coverage (default: universal ARM).')
     parser.add_argument('--signature', choices=('signed', 'unsigned'), default='signed')
     parser.add_argument('--aapt', help='Path to Android SDK Build Tools aapt.')
     parser.add_argument('--apksigner', help='Path to Android SDK Build Tools apksigner.')
     parser.add_argument('--version-properties', type=Path, default=ROOT / 'app/version.properties')
     parser.add_argument('--certificate-sha256', help='Expected release signer certificate SHA-256 (optional).')
     args = parser.parse_args()
+    if args.variant == 'debug' and args.abi != 'universal':
+        parser.error('--abi arm64-v8a requires --variant release')
+    required_abis = {'arm64-v8a'}
+    if args.abi == 'universal':
+        required_abis.add('armeabi-v7a')
     try:
         require(args.apk.is_file(), f'APK not found: {args.apk}')
         aapt = find_tool('aapt', args.aapt)
@@ -432,6 +439,10 @@ def main():
         manifest = parse_manifest(run([aapt, 'dump', 'xmltree', str(args.apk), 'AndroidManifest.xml']).stdout)
         verify_manifest(manifest, badging, args.variant, version)
         with zipfile.ZipFile(args.apk) as package:
+            if args.variant == 'release':
+                packaged_abis = {name.split('/')[1] for name in package.namelist() if name.startswith('lib/')}
+                require(packaged_abis == required_abis,
+                        f'Expected release ABIs {sorted(required_abis)}, found {sorted(packaged_abis)}.')
             require('assets/LICENSE' in package.namelist(), 'APK is missing its MIT license notice.')
             for name in ('index.html', 'viewer.js', 'viewer.css'):
                 require(package.read('assets/cast/' + name) == (ROOT / 'app/src/main/assets/cast' / name).read_bytes(),
@@ -458,7 +469,7 @@ def main():
                         'Packaged keyboard asset differs from its source: ' + name)
             require(package.getinfo('assets/handwriting/PP-OCRv6_small_rec.onnx').compress_type == zipfile.ZIP_STORED,
                     'The handwriting model must be stored for memory-mapped loading.')
-            for abi in ('arm64-v8a', 'armeabi-v7a'):
+            for abi in sorted(required_abis):
                 for library in ('libonnxruntime.so', 'libonnxruntime4j_jni.so'):
                     require(f'lib/{abi}/{library}' in package.namelist(), f'Handwriting runtime missing for {abi}: {library}')
             require('assets/markdown-assets.sha256.json' in package.namelist(), 'APK is missing its offline Markdown assets.')
@@ -505,12 +516,11 @@ def main():
                 require('assets/' + name in package.namelist(), 'Missing browser engine notice: ' + name)
                 require(package.read('assets/' + name) == (ROOT / 'licenses' / name).read_bytes(),
                         'Packaged browser engine notice differs from the reviewed file: ' + name)
-            require(any(name.startswith('lib/arm64-v8a/') and name.endswith('/libxul.so') for name in package.namelist()),
-                    'APK is missing the bundled ARM64 browser engine.')
+            browser_abis = required_abis if args.variant == 'release' else {'arm64-v8a'}
+            for abi in sorted(browser_abis):
+                require(f'lib/{abi}/libxul.so' in package.namelist(), f'APK is missing the bundled browser engine for {abi}.')
             if args.variant == 'release':
                 require(not any(name.startswith('assets/browser-data-fixture/') for name in package.namelist()), 'Release APK contains the browser data test extension.')
-                require({name.split('/')[1] for name in package.namelist() if name.startswith('lib/')} == {'arm64-v8a', 'armeabi-v7a'},
-                        'Owner release must contain only the supported ARM engine libraries.')
         certificate = verify_signature(args.apk, apksigner, args.signature, args.certificate_sha256)
         print(f'Verified {args.apk}: Scriflow {version[0]} ({version[1]}), {args.variant}, {args.signature}.')
         print('Package, API level, permissions, launcher, and component exposure are correct.')

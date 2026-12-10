@@ -7,6 +7,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -33,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import javax.net.ssl.HttpsURLConnection;
+import org.eink.inkprobe.notebook.NotebookUpdateSource.Apk;
 
 /** Public GitHub release checks and individually verified, private installer downloads. */
 final class NotebookUpdates {
@@ -42,8 +44,17 @@ final class NotebookUpdates {
         Snapshot(Phase p,String m,String a,String r,long b,long t,long code){phase=p;message=m;available=a;ready=r;bytes=b;total=t;readyCode=code;}
     }
     private static final class Release {
-        final NotebookReleaseVersion version; final String apk,checksum,digest; final long size;
-        Release(NotebookReleaseVersion version,String apk,String checksum,String digest,long size){this.version=version;this.apk=apk;this.checksum=checksum;this.digest=digest;this.size=size;}
+        final NotebookReleaseVersion version;
+        final Apk apk;
+        final String digest;
+        final long size;
+
+        Release(NotebookReleaseVersion version, Apk apk, String digest, long size) {
+            this.version = version;
+            this.apk = apk;
+            this.digest = digest;
+            this.size = size;
+        }
     }
     private static final long MAX_APK=1024L*1024*1024;
     private static NotebookUpdates instance;
@@ -93,7 +104,7 @@ final class NotebookUpdates {
             changed();
         });
     }
-    private Release findUpdate(NotebookReleaseVersion installed, boolean previews) throws IOException {
+    private static Release findUpdate(NotebookReleaseVersion installed, boolean previews) throws IOException {
         TreeSet<NotebookReleaseVersion> candidates = new TreeSet<>(Collections.reverseOrder());
         IOException feedFailure = null, stableFailure = null;
         if (previews) {
@@ -107,27 +118,34 @@ final class NotebookUpdates {
             if (!previews) throw error;
             stableFailure = error;
         }
+        Apk[] choices = NotebookUpdateSource.apkChoices(Build.SUPPORTED_ABIS);
         for (NotebookReleaseVersion version : candidates) {
             if (version.compareTo(installed) <= 0) break;
-            try {
-                String apk = NotebookUpdateSource.asset(version, false);
-                String checksum = NotebookUpdateSource.asset(version, true);
-                String digest = NotebookUpdateSource.checksum(readText(checksum, 1024), version.value);
-                if (digest == null) throw new IOException("The release checksum is invalid.");
-                HttpURLConnection connection = open(apk, "HEAD");
-                long size;
-                try { size = connection.getContentLengthLong(); }
-                finally { connection.disconnect(); }
-                if (size == 0 || size > MAX_APK) throw new IOException("The installer size is invalid.");
-                return new Release(version, apk, checksum, digest, size);
-            } catch (HttpStatus unavailable) {
-                if (unavailable.code != 404) throw unavailable;
-                // A published tag may still be waiting for its two release assets.
+            for (Apk apk : choices) {
+                try {
+                    return probeInstaller(version, apk);
+                } catch (HttpStatus unavailable) {
+                    if (unavailable.code != 404) throw unavailable;
+                    // Try the next compatible package if either asset is missing.
+                }
             }
         }
         if (feedFailure != null) throw feedFailure;
         if (stableFailure != null) throw stableFailure;
         return null;
+    }
+
+    private static Release probeInstaller(NotebookReleaseVersion version, Apk apk) throws IOException {
+        String digest = apk.checksum(readText(apk.asset(version, true), 1024), version);
+        if (digest == null) throw new IOException("The release checksum is invalid.");
+        HttpURLConnection connection = open(apk.asset(version, false), "HEAD");
+        try {
+            long size = connection.getContentLengthLong();
+            if (size == 0 || size > MAX_APK) throw new IOException("The installer size is invalid.");
+            return new Release(version, apk, digest, size);
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private static NotebookReleaseVersion stableRelease() throws IOException {
@@ -161,10 +179,10 @@ final class NotebookUpdates {
             // PackageManager inspects only paths ending in .apk, even before publication.
             partial=new File(directory,"partial-"+release.version.value+".apk");
             if(!preferences.edit().putString("partial",partial.getName()).commit())throw new IOException("Cannot record the update download.");
-            String expected=NotebookUpdateSource.checksum(readText(release.checksum,1024),release.version.value);
+            String expected = release.apk.checksum(readText(release.apk.asset(release.version, true), 1024), release.version);
             if(expected==null||!release.digest.equals(expected))throw new IOException("The release checksum is invalid.");
             MessageDigest digest=sha256();long count=0,last=0;
-            HttpURLConnection connection=open(release.apk);
+            HttpURLConnection connection=open(release.apk.asset(release.version, false));
             try(InputStream in=connection.getInputStream();FileOutputStream out=new FileOutputStream(partial)){
                 long responseSize = connection.getContentLengthLong();
                 long expectedSize = release.size > 0 ? release.size : responseSize;
@@ -186,7 +204,8 @@ final class NotebookUpdates {
             synchronized(lock){phase=Phase.VERIFYING;message="Verifying the installer…";}changed();
             long code=verifyArchive(partial,release.version.value,true);
             if(cancel)throw new InterruptedIOException("Canceled.");
-            File destination=new File(directory,NotebookUpdateSource.apkName(release.version.value));
+            // Use the same private filename for either download so recovery can find it.
+            File destination=new File(directory,Apk.UNIVERSAL.fileName(release.version.value));
             Files.move(partial.toPath(),destination.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);partial=null;
             if(!preferences.edit().putString("readyVersion",release.version.value).putLong("readyCode",code).putString("readySha256",expected).remove("partial").commit())
                 throw new IOException("Could not save the installer record.");
@@ -216,7 +235,7 @@ final class NotebookUpdates {
     File readyFile(){
         synchronized(lock){
             if(NotebookReleaseVersion.parse(ready)==null||readyCode<=0)return null;
-            File file=new File(directory,NotebookUpdateSource.apkName(ready));return file.isFile()?file:null;
+            File file=new File(directory,Apk.UNIVERSAL.fileName(ready));return file.isFile()?file:null;
         }
     }
     void removeInstallers(Consumer<String> callback){
