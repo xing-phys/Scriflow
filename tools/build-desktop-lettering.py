@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild Scriflow’s lunar brush fonts and SVG lettering with FontTools."""
+"""Rebuild Scriflow’s chalk lettering and lunar brush fonts with FontTools."""
 from math import ceil, cos, dist, hypot, radians, sin, tan
 from pathlib import Path
 from random import Random
@@ -48,7 +48,10 @@ def lunar_font(characters, source_name, destination, family, version):
         glyphs[name] = glyph
         metrics[name] = (int(artwork[name].attrib["data-advance"]), glyph.xMin)
 
-    ascent, descent = 880, -120
+    save_font(cmap, glyphs, metrics, family, version, destination)
+
+
+def save_font(cmap, glyphs, metrics, family, version, destination, ascent=880, descent=-120):
     postscript = family.replace(" ", "")
     font = FontBuilder(1000, isTTF=True)
     epoch = timestampSinceEpoch(0)
@@ -151,6 +154,41 @@ HEADING_TITLES = {
     "todo": "To-Do List",
 }
 
+DATE_LETTERS = {
+    "F": (42, ("M2 34 C11 19 32 20 47 23", "M25 23 C24 42 17 73 9 86 Q27 84 42 76",
+               "M11 55 Q25 49 37 52")),
+    "J": (40, ("M10 31 Q22 18 43 23", "M31 24 C29 44 26 77 15 85 C7 91 -2 86 0 76 C2 70 10 72 12 77"
+               " Q24 89 40 76")),
+    "M": (65, ("M0 84 C9 86 16 46 23 25 C25 20 29 21 30 29 L33 73"
+               " C39 62 47 30 57 24 C62 20 60 28 58 35 C54 51 49 83 55 86 Q61 89 65 76",)),
+    "O": (50, ("M40 28 C35 18 21 20 12 35 C0 53 0 77 12 85 C24 93 42 72 47 52"
+               " C51 33 43 24 36 25 C31 26 35 36 43 37",
+               "M26 84 Q39 84 50 76")),
+    "S": (44, ("M38 33 C50 24 35 18 23 23 C10 29 9 42 19 49 C25 54 37 59 37 68"
+               " C36 81 18 91 7 86 C1 83 1 78 7 75 C14 73 22 86 32 84 Q40 82 44 76",)),
+    "W": (63, ("M1 34 C8 22 17 21 16 36 C15 54 8 83 15 86 C23 89 32 56 36 30"
+               " C34 50 27 84 35 87 C46 92 57 56 59 33 C59 27 57 24 54 26",
+               "M50 77 Q56 81 63 76")),
+    "h": (30, ("M0 76 C8 66 18 42 18 27 C18 17 12 18 8 32 C5 45 4 68 4 86"
+               " C10 70 15 58 21 59 C27 59 24 70 22 79 C21 87 26 90 30 76",)),
+    "l": (19, ("M0 76 C7 67 17 41 18 28 C19 17 13 17 9 31 C4 45 1 73 5 82 Q9 93 19 76",)),
+    "m": (43, ("M0 76 Q7 69 8 57 C10 66 5 78 4 87 C11 67 17 57 22 59 C27 61 21 76 20 83"
+               " C28 63 33 57 37 61 C42 66 34 80 37 85 Q40 88 43 76",)),
+    "p": (30, ("M0 76 C5 71 9 63 11 58 C11 72 5 92 3 104",
+               "M8 75 C15 54 24 54 26 63 C29 76 19 89 10 85 C18 86 24 83 30 76")),
+    "r": (22, ("M0 76 C5 71 8 63 9 56 C12 56 10 64 7 74 L5 86 C10 74 13 60 17 62 Q19 64 22 76",)),
+    "u": (29, ("M0 76 Q6 67 11 57 C9 68 3 83 8 87 C15 91 23 71 25 59 C23 70 19 83 23 86 Q27 88 29 76",)),
+    "v": (26, ("M0 76 Q6 67 9 58 C10 63 5 80 10 86 C17 89 24 67 23 59 Q19 65 26 76",)),
+    "y": (30, ("M0 76 Q6 65 11 56 C9 67 3 80 8 85 C14 90 24 72 26 58 C22 77 19 98 12 107"
+               " C4 117 -2 110 4 101 C10 92 24 85 30 76",)),
+}
+
+# English date labels use a subset, with numerals for the calendar year.
+DATE_SAMPLES = (
+    "January February March April May June July August September October November December "
+    "Monday Tuesday Wednesday Thursday Friday Saturday Sunday Today"
+)
+
 
 class ChalkStroke(BasePen):
     """Turn a pen centerline into solid vector chalk with pressure and irregular edges."""
@@ -222,7 +260,7 @@ class ChalkStroke(BasePen):
 
 
 class WordmarkChalkStroke(ChalkStroke):
-    minimum_width = 4.35
+    minimum_width = 4.7
     pressure_slant = .12
     edge_noise = .32
     taper_start = .54
@@ -238,12 +276,14 @@ class WordmarkChalkStroke(ChalkStroke):
 
 
 class HeadingChalkStroke(WordmarkChalkStroke):
-    minimum_width = 5.45
+    minimum_width = 5.95
+
+
+HEADING_LEAN = -tan(radians(5))
 
 
 def headings():
     ET.register_namespace("", SVG)
-    lean = -tan(radians(7))
     for name, title in HEADING_TITLES.items():
         outline, grain = SVGPathPen(None), SVGPathPen(None)
         random = Random(1041)
@@ -251,22 +291,55 @@ def headings():
         for letter in title:
             advance, strokes = HEADING_LETTERS[letter]
             for stroke in strokes:
-                pen = HeadingChalkStroke(outline, grain, 7.4, random)
-                parse_path(stroke, TransformPen(pen, (1, 0, lean, 1, offset - 85 * lean, 0)))
+                pen = HeadingChalkStroke(outline, grain, 7.9, random)
+                parse_path(stroke, TransformPen(pen, (1, 0, HEADING_LEAN, 1, offset - 85 * HEADING_LEAN, 0)))
             offset += advance
         path, dust = outline.getCommands(), grain.getCommands()
         bounds = BoundsPen(None)
         parse_path(path + dust, bounds)
         left, _, right, _ = bounds.bounds
-        width = ceil(right - left) + 4
+        width = ceil((right - left) * 1.045) + 4
         root = ET.Element(f"{{{SVG}}}svg", {
-            "width": str(width), "height": "103", "viewBox": f"{left - 2:.2f} 14 {width} 103",
+            "width": str(width), "height": "103", "viewBox": f"{left * 1.045 - 2:.2f} 14 {width} 103",
         })
         ET.SubElement(root, f"{{{SVG}}}title").text = title
-        ET.SubElement(root, f"{{{SVG}}}path", {"fill": "#000000", "d": path})
-        ET.SubElement(root, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": dust})
+        lettering = ET.SubElement(root, f"{{{SVG}}}g", {"transform": "scale(1.045 1)"})
+        ET.SubElement(lettering, f"{{{SVG}}}path", {"fill": "#000000", "d": path})
+        ET.SubElement(lettering, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": dust})
         ET.indent(root)
         ET.ElementTree(root).write(RES / f"raw/scriflow_heading_{name}.svg", encoding="utf-8", xml_declaration=True)
+
+
+def date_font():
+    forms = {**HEADING_LETTERS, **DATE_LETTERS}
+    digits = "0123456789"
+    alphabet = sorted(set(DATE_SAMPLES + digits) - {" "})
+    glyphs = {name: TTGlyphPen(None).glyph() for name in (".notdef", "space")}
+    metrics = {".notdef": (380, 0), "space": (230, 0)}
+    cmap = {}
+    for letter in alphabet:
+        outline, grain = SVGPathPen(None), SVGPathPen(None)
+        random = Random(ord(letter))
+        if letter in digits:
+            advance, strokes = 40, DIGIT_STROKES[int(letter)]
+            transform = (1.66, 0, 0, 1.87, 3, 29)
+        else:
+            advance, strokes = forms[letter]
+            transform = (1, 0, HEADING_LEAN, 1, -85 * HEADING_LEAN, 0)
+        for stroke in strokes:
+            pen = HeadingChalkStroke(outline, grain, 7.9, random)
+            parse_path(stroke, TransformPen(pen, transform))
+        target = TTGlyphPen(None)
+        parse_path(outline.getCommands() + grain.getCommands(),
+                   TransformPen(target, (10, 0, 0, -10, 0, 860)))
+        glyph = target.glyph()
+        glyph.recalcBounds(None)
+        name = f"uni{ord(letter):04X}"
+        glyphs[name] = glyph
+        metrics[name] = (advance * 10, glyph.xMin)
+        cmap[ord(letter)] = name
+    save_font(cmap, glyphs, metrics, "Scriflow Chalk Dates", "1.0", "scriflow_chalk_dates.ttf",
+              ascent=750, descent=-300)
 
 
 def wordmark():
@@ -278,7 +351,7 @@ def wordmark():
     outline, grain = SVGPathPen(None), SVGPathPen(None)
     random = Random(1041)
     for stroke, width in LETTER_STROKES:
-        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.25, random))
+        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.32, random))
 
     ET.register_namespace("", SVG)
     root = ET.Element(f"{{{SVG}}}svg", {"width": "326", "height": "124", "viewBox": "0 0 326 124"})
@@ -350,7 +423,8 @@ def main():
     dial_numerals()
     wordmark()
     headings()
-    print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, the wordmark, and the headings.")
+    date_font()
+    print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, and the chalk titles and dates.")
 
 
 if __name__ == "__main__":

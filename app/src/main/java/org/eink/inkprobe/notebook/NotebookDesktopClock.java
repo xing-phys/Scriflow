@@ -80,9 +80,11 @@ final class NotebookDesktopClock extends LinearLayout {
         underline.bottomMargin = ui.dp(7);
         details.addView(line, underline);
 
-        weekday = caption(landscape ? 17 : 19);
+        boolean englishDates = "en".equals(locale.getLanguage());
+        weekday = caption((landscape ? 17 : 19) + (englishDates ? 5 : 0));
         weekday.setTextColor(Color.BLACK);
-        weekday.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        weekday.setTypeface(englishDates ? getResources().getFont(R.font.scriflow_chalk_dates)
+            : Typeface.create("serif", Typeface.BOLD));
         details.addView(weekday, new LinearLayout.LayoutParams(-1, -2));
         monthDay = caption(13);
         details.addView(monthDay, new LinearLayout.LayoutParams(-1, -2));

@@ -84,8 +84,10 @@ final class NotebookDesktopPlanner {
         int calendarInset = ui.dp(compact ? 6 : 8);
         calendar.setPaddingRelative(calendarInset, calendarInset, calendarInset, ui.dp(5));
         LinearLayout calendarHeader = ui.row();
-        monthTitle = ui.text("", 17);
-        monthTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        Typeface chalkDates = host.getResources().getFont(R.font.scriflow_chalk_dates);
+        boolean englishDates = "en".equals(locale.getLanguage());
+        monthTitle = ui.text("", englishDates ? 22 : 17);
+        monthTitle.setTypeface(englishDates ? chalkDates : Typeface.DEFAULT_BOLD);
         monthTitle.setAccessibilityHeading(true);
         monthTitle.setSingleLine(true);
         monthTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -95,7 +97,8 @@ final class NotebookDesktopPlanner {
             selected = LocalDate.now();
             showSelection();
         });
-        jumpToday.setTextSize(12);
+        jumpToday.setTypeface(chalkDates);
+        jumpToday.setTextSize(18);
         jumpToday.setBackground(null);
         jumpToday.setPaddingRelative(ui.dp(5), 0, ui.dp(5), 0);
         LinearLayout.LayoutParams todayPosition = new LinearLayout.LayoutParams(-2, calendarHeaderHeight);
