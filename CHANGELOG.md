@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.1-rc.1 — Smaller APK downloads (2026-12-10)
+
+- Compress Android bytecode and omit unused cryptography tables to shrink both APKs.
+- Offer a smaller ARM64 download alongside the universal ARM APK. The in-app updater prefers the ARM64 package on compatible devices when available.
+- Android versionCode 173. [Release notes](docs/releases/0.54.1-rc.1.md).
+
 ## 0.54.0-rc.1 — Scriflow Home and calligraphy (2026-12-10)
 
 - In landscape, use a shortcut rail on the right, side-by-side recent notes and ebooks, and an icon strip for recent apps.
