@@ -65,15 +65,15 @@ Scriflow brings handwriting, documents, books, and the web into one e-ink worksp
 
 Scriflow is developed and physically tested for the **Huawei MatePad Paper HMW-W09**, running **Android 10 / API 29** and firmware **HMW-W09 2.1.0.222(C00E170R1P8)**. Its native handwriting and pressure rendering rely on Huawei APIs supplied by that firmware. Other devices and firmware versions are unverified.
 
-The current release candidate is **0.54.1-rc.1**. It reduces download size and offers
-a smaller ARM64 build alongside the universal ARM build.
+The current release candidate is **0.54.1-rc.1**. Its ARM64 APK is 37.4% smaller
+than the previous release candidate's APK.
 [Release candidate notes](docs/releases/0.54.1-rc.1.md) · [Changelog](CHANGELOG.md)
 
 Scriflow can be your MatePad Paper Home launcher. Open **Settings → Desktop → Default Home app** to choose it. Swipe left from Home and touch and hold an icon on the Apps page to open a floating window. Repeat for another app in portrait or landscape. Android asks you to enable Scriflow’s floating app controls in Accessibility settings. Huawei’s title bar provides Full screen and Close. [Desktop and floating window controls](docs/releases/0.51.0-rc.1.md)
 
 ## Install and update
 
-1. Download the **universal ARM APK**, or choose the smaller **ARM64 APK** if your device supports ARM64 apps. Each download has its own SHA-256 checksum. [Signed 0.54.1-rc.1 downloads](https://github.com/xing-phys/Scriflow/releases/tag/v0.54.1-rc.1)
+1. On a device that supports ARM64 apps, download the signed APK and its SHA-256 checksum. [Signed 0.54.1-rc.1 download](https://github.com/xing-phys/Scriflow/releases/tag/v0.54.1-rc.1)
 2. Open the APK on the tablet and follow Android's installation prompts. To update an existing installation, use an APK signed with the same certificate; do not uninstall the app to update it.
 3. In the RC, open **Settings → About** to see the installed version and check for updates. You can include preview releases and choose whether to delete a downloaded installer after a successful update. Scriflow verifies the download before Android asks you to confirm installation. [Update details](docs/updating.md)
 
