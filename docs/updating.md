@@ -10,9 +10,9 @@ the project's public release feed and select the newest compatible version with
 an APK and matching checksum. These public web endpoints are outside the REST API’s
 unauthenticated request quota.
 
-Devices that support ARM64 prefer the smaller `-arm64-v8a.apk` when the release
-includes that APK and its checksum. The universal APK covers ARM64 and 32-bit ARM
-and also serves versions of Scriflow from before ARM64 downloads were supported.
+New releases use the standard APK filename for the smaller ARM64 build. Older
+versions can find it through **Check for updates** on devices that support ARM64
+apps. The 0.54.1-rc.1 release has separate universal and ARM64 downloads.
 
 When a newer release is available, **Download update** saves its installer in
 Scriflow's private storage. Scriflow checks the published SHA-256 checksum,

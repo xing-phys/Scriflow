@@ -3,11 +3,6 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-apk_abi=universal
-if [[ "${1:-}" == --arm64 ]]; then
-  apk_abi=arm64-v8a
-  shift
-fi
 # Accept a complete old signing environment when no current variable is set.
 # An explicitly empty current variable still requests current configuration.
 current_signing=false
@@ -32,16 +27,15 @@ if [[ -z "${JAVA_HOME:-}" && -x .tools/jdk-17.0.21+9/bin/java ]]; then
   export JAVA_HOME="$ROOT/.tools/jdk-17.0.21+9"
 fi
 python3 scripts/browser_engine.py check
-./gradlew --no-daemon "$@" "-PscriflowReleaseAbi=$apk_abi" :app:lintRelease :app:assembleRelease
+./gradlew --no-daemon "$@" :app:lintRelease :app:assembleRelease
 python3 scripts/browser_engine.py verify
-python3 - "$apk_abi" <<'PY'
+python3 - <<'PY'
 from pathlib import Path
 import hashlib
 import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 
 version = dict(line.split('=', 1) for line in Path('app/version.properties').read_text().splitlines()
@@ -53,9 +47,7 @@ if output_dir is not None and not output_dir.strip():
     raise SystemExit('SCRIFLOW_RELEASE_OUTPUT_DIR must not be empty.')
 directory = Path(output_dir or 'build/releases')
 directory.mkdir(parents=True, exist_ok=True)
-abi = sys.argv[1]
-suffix = '' if abi == 'universal' else '-' + abi
-destination = directory / f'scriflow-{version}{suffix}.apk'
+destination = directory / f'scriflow-{version}.apk'
 fd, temporary = tempfile.mkstemp(prefix='.release-', dir=directory)
 os.close(fd)
 try:
@@ -75,7 +67,7 @@ try:
         raise SystemExit('Configured key does not match the permanent release certificate; no release was staged.')
     subprocess.run([
         'python3', 'scripts/verify-apk.py', temporary, '--variant', 'release',
-        '--abi', abi, '--signature', 'signed', '--certificate-sha256', expected,
+        '--signature', 'signed', '--certificate-sha256', expected,
     ], check=True)
     digest = hashlib.sha256(Path(temporary).read_bytes()).hexdigest()
     os.replace(temporary, destination)

@@ -417,18 +417,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('apk', type=Path)
     parser.add_argument('--variant', choices=('debug', 'release'), default='release')
-    parser.add_argument('--abi', choices=('universal', 'arm64-v8a'), default='universal',
-                        help='Expected release APK architecture coverage (default: universal ARM).')
+    parser.add_argument('--abi', choices=('universal', 'arm64-v8a'),
+                        help='Expected release ABI coverage (default: ARM64).')
     parser.add_argument('--signature', choices=('signed', 'unsigned'), default='signed')
     parser.add_argument('--aapt', help='Path to Android SDK Build Tools aapt.')
     parser.add_argument('--apksigner', help='Path to Android SDK Build Tools apksigner.')
     parser.add_argument('--version-properties', type=Path, default=ROOT / 'app/version.properties')
     parser.add_argument('--certificate-sha256', help='Expected release signer certificate SHA-256 (optional).')
     args = parser.parse_args()
-    if args.variant == 'debug' and args.abi != 'universal':
-        parser.error('--abi arm64-v8a requires --variant release')
+    if args.variant == 'debug' and args.abi is not None:
+        parser.error('--abi requires --variant release')
     required_abis = {'arm64-v8a'}
-    if args.abi == 'universal':
+    if args.variant == 'debug' or args.abi == 'universal':
         required_abis.add('armeabi-v7a')
     try:
         require(args.apk.is_file(), f'APK not found: {args.apk}')
