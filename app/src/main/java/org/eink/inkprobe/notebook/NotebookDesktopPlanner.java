@@ -108,14 +108,16 @@ final class NotebookDesktopPlanner {
         calendar.addView(days, new LinearLayout.LayoutParams(-1, 0, 1));
 
         agenda = card();
-        addHeading(agenda, R.string.desktop_agenda, R.string.desktop_add_agenda, () -> edit(null, selected));
+        addHeading(agenda, R.string.desktop_agenda, R.raw.scriflow_heading_agenda,
+            R.string.desktop_add_agenda, () -> edit(null, selected));
         agendaDate = ui.text("", 13);
         agendaDate.setTextColor(NotebookDesktopUi.MUTED);
         agenda.addView(agendaDate, new LinearLayout.LayoutParams(-1, ui.dp(compact ? 18 : 23)));
         agendaRows = new ItemList(agenda, true);
 
         tasks = card();
-        addHeading(tasks, R.string.desktop_todo, R.string.desktop_add_task, () -> edit(null, null));
+        addHeading(tasks, R.string.desktop_todo, R.raw.scriflow_heading_todo,
+            R.string.desktop_add_task, () -> edit(null, null));
         taskRows = new ItemList(tasks, false);
         showSelection();
     }
@@ -187,10 +189,11 @@ final class NotebookDesktopPlanner {
         shownCounts = agendaDays;
     }
 
-    private void addHeading(LinearLayout target, int title, int addLabel, Runnable add) {
+    private void addHeading(LinearLayout target, int title, int artwork, int addLabel, Runnable add) {
         LinearLayout header = ui.row();
         int size = ui.dp(compact ? 30 : 36);
-        header.addView(ui.title(title), new LinearLayout.LayoutParams(0, size, 1));
+        header.addView(NotebookDesktopArtwork.heading(ui, title, artwork),
+            new LinearLayout.LayoutParams(0, ui.dp(compact ? 24 : 28), 1));
         header.addView(ui.iconButton(NotebookIconDrawable.Icon.PLUS, addLabel, add),
             new LinearLayout.LayoutParams(size, size));
         target.addView(header);

@@ -13,7 +13,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -90,10 +89,10 @@ final class NotebookDesktopDashboard extends LinearLayout {
         int inset = ui.dp(layout.inset);
         setPaddingRelative(inset, ui.dp(2), inset, ui.dp(10));
 
-        LinearLayout notes = titledCard(R.string.desktop_recent_notes);
+        LinearLayout notes = titledCard(R.string.desktop_recent_notes, R.raw.scriflow_heading_recent_notes);
         noteRows = recentRows(notes);
         empty(noteRows, R.string.desktop_recent_notes_empty);
-        LinearLayout books = titledCard(R.string.desktop_recent_ebooks);
+        LinearLayout books = titledCard(R.string.desktop_recent_ebooks, R.raw.scriflow_heading_recent_ebooks);
         ebookRows = recentRows(books);
         empty(ebookRows, R.string.desktop_recent_ebooks_empty);
         recentAppStrip = landscape ? new HorizontalScrollView(host) : new ScrollView(host);
@@ -323,16 +322,12 @@ final class NotebookDesktopDashboard extends LinearLayout {
         return rows;
     }
 
-    private LinearLayout titledCard(int title) {
+    private LinearLayout titledCard(int title, int artwork) {
         LinearLayout card = ui.card();
         boolean tight = compact || !landscape;
         int verticalPadding = ui.dp(tight ? 8 : 12);
         card.setPadding(ui.dp(10), verticalPadding, ui.dp(10), verticalPadding);
-        TextView heading = ui.title(title);
-        if (landscape) {
-            heading.setMaxLines(2);
-            heading.setAutoSizeTextTypeUniformWithConfiguration(10, 16, 1, TypedValue.COMPLEX_UNIT_SP);
-        }
+        View heading = NotebookDesktopArtwork.heading(ui, title, artwork);
         card.addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(tight ? 25 : 28)));
         return card;
     }

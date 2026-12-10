@@ -52,7 +52,7 @@ def positive():tap(lambda n:n.get('resource-id')=='android:id/button1')
 def desktop():
     adb('shell','am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.HOME',
         '-n',PACKAGE+'/.notebook.NotebookDesktopActivity')
-    find(label('Recent ebooks'))
+    find(label('Recent Ebooks'))
 def ebook_root():tap(lambda n:n.get('content-desc')=='Ebooks')
 def frame(name):
     raw=adb('exec-out','run-as',PACKAGE,'cat',name).stdout

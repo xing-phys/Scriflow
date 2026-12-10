@@ -42,8 +42,8 @@
     <string name="desktop_lunar_zhao">赵孟頫 · 行楷</string>
     <string name="desktop_lunar_mi">米芾 · 行书</string>
     <string name="desktop_lunar_sample">农历冬月初一</string>
-    <string name="desktop_recent_notes">Recent notes</string>
-    <string name="desktop_recent_ebooks">Recent ebooks</string>
+    <string name="desktop_recent_notes">Recent Notes</string>
+    <string name="desktop_recent_ebooks">Recent Ebooks</string>
     <string name="desktop_recent_apps">Recent apps</string>
     <string name="desktop_recent_notes_empty">Open a notebook to see it here.</string>
     <string name="desktop_recent_ebooks_empty">Open an ebook to see it here.</string>
@@ -57,7 +57,7 @@
         <item quantity="other">%1$s agenda entries</item>
     </plurals>
     <string name="desktop_agenda">Agenda</string>
-    <string name="desktop_todo">To-do list</string>
+    <string name="desktop_todo">To-Do List</string>
     <string name="desktop_add_agenda">Add agenda entry</string>
     <string name="desktop_add_task">Add task</string>
     <string name="desktop_edit_agenda">Edit agenda entry</string>

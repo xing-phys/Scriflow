@@ -103,6 +103,54 @@ DIGIT_STROKES = (
     ("M16 13 C11 20 1 17 4 9 C7 1 17 1 18 8 C20 17 14 26 6 29",),
 )
 
+# Each letter has an advance and hand-drawn centerlines on the wordmark's
+# baseline. The lowercase exit strokes meet the next letter near that line.
+HEADING_LETTERS = {
+    "A": (53, ("M1 84 C12 88 22 64 34 36 C40 23 45 18 47 22 C48 25 42 49 41 69 C40 81 43 90 53 76",
+               "M12 68 C24 61 40 62 47 64")),
+    "D": (51, ("M13 36 C17 25 28 17 40 23 C55 31 53 55 44 70 C37 82 17 91 6 86 C2 84 5 80 12 80",
+               "M26 29 C24 47 22 68 13 84 C26 88 43 80 51 76")),
+    "E": (47, ("M40 35 C52 20 31 14 20 23 C7 33 18 50 27 51 C8 51 2 66 7 77 C12 89 31 90 47 76",)),
+    "L": (43, ("M9 63 C22 54 35 34 32 24 C29 13 18 22 17 35 C15 48 23 64 13 77 C9 83 5 84 1 83"
+               " C9 77 18 82 27 86 C33 88 39 82 43 76",)),
+    "N": (55, ("M1 83 C10 87 18 48 22 29 C23 24 26 24 28 30 C34 46 36 66 46 84",
+               "M46 84 C46 65 45 31 54 23 C58 19 62 22 58 29",
+               "M43 78 C46 85 49 86 55 76")),
+    "R": (51, ("M16 25 C12 47 14 68 7 85",
+               "M9 34 C21 21 41 16 46 29 C51 44 29 52 17 52 C28 49 32 57 35 69 C38 83 43 87 51 76")),
+    "T": (42, ("M2 33 C11 17 32 31 53 24", "M29 28 C26 49 23 70 16 83 C23 89 35 84 42 76")),
+    "a": (29, ("M0 76 C5 71 6 56 18 55 C28 54 26 69 22 79 C17 90 7 87 7 76 C7 67 12 59 21 58",
+               "M25 57 C22 70 20 84 24 86 C27 88 29 81 29 76")),
+    "b": (31, ("M0 76 C8 67 17 46 18 31 C19 18 12 17 8 30 C4 47 3 71 7 82"
+               " C10 90 21 86 25 74 C29 63 25 56 20 59 C15 62 16 68 21 73 Q25 77 31 76",)),
+    "c": (25, ("M0 76 Q6 71 7 62 C12 54 20 52 22 58 C12 54 5 68 6 78 C7 89 17 91 25 76",)),
+    "d": (32, ("M0 76 C5 71 8 56 19 56 C28 56 25 69 20 79 C15 88 7 88 7 79 C7 69 12 59 22 58",
+               "M22 76 C27 63 32 42 33 28 C34 16 29 18 26 29 C22 42 19 78 24 85 Q27 91 32 76")),
+    "e": (23, ("M0 76 C7 72 20 66 18 59 C16 52 7 61 5 69 C1 80 8 94 23 76",)),
+    "g": (30, ("M0 76 C6 71 8 56 20 55 C29 54 27 70 21 80 C16 88 8 86 8 77 C8 67 13 57 22 58",
+               "M26 56 C23 73 21 93 14 105 C8 115 1 111 4 104 C8 95 23 87 30 76")),
+    "i": (16, ("M0 76 Q4 70 8 60 C7 70 1 87 8 87 Q13 86 16 76", "M10 45 L11 43")),
+    "k": (29, ("M0 76 C10 66 16 43 17 30 C18 16 11 17 8 31 C4 48 5 70 3 87",
+               "M5 78 C12 67 22 57 24 60 C27 65 17 72 10 74 C19 72 19 86 24 86 Q28 86 29 76")),
+    "n": (30, ("M0 76 C4 71 8 62 8 56 C9 65 6 78 4 87 C11 69 16 56 22 58"
+               " C27 59 24 72 23 79 C23 89 27 88 30 76",)),
+    "o": (29, ("M0 76 C4 70 8 56 18 55 C28 55 28 70 22 80 C15 92 3 88 5 77 C5 65 14 55 20 57"
+               " C24 58 18 62 21 68 Q24 74 29 76",)),
+    "s": (23, ("M0 76 C5 70 9 60 13 56 C13 62 15 68 18 74 C22 83 16 89 8 86 Q2 81 7 80"
+               " C11 80 14 86 23 76",)),
+    "t": (23, ("M0 76 C7 64 12 47 14 36 C13 51 4 74 9 84 C12 90 19 84 23 76",
+               "M3 57 Q12 55 21 56")),
+    "-": (18, ("M4 69 Q9 67 14 69",)),
+    " ": (19, ()),
+}
+
+HEADING_TITLES = {
+    "agenda": "Agenda",
+    "recent_notes": "Recent Notes",
+    "recent_ebooks": "Recent Ebooks",
+    "todo": "To-Do List",
+}
+
 
 class ChalkStroke(BasePen):
     """Turn a pen centerline into solid vector chalk with pressure and irregular edges."""
@@ -189,6 +237,38 @@ class WordmarkChalkStroke(ChalkStroke):
             ))
 
 
+class HeadingChalkStroke(WordmarkChalkStroke):
+    minimum_width = 5.45
+
+
+def headings():
+    ET.register_namespace("", SVG)
+    lean = -tan(radians(7))
+    for name, title in HEADING_TITLES.items():
+        outline, grain = SVGPathPen(None), SVGPathPen(None)
+        random = Random(1041)
+        offset = 0
+        for letter in title:
+            advance, strokes = HEADING_LETTERS[letter]
+            for stroke in strokes:
+                pen = HeadingChalkStroke(outline, grain, 7.4, random)
+                parse_path(stroke, TransformPen(pen, (1, 0, lean, 1, offset - 85 * lean, 0)))
+            offset += advance
+        path, dust = outline.getCommands(), grain.getCommands()
+        bounds = BoundsPen(None)
+        parse_path(path + dust, bounds)
+        left, _, right, _ = bounds.bounds
+        width = ceil(right - left) + 4
+        root = ET.Element(f"{{{SVG}}}svg", {
+            "width": str(width), "height": "103", "viewBox": f"{left - 2:.2f} 14 {width} 103",
+        })
+        ET.SubElement(root, f"{{{SVG}}}title").text = title
+        ET.SubElement(root, f"{{{SVG}}}path", {"fill": "#000000", "d": path})
+        ET.SubElement(root, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": dust})
+        ET.indent(root)
+        ET.ElementTree(root).write(RES / f"raw/scriflow_heading_{name}.svg", encoding="utf-8", xml_declaration=True)
+
+
 def wordmark():
     icon = ET.parse(ROOT / "assets/branding/scriflow-symbol.svg").getroot().find(f"{{{SVG}}}path")
     icon_bounds = BoundsPen(None)
@@ -269,7 +349,8 @@ def main():
         lunar_font(han, source_name, destination, family, version)
     dial_numerals()
     wordmark()
-    print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, and the SVG wordmark.")
+    headings()
+    print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, the wordmark, and the headings.")
 
 
 if __name__ == "__main__":
