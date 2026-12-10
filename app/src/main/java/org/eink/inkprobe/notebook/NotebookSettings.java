@@ -3,10 +3,19 @@ package org.eink.inkprobe.notebook;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import org.eink.inkprobe.R;
 
 /** App-wide preferences; document geometry is independent of screen rotation. */
 final class NotebookSettings {
     enum BookshelfView { LIST, THUMBNAILS }
+    enum LunarCalligraphy {
+        YAN_ZHENQING(R.string.desktop_lunar_yan, R.font.scriflow_lunar_yan),
+        ZHAO_MENGFU(R.string.desktop_lunar_zhao, R.font.scriflow_lunar_zhao),
+        MI_FU(R.string.desktop_lunar_mi, R.font.scriflow_lunar_calligraphy);
+
+        final int label, font;
+        LunarCalligraphy(int label, int font) { this.label = label; this.font = font; }
+    }
     enum EbookFont {
         PUBLISHER("Book font", "publisher"), SERIF("Serif", "serif"), SANS("Sans serif", "sans"), MONO("Monospace", "mono");
         final String label, renderer;
@@ -26,6 +35,7 @@ final class NotebookSettings {
     private static final String PREFERENCES = "notebookSettings";
     private static final String ORIENTATION = "orientation";
     private static final String PEN_WIDTH_MODE = "penWidthMode";
+    private static final String LUNAR_CALLIGRAPHY = "lunarCalligraphy";
     static final int MIN_TEXT_SIZE=10, MAX_TEXT_SIZE=28, DEFAULT_AI_TEXT_SIZE=14, DEFAULT_MARKDOWN_TEXT_SIZE=18;
     static final int MIN_ATTACHMENT_HEIGHT = 80, MAX_ATTACHMENT_HEIGHT = 600, DEFAULT_ATTACHMENT_HEIGHT = 240;
     static final int MIN_EBOOK_SIZE = 12, MAX_EBOOK_SIZE = 48;
@@ -34,6 +44,16 @@ final class NotebookSettings {
 
     private static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    static LunarCalligraphy lunarCalligraphy(Context context) {
+        String name = preferences(context).getString(LUNAR_CALLIGRAPHY, LunarCalligraphy.MI_FU.name());
+        for (LunarCalligraphy style : LunarCalligraphy.values()) if (style.name().equals(name)) return style;
+        return LunarCalligraphy.MI_FU;
+    }
+
+    static void setLunarCalligraphy(Context context, LunarCalligraphy style) {
+        preferences(context).edit().putString(LUNAR_CALLIGRAPHY, style.name()).apply();
     }
 
     static Orientation orientation(Context context) {

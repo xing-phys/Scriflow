@@ -233,6 +233,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         host.deviceSettingsButton().setClockListener(this::clockChanged);
         planner.show();
         clockCard.refreshTimePreference();
+        clockCard.refreshLunarCalligraphy();
         clockCard.setDate(planner.today());
         tickClock();
         refreshRecentApps();

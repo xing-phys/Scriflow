@@ -5,11 +5,8 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Picture;
 import android.graphics.Typeface;
-import android.text.SpannableString;
-import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
-import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -38,6 +35,7 @@ final class NotebookDesktopClock extends LinearLayout {
     private final Dial dial;
     private final Readout readout;
     private final TextView period, weekday, monthDay, lunarDate, lunarOccasions;
+    private NotebookSettings.LunarCalligraphy lunarCalligraphy;
     private LocalDate shownDate;
     private boolean use24Hour;
 
@@ -88,20 +86,18 @@ final class NotebookDesktopClock extends LinearLayout {
         details.addView(weekday, new LinearLayout.LayoutParams(-1, -2));
         monthDay = caption(13);
         details.addView(monthDay, new LinearLayout.LayoutParams(-1, -2));
-        Typeface lunarCalligraphy = getResources().getFont(R.font.scriflow_lunar_calligraphy);
         lunarDate = caption(16);
-        lunarDate.setTypeface(lunarCalligraphy);
         lunarDate.setTextColor(Color.BLACK);
         LinearLayout.LayoutParams lunarLine = new LinearLayout.LayoutParams(-1, -2);
         lunarLine.topMargin = ui.dp(4);
         details.addView(lunarDate, lunarLine);
         lunarOccasions = caption(16);
-        lunarOccasions.setTypeface(lunarCalligraphy);
         lunarOccasions.setTextColor(Color.BLACK);
         lunarOccasions.setSingleLine(false);
         lunarOccasions.setMaxLines(2);
         details.addView(lunarOccasions, new LinearLayout.LayoutParams(-1, -2));
         refreshTimePreference();
+        refreshLunarCalligraphy();
     }
 
     private TextView caption(int size) {
@@ -130,6 +126,15 @@ final class NotebookDesktopClock extends LinearLayout {
         period.setVisibility(use24Hour ? GONE : VISIBLE);
     }
 
+    void refreshLunarCalligraphy() {
+        NotebookSettings.LunarCalligraphy style = NotebookSettings.lunarCalligraphy(getContext());
+        if (style == lunarCalligraphy) return;
+        Typeface font = getResources().getFont(style.font);
+        lunarDate.setTypeface(font);
+        lunarOccasions.setTypeface(font);
+        lunarCalligraphy = style;
+    }
+
     void setTime(long millis) {
         time.setTimeInMillis(millis);
         int hour = time.get(Calendar.HOUR);
@@ -148,13 +153,7 @@ final class NotebookDesktopClock extends LinearLayout {
         weekday.setText(date.getDayOfWeek().getDisplayName(TextStyle.FULL, locale));
         monthDay.setText(date.format(monthDayFormat));
         NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
-        if (lunar.lunarDate.isEmpty()) lunarDate.setText("");
-        else {
-            String prefix = "农历";
-            SpannableString dateLabel = new SpannableString(prefix + lunar.lunarDate);
-            dateLabel.setSpan(new RelativeSizeSpan(.84f), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            lunarDate.setText(dateLabel);
-        }
+        lunarDate.setText(lunar.lunarDate.isEmpty() ? "" : "农历" + lunar.lunarDate);
         lunarDate.setVisibility(lunar.lunarDate.isEmpty() ? GONE : VISIBLE);
         String occasions = lunar.occasions();
         lunarOccasions.setText(occasions);

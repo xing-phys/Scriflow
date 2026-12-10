@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild Scriflow’s lunar brush font and SVG lettering with FontTools."""
+"""Rebuild Scriflow’s lunar brush fonts and SVG lettering with FontTools."""
 from math import ceil, cos, dist, hypot, radians, sin
 from pathlib import Path
 from random import Random
@@ -21,16 +21,20 @@ ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "app/src/main/res"
 JAVA = ROOT / "app/src/main/java/org/eink/inkprobe/notebook"
 SVG = "http://www.w3.org/2000/svg"
-LUNAR_GLYPHS = Path(__file__).with_name("desktop-lunar-glyphs.svg")
+LUNAR_FONTS = (
+    ("desktop-lunar-glyphs.svg", "scriflow_lunar_calligraphy.ttf", "Scriflow Lunar Calligraphy", "2.0"),
+    ("desktop-lunar-yan-glyphs.svg", "scriflow_lunar_yan.ttf", "Scriflow Lunar Yan Zhenqing", "1.0"),
+    ("desktop-lunar-zhao-glyphs.svg", "scriflow_lunar_zhao.ttf", "Scriflow Lunar Zhao Mengfu", "1.0"),
+)
 
 
-def lunar_font(characters):
-    source = ET.parse(LUNAR_GLYPHS).getroot()
+def lunar_font(characters, source_name, destination, family, version):
+    source = ET.parse(Path(__file__).with_name(source_name)).getroot()
     artwork = {glyph.attrib["id"]: glyph for glyph in source.findall(f"{{{SVG}}}g")}
     cmap = {ord(character): f"uni{ord(character):04X}" for character in sorted(characters)}
     missing = [chr(code) for code, name in cmap.items() if name not in artwork]
     if missing:
-        raise SystemExit(f"Missing lunar brush glyphs: {''.join(missing)}")
+        raise SystemExit(f"Missing lunar brush glyphs in {source_name}: {''.join(missing)}")
 
     glyphs = {name: TTGlyphPen(None).glyph() for name in (".notdef", "space")}
     metrics = {".notdef": (1000, 0), "space": (240, 0)}
@@ -45,7 +49,7 @@ def lunar_font(characters):
         metrics[name] = (int(artwork[name].attrib["data-advance"]), glyph.xMin)
 
     ascent, descent = 880, -120
-    family = "Scriflow Lunar Calligraphy"
+    postscript = family.replace(" ", "")
     font = FontBuilder(1000, isTTF=True)
     epoch = timestampSinceEpoch(0)
     font.setupHead(created=epoch, modified=epoch)
@@ -56,12 +60,12 @@ def lunar_font(characters):
     font.setupHorizontalMetrics(metrics)
     font.setupHorizontalHeader(ascent=ascent, descent=descent)
     font.setupNameTable({"familyName": family, "styleName": "Regular",
-                         "fullName": family, "psName": "ScriflowLunarCalligraphy",
-                         "uniqueFontIdentifier": "ScriflowLunarCalligraphy-2.0"})
+                         "fullName": family, "psName": postscript,
+                         "uniqueFontIdentifier": f"{postscript}-{version}"})
     font.setupOS2(version=4, sTypoAscender=ascent, sTypoDescender=descent,
                   usWinAscent=ascent, usWinDescent=-descent, fsSelection=0xC0)
     font.setupPost()
-    font.save(RES / "font/scriflow_lunar_calligraphy.ttf")
+    font.save(RES / "font" / destination)
 
 
 # Hand-drawn centerlines for each letter and swash. The points share one
@@ -240,10 +244,11 @@ def main():
         "NotebookDesktopLunarCalendar.java", "NotebookDesktopClock.java",
     ))
     han = {character for character in lunar_source if "\u3400" <= character <= "\u9fff"}
-    lunar_font(han)
+    for source_name, destination, family, version in LUNAR_FONTS:
+        lunar_font(han, source_name, destination, family, version)
     dial_numerals()
     wordmark()
-    print(f"Generated the calligraphic dial, {len(han)} lunar glyphs, and the Scriflow SVG wordmark.")
+    print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, and the SVG wordmark.")
 
 
 if __name__ == "__main__":

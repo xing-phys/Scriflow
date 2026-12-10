@@ -10,7 +10,10 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.TypefaceSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -29,6 +32,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private static final int CHOOSE_FONTS_FOLDER = 4305;
     private NotebookButton pinchChoice, screenChoice;
     private NotebookButton englishFont, chineseFont;
+    private NotebookButton lunarCalligraphyChoice;
     private CheckBox recentsChoice;
     private boolean choosingFont;
     private NotebookAiSettingsSection aiSettings;
@@ -421,6 +425,9 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         home.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         body.addView(home, new LinearLayout.LayoutParams(-1, dp(42)));
 
+        lunarCalligraphyChoice = button(lunarCalligraphyLabel(), this::showLunarCalligraphy);
+        body.addView(lunarCalligraphyChoice, new LinearLayout.LayoutParams(-1, dp(42)));
+
         recentsChoice = new CheckBox(this);
         recentsChoice.setText(R.string.desktop_hide_recents);
         recentsChoice.setTextColor(Color.BLACK);
@@ -439,6 +446,32 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(42));
         layout.topMargin = dp(6);
         body.addView(saved, layout);
+    }
+
+    private String lunarCalligraphyLabel() {
+        NotebookSettings.LunarCalligraphy style = NotebookSettings.lunarCalligraphy(this);
+        return getString(R.string.desktop_lunar_calligraphy_choice, getString(style.label));
+    }
+
+    private void showLunarCalligraphy() {
+        NotebookSettings.LunarCalligraphy[] styles = NotebookSettings.LunarCalligraphy.values();
+        CharSequence[] choices = new CharSequence[styles.length];
+        String sample = getString(R.string.desktop_lunar_sample);
+        for (int i = 0; i < styles.length; i++) {
+            String name = getString(styles[i].label);
+            SpannableString preview = new SpannableString(name + "\n" + sample);
+            preview.setSpan(new TypefaceSpan(getResources().getFont(styles[i].font)),
+                name.length() + 1, preview.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            choices[i] = preview;
+        }
+        int checked = NotebookSettings.lunarCalligraphy(this).ordinal();
+        AlertDialog picker = new AlertDialog.Builder(this).setTitle(R.string.desktop_lunar_calligraphy)
+            .setSingleChoiceItems(choices, checked, (dialog, index) -> {
+                NotebookSettings.setLunarCalligraphy(this, styles[index]);
+                lunarCalligraphyChoice.setText(lunarCalligraphyLabel());
+                dialog.dismiss();
+            }).setNegativeButton(android.R.string.cancel, null).create();
+        NotebookUi.show(picker);
     }
 
     private void openSavedStickers(SharedPreferences stickers) {
