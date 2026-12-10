@@ -260,7 +260,7 @@ class ChalkStroke(BasePen):
 
 
 class WordmarkChalkStroke(ChalkStroke):
-    minimum_width = 4.7
+    minimum_width = 5.05
     pressure_slant = .12
     edge_noise = .32
     taper_start = .54
@@ -279,7 +279,10 @@ class HeadingChalkStroke(WordmarkChalkStroke):
     minimum_width = 5.95
 
 
-HEADING_LEAN = -tan(radians(5))
+HEADING_LEAN = -tan(radians(2.5))
+HEADING_STRETCH = 1.12
+DATE_LEAN = -tan(radians(5))
+DATE_STRETCH = 1.09
 
 
 def headings():
@@ -298,12 +301,12 @@ def headings():
         bounds = BoundsPen(None)
         parse_path(path + dust, bounds)
         left, _, right, _ = bounds.bounds
-        width = ceil((right - left) * 1.045) + 4
+        width = ceil((right - left) * HEADING_STRETCH) + 4
         root = ET.Element(f"{{{SVG}}}svg", {
-            "width": str(width), "height": "103", "viewBox": f"{left * 1.045 - 2:.2f} 14 {width} 103",
+            "width": str(width), "height": "103", "viewBox": f"{left * HEADING_STRETCH - 2:.2f} 14 {width} 103",
         })
         ET.SubElement(root, f"{{{SVG}}}title").text = title
-        lettering = ET.SubElement(root, f"{{{SVG}}}g", {"transform": "scale(1.045 1)"})
+        lettering = ET.SubElement(root, f"{{{SVG}}}g", {"transform": f"scale({HEADING_STRETCH} 1)"})
         ET.SubElement(lettering, f"{{{SVG}}}path", {"fill": "#000000", "d": path})
         ET.SubElement(lettering, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": dust})
         ET.indent(root)
@@ -315,7 +318,7 @@ def date_font():
     digits = "0123456789"
     alphabet = sorted(set(DATE_SAMPLES + digits) - {" "})
     glyphs = {name: TTGlyphPen(None).glyph() for name in (".notdef", "space")}
-    metrics = {".notdef": (380, 0), "space": (230, 0)}
+    metrics = {".notdef": (380, 0), "space": (round(230 * DATE_STRETCH), 0)}
     cmap = {}
     for letter in alphabet:
         outline, grain = SVGPathPen(None), SVGPathPen(None)
@@ -325,20 +328,20 @@ def date_font():
             transform = (1.66, 0, 0, 1.87, 3, 29)
         else:
             advance, strokes = forms[letter]
-            transform = (1, 0, HEADING_LEAN, 1, -85 * HEADING_LEAN, 0)
+            transform = (1, 0, DATE_LEAN, 1, -85 * DATE_LEAN, 0)
         for stroke in strokes:
             pen = HeadingChalkStroke(outline, grain, 7.9, random)
             parse_path(stroke, TransformPen(pen, transform))
         target = TTGlyphPen(None)
         parse_path(outline.getCommands() + grain.getCommands(),
-                   TransformPen(target, (10, 0, 0, -10, 0, 860)))
+                   TransformPen(target, (10 * DATE_STRETCH, 0, 0, -10, 0, 860)))
         glyph = target.glyph()
         glyph.recalcBounds(None)
         name = f"uni{ord(letter):04X}"
         glyphs[name] = glyph
-        metrics[name] = (advance * 10, glyph.xMin)
+        metrics[name] = (round(advance * 10 * DATE_STRETCH), glyph.xMin)
         cmap[ord(letter)] = name
-    save_font(cmap, glyphs, metrics, "Scriflow Chalk Dates", "1.0", "scriflow_chalk_dates.ttf",
+    save_font(cmap, glyphs, metrics, "Scriflow Chalk Dates", "1.1", "scriflow_chalk_dates.ttf",
               ascent=750, descent=-300)
 
 
@@ -351,7 +354,7 @@ def wordmark():
     outline, grain = SVGPathPen(None), SVGPathPen(None)
     random = Random(1041)
     for stroke, width in LETTER_STROKES:
-        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.32, random))
+        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.39, random))
 
     ET.register_namespace("", SVG)
     root = ET.Element(f"{{{SVG}}}svg", {"width": "326", "height": "124", "viewBox": "0 0 326 124"})

@@ -9,6 +9,7 @@ import org.eink.inkprobe.R;
 final class NotebookSettings {
     enum BookshelfView { LIST, THUMBNAILS }
     enum LunarCalligraphy {
+        PLAIN(R.string.desktop_lunar_plain, 0),
         YAN_ZHENQING(R.string.desktop_lunar_yan, R.font.scriflow_lunar_yan),
         ZHAO_MENGFU(R.string.desktop_lunar_zhao, R.font.scriflow_lunar_zhao),
         MI_FU(R.string.desktop_lunar_mi, R.font.scriflow_lunar_calligraphy);
@@ -36,6 +37,7 @@ final class NotebookSettings {
     private static final String ORIENTATION = "orientation";
     private static final String PEN_WIDTH_MODE = "penWidthMode";
     private static final String LUNAR_CALLIGRAPHY = "lunarCalligraphy";
+    private static final String CALENDAR_LUNAR_CALLIGRAPHY = "calendarLunarCalligraphy";
     static final int MIN_TEXT_SIZE=10, MAX_TEXT_SIZE=28, DEFAULT_AI_TEXT_SIZE=14, DEFAULT_MARKDOWN_TEXT_SIZE=18;
     static final int MIN_ATTACHMENT_HEIGHT = 80, MAX_ATTACHMENT_HEIGHT = 600, DEFAULT_ATTACHMENT_HEIGHT = 240;
     static final int MIN_EBOOK_SIZE = 12, MAX_EBOOK_SIZE = 48;
@@ -47,13 +49,26 @@ final class NotebookSettings {
     }
 
     static LunarCalligraphy lunarCalligraphy(Context context) {
-        String name = preferences(context).getString(LUNAR_CALLIGRAPHY, LunarCalligraphy.MI_FU.name());
-        for (LunarCalligraphy style : LunarCalligraphy.values()) if (style.name().equals(name)) return style;
-        return LunarCalligraphy.MI_FU;
+        LunarCalligraphy style = readLunarCalligraphy(context, LUNAR_CALLIGRAPHY, LunarCalligraphy.MI_FU);
+        return style == LunarCalligraphy.PLAIN ? LunarCalligraphy.MI_FU : style;
     }
 
     static void setLunarCalligraphy(Context context, LunarCalligraphy style) {
         preferences(context).edit().putString(LUNAR_CALLIGRAPHY, style.name()).apply();
+    }
+
+    static LunarCalligraphy calendarLunarCalligraphy(Context context) {
+        return readLunarCalligraphy(context, CALENDAR_LUNAR_CALLIGRAPHY, LunarCalligraphy.PLAIN);
+    }
+
+    static void setCalendarLunarCalligraphy(Context context, LunarCalligraphy style) {
+        preferences(context).edit().putString(CALENDAR_LUNAR_CALLIGRAPHY, style.name()).apply();
+    }
+
+    private static LunarCalligraphy readLunarCalligraphy(Context context, String key, LunarCalligraphy fallback) {
+        String stored = preferences(context).getString(key, fallback.name());
+        for (LunarCalligraphy style : LunarCalligraphy.values()) if (style.name().equals(stored)) return style;
+        return fallback;
     }
 
     static Orientation orientation(Context context) {

@@ -42,6 +42,10 @@
     <string name="desktop_lunar_zhao">赵孟頫 · 行楷</string>
     <string name="desktop_lunar_mi">米芾 · 行书</string>
     <string name="desktop_lunar_sample">农历冬月初一</string>
+    <string name="desktop_calendar_lunar_lettering">Calendar lunar lettering</string>
+    <string name="desktop_calendar_lunar_choice">Calendar lunar lettering · %1$s</string>
+    <string name="desktop_calendar_lunar_sample">"正月初一   春节"</string>
+    <string name="desktop_lunar_plain">Plain</string>
     <string name="desktop_recent_notes">Recent Notes</string>
     <string name="desktop_recent_ebooks">Recent Ebooks</string>
     <string name="desktop_recent_apps">Recent apps</string>

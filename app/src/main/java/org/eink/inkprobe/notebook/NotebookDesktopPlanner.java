@@ -53,12 +53,16 @@ final class NotebookDesktopPlanner {
     private final Locale locale;
     private final DateTimeFormatter shortDate, fullDate;
     private final NumberFormat number;
+    private final Typeface chalkDates;
+    private final boolean chalkDayNumbers;
     final LinearLayout calendar, agenda, tasks;
     private final LinearLayout days;
     private final ItemList agendaRows, taskRows;
     private final TextView monthTitle, agendaDate;
     private LocalDate today = LocalDate.now(), selected;
     private LocalDate shownDay, shownToday;
+    private NotebookSettings.LunarCalligraphy shownLunarStyle;
+    private Typeface calendarLunarFont;
     private List<Item> items = Collections.emptyList(), shownItems;
     private Map<LocalDate, Integer> shownCounts = Collections.emptyMap();
     private final Set<String> pendingChecks = new HashSet<>();
@@ -74,6 +78,8 @@ final class NotebookDesktopPlanner {
         shortDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale);
         fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale);
         number = NumberFormat.getIntegerInstance(locale);
+        chalkDates = host.getResources().getFont(R.font.scriflow_chalk_dates);
+        chalkDayNumbers = number.format(0).equals("0");
         number.setGroupingUsed(false);
         selected = saved == null ? today : LocalDate.ofEpochDay(saved.getLong("desktop-day", today.toEpochDay()));
 
@@ -84,7 +90,6 @@ final class NotebookDesktopPlanner {
         int calendarInset = ui.dp(compact ? 6 : 8);
         calendar.setPaddingRelative(calendarInset, calendarInset, calendarInset, ui.dp(5));
         LinearLayout calendarHeader = ui.row();
-        Typeface chalkDates = host.getResources().getFont(R.font.scriflow_chalk_dates);
         boolean englishDates = "en".equals(locale.getLanguage());
         monthTitle = ui.text("", englishDates ? 22 : 17);
         monthTitle.setTypeface(englishDates ? chalkDates : Typeface.DEFAULT_BOLD);
@@ -170,7 +175,13 @@ final class NotebookDesktopPlanner {
         if (selected.equals(today)) selected = currentDay;
         today = currentDay;
         boolean selectedChanged = !selected.equals(shownDay), todayChanged = !today.equals(shownToday);
-        if (!selectedChanged && !todayChanged && items == shownItems) return;
+        NotebookSettings.LunarCalligraphy lunarStyle = NotebookSettings.calendarLunarCalligraphy(ui.context);
+        boolean lunarStyleChanged = lunarStyle != shownLunarStyle;
+        if (!selectedChanged && !todayChanged && !lunarStyleChanged && items == shownItems) return;
+        if (lunarStyleChanged) {
+            calendarLunarFont = lunarStyle.font == 0 ? null : ui.context.getResources().getFont(lunarStyle.font);
+            shownLunarStyle = lunarStyle;
+        }
         List<Item> selectedItems = new ArrayList<>(), checklist = new ArrayList<>();
         Map<LocalDate, Integer> agendaDays = new HashMap<>();
         for (Item item : items) {
@@ -182,7 +193,7 @@ final class NotebookDesktopPlanner {
         }
         selectedItems.sort(NotebookDesktopPlannerStore.displayOrder(true));
         checklist.sort(NotebookDesktopPlannerStore.displayOrder(false));
-        if (selectedChanged || todayChanged || !agendaDays.equals(shownCounts)) drawCalendar(agendaDays);
+        if (selectedChanged || todayChanged || lunarStyleChanged || !agendaDays.equals(shownCounts)) drawCalendar(agendaDays);
         if (selectedChanged) agendaDate.setText(shortDate.format(selected));
         agendaRows.update(selectedItems, selectedChanged);
         taskRows.update(checklist, false);
@@ -267,7 +278,9 @@ final class NotebookDesktopPlanner {
 
         FrameLayout civil = new FrameLayout(ui.context);
         tile.addView(civil, new LinearLayout.LayoutParams(0, -1, 1));
-        TextView day = cellLabel(number.format(date.getDayOfMonth()), compact ? 15 : 18, true);
+        int daySize = chalkDayNumbers ? (compact ? 18 : 22) : (compact ? 15 : 18);
+        TextView day = cellLabel(number.format(date.getDayOfMonth()), daySize, !chalkDayNumbers);
+        if (chalkDayNumbers) day.setTypeface(chalkDates);
         if (current) day.setPaintFlags(day.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
         civil.addView(day, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.LEFT));
         StringJoiner description = new StringJoiner(", ").add(fullDate.format(date));
@@ -319,9 +332,10 @@ final class NotebookDesktopPlanner {
         int size = compact ? 10 : 11;
         TextView label = ui.text(vertical, size);
         label.setGravity((festival ? Gravity.TOP : Gravity.BOTTOM) | Gravity.CENTER_HORIZONTAL);
-        if (festival) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (calendarLunarFont != null) label.setTypeface(calendarLunarFont);
+        else if (festival) label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         label.setIncludeFontPadding(false);
-        label.setLineSpacing(0, .86f);
+        label.setLineSpacing(0, calendarLunarFont == null ? .86f : .94f);
         label.setAutoSizeTextTypeUniformWithConfiguration(5, size, 1, TypedValue.COMPLEX_UNIT_SP);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         dates.addView(label, new LinearLayout.LayoutParams(-1, 0, characters));

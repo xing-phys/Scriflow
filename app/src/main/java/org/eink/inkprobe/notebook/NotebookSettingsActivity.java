@@ -23,6 +23,7 @@ import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 import org.eink.inkprobe.R;
@@ -32,7 +33,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private static final int CHOOSE_FONTS_FOLDER = 4305;
     private NotebookButton pinchChoice, screenChoice;
     private NotebookButton englishFont, chineseFont;
-    private NotebookButton lunarCalligraphyChoice;
+    private NotebookButton lunarCalligraphyChoice, calendarLunarChoice;
     private CheckBox recentsChoice;
     private boolean choosingFont;
     private NotebookAiSettingsSection aiSettings;
@@ -425,8 +426,10 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         home.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         body.addView(home, new LinearLayout.LayoutParams(-1, dp(42)));
 
-        lunarCalligraphyChoice = button(lunarCalligraphyLabel(), this::showLunarCalligraphy);
+        lunarCalligraphyChoice = button(lunarCalligraphyLabel(false), () -> showLunarCalligraphy(false));
         body.addView(lunarCalligraphyChoice, new LinearLayout.LayoutParams(-1, dp(42)));
+        calendarLunarChoice = button(lunarCalligraphyLabel(true), () -> showLunarCalligraphy(true));
+        body.addView(calendarLunarChoice, new LinearLayout.LayoutParams(-1, dp(42)));
 
         recentsChoice = new CheckBox(this);
         recentsChoice.setText(R.string.desktop_hide_recents);
@@ -448,27 +451,42 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         body.addView(saved, layout);
     }
 
-    private String lunarCalligraphyLabel() {
-        NotebookSettings.LunarCalligraphy style = NotebookSettings.lunarCalligraphy(this);
-        return getString(R.string.desktop_lunar_calligraphy_choice, getString(style.label));
+    private NotebookSettings.LunarCalligraphy lunarStyle(boolean calendar) {
+        return calendar ? NotebookSettings.calendarLunarCalligraphy(this) : NotebookSettings.lunarCalligraphy(this);
     }
 
-    private void showLunarCalligraphy() {
-        NotebookSettings.LunarCalligraphy[] styles = NotebookSettings.LunarCalligraphy.values();
+    private String lunarCalligraphyLabel(boolean calendar) {
+        int label = calendar ? R.string.desktop_calendar_lunar_choice : R.string.desktop_lunar_calligraphy_choice;
+        return getString(label, getString(lunarStyle(calendar).label));
+    }
+
+    private void showLunarCalligraphy(boolean calendar) {
+        NotebookSettings.LunarCalligraphy[] styles = Arrays.stream(NotebookSettings.LunarCalligraphy.values())
+            .filter(style -> calendar || style != NotebookSettings.LunarCalligraphy.PLAIN)
+            .toArray(NotebookSettings.LunarCalligraphy[]::new);
         CharSequence[] choices = new CharSequence[styles.length];
-        String sample = getString(R.string.desktop_lunar_sample);
+        String sample = getString(calendar ? R.string.desktop_calendar_lunar_sample : R.string.desktop_lunar_sample);
         for (int i = 0; i < styles.length; i++) {
-            String name = getString(styles[i].label);
+            NotebookSettings.LunarCalligraphy style = styles[i];
+            String name = getString(style.label);
             SpannableString preview = new SpannableString(name + "\n" + sample);
-            preview.setSpan(new TypefaceSpan(getResources().getFont(styles[i].font)),
-                name.length() + 1, preview.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (style.font != 0) {
+                preview.setSpan(new TypefaceSpan(getResources().getFont(style.font)),
+                    name.length() + 1, preview.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             choices[i] = preview;
         }
-        int checked = NotebookSettings.lunarCalligraphy(this).ordinal();
-        AlertDialog picker = new AlertDialog.Builder(this).setTitle(R.string.desktop_lunar_calligraphy)
+        int checked = Arrays.asList(styles).indexOf(lunarStyle(calendar));
+        int title = calendar ? R.string.desktop_calendar_lunar_lettering : R.string.desktop_lunar_calligraphy;
+        AlertDialog picker = new AlertDialog.Builder(this).setTitle(title)
             .setSingleChoiceItems(choices, checked, (dialog, index) -> {
-                NotebookSettings.setLunarCalligraphy(this, styles[index]);
-                lunarCalligraphyChoice.setText(lunarCalligraphyLabel());
+                if (calendar) {
+                    NotebookSettings.setCalendarLunarCalligraphy(this, styles[index]);
+                    calendarLunarChoice.setText(lunarCalligraphyLabel(true));
+                } else {
+                    NotebookSettings.setLunarCalligraphy(this, styles[index]);
+                    lunarCalligraphyChoice.setText(lunarCalligraphyLabel(false));
+                }
                 dialog.dismiss();
             }).setNegativeButton(android.R.string.cancel, null).create();
         NotebookUi.show(picker);
