@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.2-rc.1 — Desktop and reading refinements (2026-12-11)
+
+- Refine the chalk wordmark and desktop lettering, align existing Home marks, and show the 干支 year on the lunar clock.
+- Use compact matching toolboxes in notes and ebooks. Tap the left 40% to move back or the right 60% to advance. Notes move one screenful at a time.
+- Use the device status bar as Back. Move site status into the browser toolbox and clip floating pages to their rounded frames.
+- Preserve desktop app icon colors when casting, place About first in Settings, and use a wavy strike-through for completed tasks.
+- Android versionCode 174. [Release notes](docs/releases/0.54.2-rc.1.md).
+
 ## 0.54.1-rc.1 — Smaller APK downloads (2026-12-10)
 
 - Compress Android bytecode and omit unused cryptography tables to reduce APK size.
