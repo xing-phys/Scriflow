@@ -141,18 +141,19 @@ final class NotebookBrowserPreviews {
         Canvas canvas = new Canvas(small);
         canvas.drawColor(Color.WHITE);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        ColorMatrix grayscale = new ColorMatrix();
-        grayscale.setSaturation(0);
-        paint.setColorFilter(new ColorMatrixColorFilter(grayscale));
         int height = Math.max(1, Math.min(bitmap.getHeight(), bitmap.getWidth() * 3 / 4));
         canvas.drawBitmap(bitmap, new Rect(0, 0, bitmap.getWidth(), height), new Rect(0, 0, WIDTH, HEIGHT), paint);
         return small;
     }
 
     private static boolean blank(Bitmap bitmap) {
-        int first = Color.red(bitmap.getPixel(0, 0));
-        for (int y = 0; y < HEIGHT; y += 4) for (int x = 0; x < WIDTH; x += 4)
-            if (Math.abs(Color.red(bitmap.getPixel(x, y)) - first) > 24) return false;
+        int first = bitmap.getPixel(0, 0);
+        for (int y = 0; y < HEIGHT; y += 4) for (int x = 0; x < WIDTH; x += 4) {
+            int pixel = bitmap.getPixel(x, y);
+            if (Math.abs(Color.red(pixel) - Color.red(first)) > 24
+                    || Math.abs(Color.green(pixel) - Color.green(first)) > 24
+                    || Math.abs(Color.blue(pixel) - Color.blue(first)) > 24) return false;
+        }
         return true;
     }
 

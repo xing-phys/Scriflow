@@ -4,6 +4,7 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import re
 import shlex
 import subprocess
@@ -13,6 +14,7 @@ import time
 import uuid
 
 PACKAGE = 'org.eink.inkprobe'
+SERIAL = os.environ.get('ANDROID_SERIAL', 'emulator-5554')
 ACTIVITY = PACKAGE + '/.notebook.NotebookBrowserSelfTestActivity'
 TOKEN = 'HttpFixture' + uuid.uuid4().hex[:10]
 REMOTE = '/data/local/tmp/' + TOKEN
@@ -23,7 +25,7 @@ FILES = ('shared_prefs/browser-tabs.xml', 'shared_prefs/browser-ui.xml',
 
 
 def adb(*args, check=True):
-    return subprocess.run(['adb', '-s', 'emulator-5554', *args], capture_output=True, check=check).stdout
+    return subprocess.run(['adb', '-s', SERIAL, *args], capture_output=True, check=check).stdout
 
 
 def shell(*args):
@@ -31,12 +33,12 @@ def shell(*args):
 
 
 def private(path):
-    process = subprocess.run(['adb', '-s', 'emulator-5554', 'exec-out', 'run-as', PACKAGE, 'cat', path], capture_output=True)
+    process = subprocess.run(['adb', '-s', SERIAL, 'exec-out', 'run-as', PACKAGE, 'cat', path], capture_output=True)
     return process.stdout if process.returncode == 0 else None
 
 
 def entries():
-    output = subprocess.run(['adb', '-s', 'emulator-5554', 'shell', 'run-as', PACKAGE, 'ls', 'files/websites'], capture_output=True)
+    output = subprocess.run(['adb', '-s', SERIAL, 'shell', 'run-as', PACKAGE, 'ls', 'files/websites'], capture_output=True)
     return set(re.findall(r'\b[a-f0-9-]{36}\b', output.stdout.decode(errors='replace')))
 
 
@@ -109,6 +111,17 @@ def run(live):
             second = report(lambda value: value.get('url') == base + '/two' and not value.get('toolboxCollapsed'))
         assert any(control.get('name') == 'Unencrypted HTTP connection' for control in second.get('toolboxControls', [])), second
         print('PASS: the address controls identify the unencrypted connection', flush=True)
+        controls = second.get('toolboxControls', [])
+        status = next(control for control in controls if control.get('name', '').endswith(', Back'))
+        assert not any('Zen mode' in control.get('name', '') for control in controls)
+        shell('input', 'tap', str(status['x'] + status['width'] // 2), str(status['y'] + status['height'] // 2))
+        previous = report(lambda value: value.get('url') == base + '/one' and value.get('pageReady'))
+        assert previous.get('toolboxCollapsed'), previous
+        print('PASS: the toolbox status acts as Back while browsing', flush=True)
+        grip = next(control for control in previous.get('toolboxControls', []) if control.get('name', '').startswith('Expand browser toolbox'))
+        shell('input', 'tap', str(grip['x'] + grip['width'] // 2), str(grip['y'] + grip['height'] // 2))
+        command(click='refresh-test-report')
+        report(lambda value: value.get('url') == base + '/one' and not value.get('toolboxCollapsed'))
         command(click='Save page for offline reading')
         end = time.monotonic() + 60; created = set()
         while time.monotonic() < end:
@@ -125,6 +138,16 @@ def run(live):
         offline = report(lambda value: value.get('offline') and value.get('pageReady') and value.get('nativeUrl', '').startswith('file:'))
         assert complete[0] in offline.get('nativeUrl', ''), offline
         print('PASS: saved HTTP page reopens with its image while the server is stopped', flush=True)
+        shell('input', 'keyevent', 'KEYCODE_BACK')
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if any('NotebookWebsitesActivity ' in line for line in shell('dumpsys', 'activity', 'activities').splitlines()
+                   if 'mResumedActivity' in line):
+                break
+            time.sleep(.25)
+        else:
+            raise AssertionError('Offline Back did not return to Saved websites')
+        print('PASS: Android Back returns the offline reader to Saved websites', flush=True)
     finally:
         if server is not None: server.shutdown(); server.server_close()
         shell('am', 'force-stop', PACKAGE)

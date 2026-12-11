@@ -29,6 +29,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
     static final String SAVED_ID = "savedWebsiteId", INITIAL_URL = "websiteUrl", SHOW_DOWNLOADS = "showBrowserDownloads";
     private FrameLayout content;
     private TextView title, status, hint;
+    private LinearLayout toolboxStatus;
     private View saveShield;
     private NotebookBrowserLoading pageProgress;
     private EditText address;
@@ -100,11 +101,13 @@ public class NotebookBrowserActivity extends NotebookActivity {
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(toolIcon(NotebookIconDrawable.Icon.EXIT_FULLSCREEN, "Return to Scriflow Home", this::exitToHome), new LinearLayout.LayoutParams(dp(32), dp(32)));
+        header.addView(NotebookDesktopArtwork.homeMark(this, this::exitToHome),
+            new LinearLayout.LayoutParams(dp(NotebookDesktopArtwork.HOME_WIDTH), dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT)));
         title = label(offline ? "Saved website" : "Browser", 18); title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END); title.setPadding(dp(12), 0, dp(12), 0);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
-        header.addView(workspaceToolButton(NotebookFloatingTools.Action.ZEN), new LinearLayout.LayoutParams(dp(32), dp(32)));
+        toolboxStatus = new LinearLayout(this);
+        header.addView(toolboxStatus, new LinearLayout.LayoutParams(-2, dp(24)));
         header.addView(toolIcon(NotebookIconDrawable.Icon.MORE, "Browser menu", this::browserMenu), NotebookBrowserUi.beside(this, 32, 32));
         controls.addView(header);
 
@@ -625,6 +628,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
     private void updateControls() {
         if (go == null) return;
+        placeWorkspaceStatus(home ? null : toolboxStatus);
         insecureConnection.setVisibility(!offline && !home && currentUrl != null
             && currentUrl.regionMatches(true, 0, "http://", 0, 7) ? View.VISIBLE : View.GONE);
         go.setAvailable(!offline && !saving);
@@ -645,7 +649,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
     private void savedWebsites() {
         if (waitForSave()) return;
-        if (offline) finish();
+        if (offline) NotebookDesktopTasks.backToShelf(this, NotebookWebsitesActivity.class);
         else NotebookDesktopTasks.open(this, new Intent(this, NotebookWebsitesActivity.class), true);
         overridePendingTransition(0, 0);
     }
@@ -750,9 +754,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
     @Override public void onBackPressed() {
         if (NotebookFloatingKeyboard.dismiss(this)) return;
-        if (workspaceZen()) { setWorkspaceZen(false); return; }
-        if (!workspaceToolsCollapsed()) { collapseWorkspaceTools(true); return; }
         if (waitForSave()) return;
+        if (!workspaceToolsCollapsed()) collapseWorkspaceTools(true);
+        if (offline) { savedWebsites(); return; }
         if (home && web != null && NotebookBrowserAddress.isWebUrl(web.getUrl())) { showCurrentPage(); return; }
         if (canHistory(false)) { history(false); return; }
         super.onBackPressed(); overridePendingTransition(0, 0);

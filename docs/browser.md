@@ -192,16 +192,17 @@ third-party hosts have their own data entries; clearing every site requires the
 global action. These controls manage the bundled Gecko profile; legacy WebView
 website data from alpha.1 is separate.
 
-## Floating controls and Zen
+## Floating controls
 
 Address, Back/Forward, Reload, Save, Bookshelf and Notes share one floating panel.
-The time/battery/Wi-Fi pill stays at the screen's top-right, including while the
-panel is collapsed, matching the bookshelf and notes. The compact panel is at most
+The time, battery and Wi-Fi pill sits at the top right on the browser start page.
+While a website is open, those indicators appear beside the toolbox title.
+Tap the indicators for Back. The compact panel is at most
 400 dp wide. Toolbox actions and the dotted grip use the same 32 dp circular
 buttons and 20 dp monochrome symbols. Browser and note actions share this
 single window above floating and split notes. Opening a note adds a separated
 writing row; minimizing or closing every note hides it. Browser buttons keep
-their positions, with one Notes button, one Zen button and one dotted grip.
+their positions, with one Notes button and one dotted grip.
 The writing row provides Pen, Eraser, Lasso, Add page, Outline and AI chat.
 Routine title/tab-count status text takes no extra row; saving progress and
 capture warnings appear only while relevant. The toolbox and device status
@@ -231,7 +232,6 @@ avoids clearing the webpage to white when an Eudic floating lookup opens.
 | Floppy disk | Save an offline copy |
 | Folder | Saved websites |
 | Circular arrow | Reload |
-| Fullscreen corners | Zen mode |
 | Three dots | Browser menu |
 
 Tap the dotted grip to fold the panel into a small button.
@@ -240,15 +240,12 @@ keyboard changes, with scrolling if space is short. Position and collapse state
 are remembered. Folding controls does not change the page width or reflow content. A docked
 note reserves part of the screen and the browser reflows into the remaining area.
 
-Tap the fullscreen-corners icon for **Zen mode**. Only the small top-right clock
-with seconds remains, inside the same rounded tab used in notes. Tap the clock or press Android Back to restore the previous
-expanded/collapsed state. Zen survives recreation; new browser screens start
-outside Zen. Seconds run only while the clock is visible in the foreground.
 Errors expose the controls for recovery.
 
-Focused dialogs, the keyboard and chat windows handle Android Back first.
-Outside Zen with the webpage focused, Back closes an expanded panel, then follows page
-history, then leaves the browser. The panel's arrows operate history directly.
+Focused dialogs and the keyboard handle Android Back first. On an online page,
+Back follows page history. On an offline page, it returns to Saved websites.
+The panel's arrows operate history directly, including section links within an
+offline page. Tap Scriflow's S to go to the desktop.
 
 ## Notes and image paste
 

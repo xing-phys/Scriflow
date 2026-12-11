@@ -46,19 +46,18 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setWindowAnimations(0);
-        LinearLayout root = column(); root.setPadding(dp(18), dp(10), dp(18), dp(10));
-        LinearLayout header = row();
-        TextView title = label("Settings", 21); title.setTypeface(null, Typeface.BOLD);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(44), 1));
+        LinearLayout root = column();
+        LinearLayout header = desktopHeader(this, desktopTitle(this, "Settings"), () -> NotebookDesktopTasks.returnHome(this));
         header.addView(button("Done", this::onBackPressed), new LinearLayout.LayoutParams(dp(76), dp(38)));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, dp(32)));
+        addDesktopStatus(header);
         root.addView(header);
         ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(Color.WHITE);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout body = column();
+        body.setPadding(dp(18), 0, dp(18), dp(10));
 
-        desktopSettings(body);
         about = new NotebookAboutSection(this, body);
+        desktopSettings(body);
 
         section(body, "Keyboard");
         body.addView(button("Text shortcuts…", () -> NotebookKeyboardShortcuts.show(this)),
@@ -421,19 +420,23 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
 
     private void desktopSettings(LinearLayout body) {
         section(body, getString(R.string.desktop_open));
-        NotebookButton home = button(getString(R.string.desktop_default_home), () -> NotebookDesktopActivity.chooseHome(this));
-        NotebookUi.action(home, NotebookIconDrawable.Icon.HOME);
-        home.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        body.addView(home, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout card = column();
+        card.setPadding(dp(10), dp(5), dp(10), dp(5));
+        card.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 14));
+        body.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        desktopOption(card, getString(R.string.desktop_default_home), NotebookIconDrawable.Icon.HOME,
+            () -> NotebookDesktopActivity.chooseHome(this));
+        lunarCalligraphyChoice = desktopOption(card, lunarCalligraphyLabel(false), NotebookIconDrawable.Icon.FONT_SIZE,
+            () -> showLunarCalligraphy(false));
+        calendarLunarChoice = desktopOption(card, lunarCalligraphyLabel(true), NotebookIconDrawable.Icon.FONT_SIZE,
+            () -> showLunarCalligraphy(true));
 
-        lunarCalligraphyChoice = button(lunarCalligraphyLabel(false), () -> showLunarCalligraphy(false));
-        body.addView(lunarCalligraphyChoice, new LinearLayout.LayoutParams(-1, dp(42)));
-        calendarLunarChoice = button(lunarCalligraphyLabel(true), () -> showLunarCalligraphy(true));
-        body.addView(calendarLunarChoice, new LinearLayout.LayoutParams(-1, dp(42)));
-
+        desktopDivider(card);
         recentsChoice = new CheckBox(this);
         recentsChoice.setText(R.string.desktop_hide_recents);
         recentsChoice.setTextColor(Color.BLACK);
+        recentsChoice.setTextSize(14);
+        recentsChoice.setPaddingRelative(dp(6), 0, dp(6), 0);
         recentsChoice.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
         recentsChoice.setMinHeight(dp(42));
         recentsChoice.setOnCheckedChangeListener((button, hidden) -> {
@@ -441,14 +444,39 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
             NotebookSettings.setHideFromRecents(this, hidden);
             NotebookDesktopTasks.updateRecents(this, true);
         });
-        body.addView(recentsChoice, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(recentsChoice, new LinearLayout.LayoutParams(-1, -2));
 
         SharedPreferences stickers = getSharedPreferences("desktop-stickers", MODE_PRIVATE);
         if (!stickers.contains("today") && !stickers.contains("ideas")) return;
-        NotebookButton saved = button(getString(R.string.desktop_sticky_notes), () -> openSavedStickers(stickers));
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(42));
-        layout.topMargin = dp(6);
-        body.addView(saved, layout);
+        desktopOption(card, getString(R.string.desktop_sticky_notes), NotebookIconDrawable.Icon.NOTES,
+            () -> openSavedStickers(stickers));
+    }
+
+    private NotebookButton desktopOption(LinearLayout card, String label, NotebookIconDrawable.Icon icon, Runnable action) {
+        if (card.getChildCount() > 0) desktopDivider(card);
+        NotebookButton row = button(label, action);
+        row.setBackground(null);
+        row.setTextSize(14);
+        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(dp(10), dp(6), dp(8), dp(6));
+        row.setMinHeight(dp(42));
+        NotebookIconDrawable leading = new NotebookIconDrawable(icon);
+        NotebookIconDrawable chevron = new NotebookIconDrawable(NotebookIconDrawable.Icon.NEXT);
+        leading.setBounds(0, 0, dp(17), dp(17));
+        chevron.setBounds(0, 0, dp(14), dp(14));
+        row.setCompoundDrawablesRelative(leading, null, chevron, null);
+        row.setCompoundDrawablePadding(dp(10));
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    private void desktopDivider(LinearLayout card) {
+        View line = new View(this);
+        line.setBackgroundColor(0xffcccccc);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(1));
+        size.setMarginStart(dp(8));
+        size.setMarginEnd(dp(8));
+        card.addView(line, size);
     }
 
     private NotebookSettings.LunarCalligraphy lunarStyle(boolean calendar) {

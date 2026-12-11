@@ -229,7 +229,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         showing = true;
         IntentFilter filter = new IntentFilter(Intent.ACTION_DATE_CHANGED);
         host.registerReceiver(dateChanges, filter);
-        host.deviceSettingsButton().setClockListener(this::clockChanged);
+        host.deviceStatusButton().setClockListener(this::clockChanged);
         planner.show();
         clockCard.refreshTimePreference();
         clockCard.refreshLunarCalligraphy();
@@ -253,7 +253,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         main.removeCallbacks(secondTick);
         ++generation;
         planner.hide();
-        host.deviceSettingsButton().setClockListener(null);
+        host.deviceStatusButton().setClockListener(null);
         host.unregisterReceiver(dateChanges);
     }
 

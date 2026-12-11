@@ -15,6 +15,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
+from desktop_cycle_strokes import CYCLE_STROKES
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,31 +23,36 @@ RES = ROOT / "app/src/main/res"
 JAVA = ROOT / "app/src/main/java/org/eink/inkprobe/notebook"
 SVG = "http://www.w3.org/2000/svg"
 LUNAR_FONTS = (
-    ("desktop-lunar-glyphs.svg", "scriflow_lunar_calligraphy.ttf", "Scriflow Lunar Calligraphy", "2.0"),
-    ("desktop-lunar-yan-glyphs.svg", "scriflow_lunar_yan.ttf", "Scriflow Lunar Yan Zhenqing", "1.0"),
-    ("desktop-lunar-zhao-glyphs.svg", "scriflow_lunar_zhao.ttf", "Scriflow Lunar Zhao Mengfu", "1.0"),
+    ("desktop-lunar-glyphs.svg", "scriflow_lunar_calligraphy.ttf", "Scriflow Lunar Calligraphy", "2.1", "mi"),
+    ("desktop-lunar-yan-glyphs.svg", "scriflow_lunar_yan.ttf", "Scriflow Lunar Yan Zhenqing", "1.1", "yan"),
+    ("desktop-lunar-zhao-glyphs.svg", "scriflow_lunar_zhao.ttf", "Scriflow Lunar Zhao Mengfu", "1.1", "zhao"),
 )
 
 
-def lunar_font(characters, source_name, destination, family, version):
+def lunar_font(characters, source_name, destination, family, version, style):
     source = ET.parse(Path(__file__).with_name(source_name)).getroot()
     artwork = {glyph.attrib["id"]: glyph for glyph in source.findall(f"{{{SVG}}}g")}
     cmap = {ord(character): f"uni{ord(character):04X}" for character in sorted(characters)}
-    missing = [chr(code) for code, name in cmap.items() if name not in artwork]
+    missing = [chr(code) for code, name in cmap.items() if name not in artwork and chr(code) not in CYCLE_STROKES]
     if missing:
         raise SystemExit(f"Missing lunar brush glyphs in {source_name}: {''.join(missing)}")
 
     glyphs = {name: TTGlyphPen(None).glyph() for name in (".notdef", "space")}
     metrics = {".notdef": (1000, 0), "space": (240, 0)}
-    for name in cmap.values():
-        contour = artwork[name].find(f"{{{SVG}}}path").attrib["d"]
+    for code, name in cmap.items():
+        if name in artwork:
+            contour = artwork[name].find(f"{{{SVG}}}path").attrib["d"]
+            advance = int(artwork[name].attrib["data-advance"])
+        else:
+            contour = cycle_outline(chr(code), style)
+            advance = 1000
         pen = TTGlyphPen(None)
         # The 1000-unit artwork cells use a downward axis and a baseline at 880.
         parse_path(contour, TransformPen(Cu2QuPen(pen, max_err=1.0), (1, 0, 0, -1, 0, 880)))
         glyph = pen.glyph()
         glyph.recalcBounds(None)
         glyphs[name] = glyph
-        metrics[name] = (int(artwork[name].attrib["data-advance"]), glyph.xMin)
+        metrics[name] = (advance, glyph.xMin)
 
     save_font(cmap, glyphs, metrics, family, version, destination)
 
@@ -77,7 +83,6 @@ LETTER_STROKES = (
     ("M25 82 C30 77 34 69 36 62 C37 58 37 56 39 56 C42 57 38 68 37 74 L34 87", 4.4),
     ("M36 81 C39 73 42 62 47 60 C51 58 53 61 54 64 C55 66 60 65 65 61", 4.2),
     ("M65 61 C63 69 60 78 62 84 C64 92 73 87 83 74", 4.6),
-    ("M67 47 L68 45", 4.1),
     ("M78 81 C89 69 95 56 99 44 C105 27 105 15 100 17 C94 19 91 32 89 45 C88 57 88 73 84 91"
      " C82 100 78 108 73 109 C68 110 67 105 71 100 C77 94 91 89 104 79", 4.9),
     ("M79 63 C88 62 98 63 106 58", 3.5),
@@ -88,6 +93,8 @@ LETTER_STROKES = (
     ("M166 64 C165 75 165 87 171 88 C178 90 185 78 187 63 C185 77 184 86 190 87"
      " C198 88 204 77 207 67 C208 64 210 62 213 62", 4.4),
 )
+
+CHALK_DOT = "M-3.7 1 C-4.1 -1.3 -2.7 -3.5 -.3 -4 C2.1 -4.4 4.3 -2.6 3.9 -.1 C3.3 2.3 1.7 4 -1.1 3.7 Q-3.4 3.4 -3.7 1Z"
 
 DIGIT_STROKES = (
     ("M13 3 C5 1 1 13 2 22 C3 30 10 30 15 25 C20 20 21 9 17 5 Q15 2 13 3",),
@@ -132,7 +139,7 @@ HEADING_LETTERS = {
     "e": (23, ("M0 76 C7 72 20 66 18 59 C16 52 7 61 5 69 C1 80 8 94 23 76",)),
     "g": (30, ("M0 76 C6 71 8 56 20 55 C29 54 27 70 21 80 C16 88 8 86 8 77 C8 67 13 57 22 58",
                "M26 56 C23 73 21 93 14 105 C8 115 1 111 4 104 C8 95 23 87 30 76")),
-    "i": (16, ("M0 76 Q4 70 8 60 C7 70 1 87 8 87 Q13 86 16 76", "M10 45 L11 43")),
+    "i": (16, ("M0 76 Q4 70 8 60 C7 70 1 87 8 87 Q13 86 16 76",)),
     "k": (29, ("M0 76 C10 66 16 43 17 30 C18 16 11 17 8 31 C4 48 5 70 3 87",
                "M5 78 C12 67 22 57 24 60 C27 65 17 72 10 74 C19 72 19 86 24 86 Q28 86 29 76")),
     "n": (30, ("M0 76 C4 71 8 62 8 56 C9 65 6 78 4 87 C11 69 16 56 22 58"
@@ -260,7 +267,7 @@ class ChalkStroke(BasePen):
 
 
 class WordmarkChalkStroke(ChalkStroke):
-    minimum_width = 5.05
+    minimum_width = 6.6
     pressure_slant = .12
     edge_noise = .32
     taper_start = .54
@@ -276,7 +283,32 @@ class WordmarkChalkStroke(ChalkStroke):
 
 
 class HeadingChalkStroke(WordmarkChalkStroke):
-    minimum_width = 5.95
+    minimum_width = 4.75
+
+
+# Scale and slant the new brush forms to fit their existing calligraphy faces.
+# The three inks differ in contrast, pressure direction and taper at the lifts.
+CYCLE_STYLES = {
+    "mi": (1.01, 1.00, -.13, 3.2, 10.1, .39),
+    "yan": (1.03, .98, -.01, 4.3, 10.7, .68),
+    "zhao": (.97, 1.00, -.067, 3.4, 8.6, .52),
+}
+
+
+def cycle_outline(character, style):
+    x_scale, y_scale, shear, thin, thick, taper = CYCLE_STYLES[style]
+    outline, grain = SVGPathPen(None), SVGPathPen(None)
+    random = Random(ord(character))
+    cell = TransformPen(outline, (10, 0, 0, 9.2, 0, 36))
+    for stroke in CYCLE_STROKES[character]:
+        brush = ChalkStroke(cell, grain, thick, random)
+        brush.minimum_width = thin
+        brush.pressure_slant = -.17 if style == "mi" else .12
+        brush.taper_start = taper
+        brush.taper_step = .23
+        parse_path(stroke, TransformPen(brush, (x_scale, 0, shear, y_scale,
+                                              50 * (1 - x_scale - shear), 50 * (1 - y_scale))))
+    return outline.getCommands()
 
 
 HEADING_LEAN = -tan(radians(2.5))
@@ -293,9 +325,12 @@ def headings():
         offset = 0
         for letter in title:
             advance, strokes = HEADING_LETTERS[letter]
+            placement = (1, 0, HEADING_LEAN, 1, offset - 85 * HEADING_LEAN, 0)
             for stroke in strokes:
-                pen = HeadingChalkStroke(outline, grain, 7.9, random)
-                parse_path(stroke, TransformPen(pen, (1, 0, HEADING_LEAN, 1, offset - 85 * HEADING_LEAN, 0)))
+                pen = HeadingChalkStroke(outline, grain, 6.4, random)
+                parse_path(stroke, TransformPen(pen, placement))
+            if letter == "i":
+                parse_path(CHALK_DOT, TransformPen(TransformPen(outline, placement), (.9, 0, 0, .9, 10.5, 44)))
             offset += advance
         path, dust = outline.getCommands(), grain.getCommands()
         bounds = BoundsPen(None)
@@ -330,18 +365,20 @@ def date_font():
             advance, strokes = forms[letter]
             transform = (1, 0, DATE_LEAN, 1, -85 * DATE_LEAN, 0)
         for stroke in strokes:
-            pen = HeadingChalkStroke(outline, grain, 7.9, random)
+            pen = HeadingChalkStroke(outline, grain, 6.4, random)
             parse_path(stroke, TransformPen(pen, transform))
+        if letter == "i":
+            parse_path(CHALK_DOT, TransformPen(TransformPen(outline, transform), (.9, 0, 0, .9, 10.5, 44)))
         target = TTGlyphPen(None)
         parse_path(outline.getCommands() + grain.getCommands(),
-                   TransformPen(target, (10 * DATE_STRETCH, 0, 0, -10, 0, 860)))
+                   TransformPen(Cu2QuPen(target, max_err=1.0), (10 * DATE_STRETCH, 0, 0, -10, 0, 860)))
         glyph = target.glyph()
         glyph.recalcBounds(None)
         name = f"uni{ord(letter):04X}"
         glyphs[name] = glyph
         metrics[name] = (round(advance * 10 * DATE_STRETCH), glyph.xMin)
         cmap[ord(letter)] = name
-    save_font(cmap, glyphs, metrics, "Scriflow Chalk Dates", "1.1", "scriflow_chalk_dates.ttf",
+    save_font(cmap, glyphs, metrics, "Scriflow Chalk Dates", "1.2", "scriflow_chalk_dates.ttf",
               ascent=750, descent=-300)
 
 
@@ -354,7 +391,8 @@ def wordmark():
     outline, grain = SVGPathPen(None), SVGPathPen(None)
     random = Random(1041)
     for stroke, width in LETTER_STROKES:
-        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.39, random))
+        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.83, random))
+    parse_path(CHALK_DOT, TransformPen(outline, (1.36, 0, 0, 1.36, 67.5, 45.5)))
 
     ET.register_namespace("", SVG)
     root = ET.Element(f"{{{SVG}}}svg", {"width": "326", "height": "124", "viewBox": "0 0 326 124"})
@@ -381,6 +419,14 @@ def wordmark():
     ET.SubElement(letters, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": grain.getCommands()})
     ET.indent(root)
     ET.ElementTree(root).write(RES / "raw/scriflow_wordmark.svg", encoding="utf-8", xml_declaration=True)
+
+    _, _, icon_right, _ = icon_bounds.bounds
+    width = ceil(14 + (icon_right - icon_left) * icon_scale)
+    symbol = ET.Element(f"{{{SVG}}}svg", {"width": str(width), "height": "124",
+                                        "viewBox": f"0 0 {width} 124"})
+    ET.SubElement(symbol, f"{{{SVG}}}path", mark)
+    ET.indent(symbol)
+    ET.ElementTree(symbol).write(RES / "raw/scriflow_header_symbol.svg", encoding="utf-8", xml_declaration=True)
 
 
 def dial_numerals():
@@ -421,8 +467,8 @@ def main():
         "NotebookDesktopLunarCalendar.java", "NotebookDesktopClock.java",
     ))
     han = {character for character in lunar_source if "\u3400" <= character <= "\u9fff"}
-    for source_name, destination, family, version in LUNAR_FONTS:
-        lunar_font(han, source_name, destination, family, version)
+    for source_name, destination, family, version, style in LUNAR_FONTS:
+        lunar_font(han, source_name, destination, family, version, style)
     dial_numerals()
     wordmark()
     headings()

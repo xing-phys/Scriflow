@@ -47,18 +47,18 @@ Manual and semi-auto crop open the crop editor immediately.
 - **Continuous direction:** Vertical or Horizontal. Your direction is remembered
   while Page turns is selected.
 - **Tap overlap:** 0–80% of the visible screen, initially 10%. This controls how
-  much of the previous view remains visible after a tap in Continuous mode.
+  much of the previous view remains visible after a screenful tap.
 
-Continuous scrolling defaults to Fit width. A tap in the right or bottom half
-advances by one screenful less the chosen overlap; an upper-left tap moves back
-by the same amount. The movement continues naturally into the next page. In
+Continuous scrolling defaults to Fit width. Tap the left two fifths to move
+back or the right three fifths to move forward by a screenful less the chosen
+overlap. The movement continues naturally into the next page. In
 horizontal continuous mode, taps first move down through a tall page and then
 across the strip; backward taps reverse that sequence. The page arrows still
 jump directly to the adjacent page or spread.
 
-Page turns initially fit the whole page or spread; at that size, horizontal
-swipes turn pages. A tap or arrow advances by a page or spread, including the
-cover when enabled. All pages remain accessible at either end of the document.
+Page turns initially fit the whole page or spread. Taps move by a screenful
+within a zoomed page or spread, then turn at its edge. Horizontal swipes at
+whole-page size and the page arrows turn directly.
 
 Pinch and pan remain available; a zoomed drag pans instead of turning a page.
 Links, figures, long-press text selection and stylus writing take precedence

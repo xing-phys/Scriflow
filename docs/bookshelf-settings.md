@@ -1,12 +1,11 @@
 # Bookshelf and screen settings — 0.32
 
-Tap the time/battery/Wi-Fi area at the top right to open Settings. It is also
-visible on the bookshelf, Settings, page overview, and PDF/backup screens.
+Open Settings from the desktop shortcut rail or the note zoom menu.
 Display and writing settings save each change immediately. The AI provider,
 model, URL and key fields use **Save AI settings**; see [AI chat](ai-chat.md).
-Settings groups related controls into spaced sections. The time, battery and
-Wi-Fi island keeps the same top-right position across screen headers and the
-note, ebook, browser and AI workspaces.
+Settings opens with About, including update controls, followed by Desktop
+and the other preferences. Tap the time, battery and Wi-Fi indicator for
+Back. Tap the Scriflow S to go to the desktop.
 Row and column counts use **− / +**
 buttons beside the current value; no keyboard or editable number field is needed.
 

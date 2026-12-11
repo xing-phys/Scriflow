@@ -63,8 +63,8 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
   to open a companion window while you read.
 - The **focus icon** hides controls. Android Back or the small clock restores
   them; Back also dismisses a selection or panel before leaving the book.
-- Tap the right half or bottom half of the reading area to
-  advance by a page in page-turn or continuous mode; tap the upper-left quarter to go back. Links and text selections keep
+- Tap the left two fifths of the reading area to go back or the right three
+  fifths to advance in either page-turn or continuous mode. Links and text selections keep
   their normal behavior. Swipes and arrow keys remain available. Use page buttons
   while panning a zoomed fixed page. Icons have accessible names and explanatory labels
   in their menus; text labels remain for chapter titles and settings choices.

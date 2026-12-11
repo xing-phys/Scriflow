@@ -29,7 +29,7 @@ public final class NotebookBrowserBookmarksActivity extends NotebookDisplayActiv
         super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().setWindowAnimations(0);
         if(saved!=null){selected=saved.getString("folder","*");offered=saved.getBoolean("offered");}
         thumbnails=getSharedPreferences("browser-ui",MODE_PRIVATE).getBoolean("bookmarksThumbnails",false);
-        LinearLayout root=column(this);root.setPadding(dp(this,18),dp(this,12),dp(this,18),dp(this,12));header(this,root,"Bookmarks",this::finish,deviceSettingsIsland());
+        LinearLayout root=column(this);root.setPadding(dp(this,18),dp(this,12),dp(this,18),dp(this,12));header(this,root,"Bookmarks",this::finish,deviceStatusIsland());
         LinearLayout tools=row(this);
         folders=new Spinner(this);folders.setContentDescription("Bookmark collection");
         if(compact(this)){root.addView(folders,new LinearLayout.LayoutParams(-1,dp(this,48)));space(root,dp(this,8));}else tools.addView(folders,new LinearLayout.LayoutParams(0,dp(this,48),1));

@@ -19,10 +19,8 @@ import android.view.Gravity;
 import android.text.TextUtils;
 import android.widget.LinearLayout;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.TextView;
 import android.view.View;
-import org.eink.inkprobe.R;
 
 /** Foreground-only sensor rotation shared by all production notebook screens. */
 public abstract class NotebookDisplayActivity extends Activity implements NotebookDisplayState.Target {
@@ -118,15 +116,15 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
 
     protected final boolean canUseOrientationSensor() { return orientationSensor.canDetectOrientation(); }
 
-    protected final NotebookDeviceStatus deviceSettingsButton() {
+    protected final NotebookDeviceStatus deviceStatusButton() {
         if (headerStatus == null) headerStatus = new NotebookDeviceStatus(this, () -> true);
         return headerStatus;
     }
 
-    protected final LinearLayout deviceSettingsIsland() {
+    protected final LinearLayout deviceStatusIsland() {
         LinearLayout island = NotebookUi.statusIsland(this); headerIsland = island;
         int height = Math.round(24 * getResources().getDisplayMetrics().density);
-        island.addView(deviceSettingsButton(), new LinearLayout.LayoutParams(-2, height));
+        island.addView(deviceStatusButton(), new LinearLayout.LayoutParams(-2, height));
         return island;
     }
 
@@ -134,8 +132,10 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         NotebookDesktopUi ui = new NotebookDesktopUi(this);
         LinearLayout header = desktopHeaderRow(ui);
         FrameLayout title = new FrameLayout(this);
-        title.addView(NotebookDesktopArtwork.title(this),
-            new FrameLayout.LayoutParams(-2, ui.dp(36), Gravity.START | Gravity.CENTER_VERTICAL));
+        View artwork = NotebookDesktopArtwork.headerTitle(this);
+        artwork.setOnClickListener(view -> NotebookDesktopTasks.returnHome(this));
+        title.addView(artwork, new FrameLayout.LayoutParams(-2, ui.dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT),
+            Gravity.START | Gravity.CENTER_VERTICAL));
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
         addDesktopStatus(header);
@@ -143,7 +143,7 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
     }
 
     protected final void addDesktopStatus(LinearLayout header) {
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, new NotebookDesktopUi(this).dp(32)));
+        header.addView(deviceStatusIsland(), new LinearLayout.LayoutParams(-2, new NotebookDesktopUi(this).dp(32)));
     }
 
     static TextView desktopTitle(Context context, CharSequence text) {
@@ -162,27 +162,17 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
     static LinearLayout desktopHeader(Context context, TextView title, Runnable openHome) {
         NotebookDesktopUi ui = new NotebookDesktopUi(context);
         LinearLayout header = desktopHeaderRow(ui);
-        FrameLayout home = new FrameLayout(context);
-        ImageView artwork = new ImageView(context);
-        artwork.setImageResource(R.mipmap.ic_launcher);
-        artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        artwork.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        home.addView(artwork, new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.START | Gravity.CENTER_VERTICAL));
-        if (openHome != null) {
-            home.setContentDescription(context.getText(R.string.desktop_return_home));
-            home.setTooltipText(context.getText(R.string.desktop_return_home));
-            home.setFocusable(true);
-            home.setOnClickListener(v -> openHome.run());
-        }
-        header.addView(home, new LinearLayout.LayoutParams(ui.dp(35), -1));
+        FrameLayout home = NotebookDesktopArtwork.homeMark(context, openHome);
+        header.addView(home, new LinearLayout.LayoutParams(ui.dp(NotebookDesktopArtwork.HOME_WIDTH),
+            ui.dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT)));
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         return header;
     }
 
     private static LinearLayout desktopHeaderRow(NotebookDesktopUi ui) {
         LinearLayout header = ui.row();
-        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(42)));
-        header.setPaddingRelative(ui.dp(16), 0, ui.dp(8), 0);
+        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(50)));
+        header.setPaddingRelative(ui.dp(NotebookDesktopArtwork.HEADER_INSET), ui.dp(8), ui.dp(8), 0);
         return header;
     }
 
@@ -198,7 +188,7 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         int height = Math.round(36 * getResources().getDisplayMetrics().density);
         title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(0, height, 1));
-        header.addView(deviceSettingsIsland(), new LinearLayout.LayoutParams(-2, Math.round(32 * getResources().getDisplayMetrics().density)));
+        header.addView(deviceStatusIsland(), new LinearLayout.LayoutParams(-2, Math.round(32 * getResources().getDisplayMetrics().density)));
         root.addView(header);
     }
 

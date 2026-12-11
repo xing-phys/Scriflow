@@ -63,6 +63,12 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                      NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground) {
         this(context,offline,archive,listener,microphone,foreground,null,false,false);
     }
+
+    void clipWithWindow() {
+        // A texture follows the parent's rounded clip when the web page is in a floating window.
+        surface.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
+    }
+
     static NotebookGeckoPage forOfflineCapture(android.app.Activity context, Listener listener) {
         return new NotebookGeckoPage(context, false, null, listener, null, () -> false, null, false, true);
     }

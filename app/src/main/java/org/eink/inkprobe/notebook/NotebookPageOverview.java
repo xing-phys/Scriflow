@@ -113,11 +113,7 @@ final class NotebookPageOverview extends Dialog {
         closeButton = icon(NotebookIconDrawable.Icon.CLOSE, "Close pages", () -> { if (!busy) dismiss(); });
         header.addView(closeButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         deviceStatus = new NotebookDeviceStatus(getContext(), () -> true);
-        deviceStatus.setOnClickListener(v -> {
-            if (busy) return;
-            Activity owner = getOwnerActivity(); dismiss();
-            if (owner != null) { owner.startActivity(new android.content.Intent(owner, NotebookSettingsActivity.class)); owner.overridePendingTransition(0, 0); }
-        });
+        deviceStatus.setOnClickListener(view -> onBackPressed());
         LinearLayout deviceIsland = NotebookUi.statusIsland(getContext());
         deviceIsland.addView(deviceStatus, new LinearLayout.LayoutParams(-2, dp(24)));
         header.addView(deviceIsland, new LinearLayout.LayoutParams(-2, dp(32)));

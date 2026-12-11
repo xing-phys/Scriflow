@@ -34,6 +34,12 @@ public final class NotebookDesktopLunarCalendarTest {
         equal(data("2026-09-25").dayLabel, "十五", "Ordinary day label");
         equal(data("2026-04-05").occasions(), "清明节", "Display Qingming once");
         equal(data("2026-03-20").occasions(), "龙抬头 春分", "Keep distinct occasions");
+        equal(data("1984-02-02").yearName, "甲子", "The cycle opens on Lunar New Year");
+        equal(data("2025-07-25").yearName, "乙巳", "A leap month uses the same year");
+        equal(data("2026-02-16").yearName, "乙巳", "New Year's Eve uses the previous lunar year");
+        equal(data("2026-02-17").yearName, "丙午", "Lunar New Year advances the cycle");
+        equal(data("2044-07-01").yearName, "甲子", "The cycle repeats after sixty years");
+        equal(data("1900-12-31").yearName, "", "The year is empty outside table coverage");
 
         // Gregorian-Lunar Calendar Conversion Table of 2026, Hong Kong Observatory.
         String[] terms = {"小寒", "大寒", "立春", "雨水", "惊蛰", "春分", "清明", "谷雨", "立夏", "小满", "芒种", "夏至",

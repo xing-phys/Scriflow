@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the browser start page, shared tabs, offline reading and window controls on Android."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from threading import Thread
 from urllib.parse import parse_qs, urlparse
 import json
@@ -10,6 +11,7 @@ import shlex
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+from PIL import Image
 
 PACKAGE = 'org.eink.inkprobe'
 ACTIVITY = PACKAGE + '/.notebook.NotebookBrowserSelfTestActivity'
@@ -127,6 +129,23 @@ def exercise(server):
     print('PASS: shared start page, pinned websites and live tab catalog', flush=True)
 
     density = float(re.findall(r'\d+', shell('wm', 'density'))[-1]) / 160
+    def page_color(pixel):
+        red, green, blue = pixel
+        return red > 150 and green < 98 and blue < 98
+
+    x, y = window['x'], window['y']
+    inset = max(1, int(1.25 * density))
+
+    def painted_frame():
+        image = Image.open(BytesIO(adb('exec-out', 'screencap', '-p'))).convert('RGB')
+        center = x + window['width'] // 2
+        return image if any(page_color(image.getpixel((center, y + line))) for line in (35, 100, 300)) else None
+
+    painted = wait(painted_frame, 'The floating Gecko page did not paint its red background')
+    assert not page_color(painted.getpixel((x + inset, y + inset)))
+    assert not page_color(painted.getpixel((x + window['width'] - inset - 1, y + inset)))
+    print('PASS: webpage pixels stay inside the rounded floating window', flush=True)
+
     def size(percent):
         select('Browser content size')
         select(str(percent) + '%')
@@ -191,7 +210,8 @@ class Page(BaseHTTPRequestHandler):
         if name not in ('primary', 'companion'):
             self.send_error(404)
             return
-        body = ('<meta name="viewport" content="width=device-width,initial-scale=1"><title>' + name + ' ' + str(self.server.server_port) +
+        style = '<style>html,body{background:#c63425}</style>' if name == 'companion' else ''
+        body = ('<meta name="viewport" content="width=device-width,initial-scale=1">' + style + '<title>' + name + ' ' + str(self.server.server_port) +
                 '</title><h1>' + name + '</h1><script>function report(){fetch("/width?page=' + name +
                 '&w="+innerWidth)}addEventListener("resize",report);report()</script>').encode()
         self.send_response(200)

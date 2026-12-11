@@ -38,8 +38,7 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
         screen.setBackgroundColor(Color.WHITE);
         boolean pick = getIntent().getBooleanExtra(PICK, false);
-        Runnable exit = pick ? this::finish : () -> NotebookDesktopTasks.returnHome(this);
-        LinearLayout header = desktopHeader(this, desktopTitle(this, "Saved websites"), exit);
+        LinearLayout header = desktopHeader(this, desktopTitle(this, "Saved websites"), () -> NotebookDesktopTasks.returnHome(this));
         addDesktopStatus(header); screen.addView(header);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18), 0, dp(18), dp(10));
@@ -102,7 +101,8 @@ public final class NotebookWebsitesActivity extends NotebookDisplayActivity {
             finish();
             return;
         }
-        startActivity(new Intent(this, NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.SAVED_ID, entry.id));
+        startActivity(new Intent(this, NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.SAVED_ID, entry.id)
+            .putExtra(NotebookDesktopTasks.SHELF_PARENT, getComponentName().getClassName()));
         overridePendingTransition(0, 0);
     }
 

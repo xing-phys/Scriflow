@@ -35,7 +35,7 @@ final class NotebookEbookChrome {
         NotebookButton zoom=text("","Text and layout",()->command.accept("type"));zoom.setVisibility(View.GONE);
         NotebookButton more=text("⋮","More reading tools",()->command.accept("more"));
         TextView status=new TextView(activity);status.setVisibility(View.GONE);
-        device=new NotebookDeviceStatus(activity,interactive);device.setZenExit(()->command.accept("focus"));
+        device=new NotebookDeviceStatus(activity,interactive);
         NotebookIconButton back=icon(NotebookIconDrawable.Icon.VIEW_BACK,"Return from link","history-back");
         NotebookIconButton forward=icon(NotebookIconDrawable.Icon.VIEW_FORWARD,"Forward to link","history-forward");
         islands=new NotebookStatusIslands(activity,title,icon(NotebookIconDrawable.Icon.PREVIOUS,"Previous page","previous"),position,

@@ -117,22 +117,22 @@ try:
     report=json.loads(adb('exec-out','run-as',PACKAGE,'cat','cache/ebook-reader-check.json').stdout)
     assert report.get('passed'),report
     time.sleep(.5);before=saved_state(report['book'])['location']
-    adb('shell','input','tap','1150','1300')
+    adb('shell','input','tap',str(round(value['width']*.44)),'1300')
     deadline=time.monotonic()+10
     while saved_state(report['book'])['location']==before:
         if time.monotonic()>deadline:raise AssertionError('A right-hand touch did not turn the spread.')
         time.sleep(.2)
     after=saved_state(report['book'])['location']
-    adb('shell','input','tap','200','300')
+    adb('shell','input','tap',str(round(value['width']*.25)),'1300')
     deadline=time.monotonic()+10
     while saved_state(report['book'])['location']==after:
-        if time.monotonic()>deadline:raise AssertionError('An upper-left touch did not turn back.')
+        if time.monotonic()>deadline:raise AssertionError('A lower-left touch did not turn back.')
         time.sleep(.2)
     print('PASS: Real GeckoView touch taps turn forward and back in a spread.',flush=True)
-    value=chrome(lambda v:not v['panel'] and v['left'][2]>v['left'][0]);x,y,width,height=value['home']
-    adb('shell','input','tap',str(x+width//2),str(y+height//2))
-    find(label('Scriflow'))
-    print('PASS: Tapping the book title returns to the bookshelf.',flush=True)
+    value=chrome(lambda v:not v['panel'] and v['right'][2]>v['right'][0]);left,top,right,bottom=value['right']
+    adb('shell','input','tap',str((left+right)//2),str((top+bottom)//2))
+    find(label('Ebooks'))
+    print('PASS: Tapping the status Back button returns to Ebooks.',flush=True)
     deadline=time.monotonic()+10
     while True:
         state=saved_state(report['book'])

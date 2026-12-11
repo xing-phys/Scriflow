@@ -20,6 +20,7 @@ public final class NotebookIconButton extends View {
     private boolean toolSelected;
     private boolean selectable;
     private boolean circleVisible = true;
+    private float selectedStroke = 3f;
     private float penWidthPreview;
     private int symbolSize = 20;
     private CharSequence accessibleName;
@@ -83,6 +84,11 @@ public final class NotebookIconButton extends View {
 
     public boolean isToolSelected() { return toolSelected; }
 
+    void setSelectedStroke(float widthDp) {
+        selectedStroke = widthDp;
+        invalidate();
+    }
+
     /** Keep the full touch target while drawing only the icon. */
     public void setCircleVisible(boolean visible) {
         if (circleVisible == visible) return;
@@ -107,7 +113,7 @@ public final class NotebookIconButton extends View {
         super.onDraw(canvas);
         // Pressed, focused, hovered, and unavailable all draw exactly the same pixels.
         if (circleVisible || toolSelected) {
-            float stroke = dpFloat(toolSelected ? 3f : 1f);
+            float stroke = dpFloat(toolSelected ? selectedStroke : 1f);
             float radius = Math.max(0, (Math.min(dp(36), Math.min(getWidth(), getHeight())) - stroke) / 2f);
             paint.setColor(Color.WHITE);
             paint.setStyle(Paint.Style.FILL);

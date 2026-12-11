@@ -80,6 +80,10 @@ def tap_node(node):
 def tap(label, contains=False):
     tap_node(locate(label, contains=contains))
 
+def open_settings():
+    tap('Return to Scriflow Home')
+    tap('Settings')
+
 
 def check(value, label):
     if not value:
@@ -185,8 +189,8 @@ try:
     shell('am', 'force-stop', PACKAGE)
     shell('am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
     locate('Open folder Saved websites')
-    tap_node(locate('; tap to open settings', contains=True))
-    tap_node(locate('Thumbnails', contains=True)); tap('Done')
+    open_settings()
+    tap_node(locate('Thumbnails', contains=True)); tap('Done'); tap('Notebooks')
     locate('Tap name or date for actions', contains=True)
     new_folder(THUMB_FOLDER)
     tap('Manage folder ' + THUMB_FOLDER); locate('Rename folder'); shell('input', 'keyevent', 'KEYCODE_BACK')
@@ -226,8 +230,8 @@ try:
     check(True, 'Tapping the thumbnail preview opens the notebook')
     shell('am', 'force-stop', PACKAGE)
     shell('am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
-    tap_node(locate('; tap to open settings', contains=True))
-    tap_node(locate('List', contains=True)); tap('Done')
+    open_settings()
+    tap_node(locate('List', contains=True)); tap('Done'); tap('Notebooks')
     locate('Open folder Saved websites')
     tap_node(scroll_to('Manage notebook ' + NOTE)); tap('Move to Trash')
     wait_absent('Manage notebook ' + NOTE)
@@ -263,7 +267,7 @@ try:
     write_preference(('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n'
                       '<map><int name="' + ORIGIN + '" value="1" /></map>\n').encode())
     shell('am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
-    tap_node(locate('; tap to open settings', contains=True))
+    open_settings()
     tap_node(scroll_to('Manage website permissions…'))
     tap(ORIGIN + ' · Allowed'); tap('Block'); locate(ORIGIN + ' · Blocked')
     check(True, 'Settings can change a remembered website from Allow to Block')

@@ -289,6 +289,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
                 ? new NotebookLegacyWebPage(host, archiveUrl, this)
                 : new NotebookGeckoPage(host, archive != null, archiveUrl, this,
                     host.windowMicrophone(), () -> active && column.hasWindowFocus());
+            if (page instanceof NotebookGeckoPage) ((NotebookGeckoPage) page).clipWithWindow();
             page.contentSize(percent);
             content.addView(page, 0, new FrameLayout.LayoutParams(-1, -1));
             page.setVisibility(home ? View.GONE : View.VISIBLE);

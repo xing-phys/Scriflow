@@ -234,8 +234,12 @@ final class NotebookDocumentWindows {
             this.pane = pane; this.state = state;
             int border = Math.round(host.getResources().getDisplayMetrics().density);
             frame.setPadding(border,border,border,border);
-            frame.setBackground(NotebookUi.rounded(host.getResources().getDisplayMetrics().density, 5));
+            float density = host.getResources().getDisplayMetrics().density;
+            frame.setBackground(NotebookUi.rounded(density, 5));
             frame.setClipToOutline(true);
+            android.graphics.drawable.GradientDrawable rim = NotebookUi.rounded(density, 5);
+            rim.setColor(android.graphics.Color.TRANSPARENT);
+            frame.setForeground(rim);
             popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL);
             popup.setTouchModal(false); popup.setOutsideTouchable(false);
             popup.setIsLaidOutInScreen(true); popup.setAnimationStyle(0);

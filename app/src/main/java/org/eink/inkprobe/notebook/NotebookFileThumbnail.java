@@ -5,8 +5,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.pdf.PdfRenderer;
@@ -104,7 +102,6 @@ final class NotebookFileThumbnail extends FrameLayout {
             int width = Math.max(1, Math.round(source.getWidth() * scale)), height = Math.max(1, Math.round(source.getHeight() * scale));
             Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            ColorMatrix matrix = new ColorMatrix(); matrix.setSaturation(0); paint.setColorFilter(new ColorMatrixColorFilter(matrix));
             Canvas canvas = new Canvas(result); canvas.drawColor(Color.WHITE);
             canvas.drawBitmap(source, null, new Rect(0, 0, width, height), paint); source.recycle();
             return result;

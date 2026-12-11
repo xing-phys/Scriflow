@@ -8,10 +8,11 @@ prompt. Android asks again for each new cast session.
 The panel displays an address such as **http://192.168.1.42:42821/**. Android
 assigns an available port each time casting starts. On your Mac,
 phone or another tablet connected to the same Wi-Fi, open that complete address
-in a browser and enter the password. Return to a Scriflow note, PDF, ebook or
-browser page on the tablet to share it. Multiple devices can watch together;
-each browser signs in independently. The viewer supports portrait/landscape
-screens and a full-screen button where the browser provides it.
+in a browser and enter the password. Open Scriflow Home, a note, a PDF, an
+ebook or a website on the tablet to share it. The cast retains the colors
+Scriflow renders, including Home app icons. Multiple devices can watch together
+with independent sign-ins. The viewer supports both orientations and has a
+full-screen button where the browser provides it.
 
 Alpha.2 improves lecture use: the tablet's native pixels are retained up to a
 2048-pixel longest edge, with higher JPEG quality. A waiting frame request

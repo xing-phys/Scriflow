@@ -38,6 +38,7 @@ public final class NotebookFloatingTools {
     }
 
     private static final long MOVE_INTERVAL_MS = 32;
+    private static final int STRIP_PADDING = 3;
     private final Activity activity;
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -47,7 +48,6 @@ public final class NotebookFloatingTools {
     private final NotebookIconButton grip;
     private final NotebookGripGesture gripMotion;
     private final View[] order;
-    private final boolean reading;
     private final Rect screenBounds = new Rect();
     private final Rect allowedBounds = new Rect();
     private View anchor;
@@ -78,10 +78,10 @@ public final class NotebookFloatingTools {
     private NotebookFloatingTools(Activity activity, Listener listener,boolean reading) {
         this.activity = activity;
         this.listener = listener;
-        this.reading = reading;
         content = new ContactLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(4), dp(4), dp(4), dp(4));
+        int padding = dp(STRIP_PADDING);
+        content.setPadding(padding, padding, padding, padding);
         content.setStateListAnimator(null);
         content.setElevation(0f);
         content.setBackground(null);
@@ -174,7 +174,8 @@ public final class NotebookFloatingTools {
 
     private void add(Action action, NotebookIconDrawable.Icon icon, String name) {
         NotebookIconButton button = new NotebookIconButton(activity, icon, name);
-        if (!reading) button.setCircleVisible(false);
+        button.setCircleVisible(false);
+        button.setSelectedStroke(1.65f);
         button.setOnClickListener(view -> {
             if (!gripGesture) listener.onAction(action);
         });
@@ -379,13 +380,11 @@ public final class NotebookFloatingTools {
             int count=0;for(View view:order)if(view.getVisibility()!=View.GONE)count++;
             NotebookToolStrip.Layout layout = NotebookToolStrip.measure(this.vertical, collapsed ? 1 : count,
                     Math.max(1, allowedBounds.width()), Math.max(1, allowedBounds.height()),
-                    dp(32), dp(28), stripGap(), dp(4));
+                    dp(30), dp(28), stripGap(), dp(STRIP_PADDING));
             width = layout.width; height = layout.height;
-            grip.setCircleVisible(reading || collapsed);
-            if (!reading) {
-                float density = activity.getResources().getDisplayMetrics().density;
-                content.setBackground(collapsed ? null : NotebookUi.rounded(density, Math.min(width, height) / (2 * density)));
-            }
+            grip.setCircleVisible(collapsed);
+            float density = activity.getResources().getDisplayMetrics().density;
+            content.setBackground(collapsed ? null : NotebookUi.rounded(density, Math.min(width, height) / (2 * density)));
             buildStrip(layout);
             content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
@@ -446,7 +445,7 @@ public final class NotebookFloatingTools {
             allowedBounds.inset(margin, margin);
     }
 
-    private int stripGap() { return dp(reading ? 6 : 2); }
+    private int stripGap() { return dp(1); }
 
     private void buildStrip(NotebookToolStrip.Layout layout) {
         content.removeAllViews();
@@ -474,7 +473,7 @@ public final class NotebookFloatingTools {
             scroll.setSmoothScrollingEnabled(false);
             scroll.addView(strip, new FrameLayout.LayoutParams(layout.stripWidth, layout.stripHeight));
             content.addView(scroll, new LinearLayout.LayoutParams(
-                Math.max(1, width - dp(8)), Math.max(1, height - dp(8))));
+                Math.max(1, width - 2 * dp(STRIP_PADDING)), Math.max(1, height - 2 * dp(STRIP_PADDING))));
         } else {
             HorizontalScrollView scroll = new HorizontalScrollView(activity);
             scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -483,7 +482,7 @@ public final class NotebookFloatingTools {
             scroll.setSmoothScrollingEnabled(false);
             scroll.addView(strip, new FrameLayout.LayoutParams(layout.stripWidth, layout.stripHeight));
             content.addView(scroll, new LinearLayout.LayoutParams(
-                Math.max(1, width - dp(8)), Math.max(1, height - dp(8))));
+                Math.max(1, width - 2 * dp(STRIP_PADDING)), Math.max(1, height - 2 * dp(STRIP_PADDING))));
         }
     }
 

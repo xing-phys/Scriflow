@@ -5,9 +5,10 @@ import java.time.LocalDate;
 /** Chinese calendar annotations for a civil Gregorian date. All names are in simplified Chinese. */
 final class NotebookDesktopLunarCalendar {
     static final class Day {
-        final String lunarDate, dayLabel, festival, solarTerm;
+        final String yearName, lunarDate, dayLabel, festival, solarTerm;
 
-        private Day(String lunarDate, String dayLabel, String festival, String solarTerm) {
+        private Day(String yearName, String lunarDate, String dayLabel, String festival, String solarTerm) {
+            this.yearName = yearName;
             this.lunarDate = lunarDate;
             this.dayLabel = dayLabel;
             this.festival = festival;
@@ -19,7 +20,9 @@ final class NotebookDesktopLunarCalendar {
         }
     }
 
-    private static final Day UNSUPPORTED = new Day("", "", "", "");
+    private static final Day UNSUPPORTED = new Day("", "", "", "", "");
+    private static final String STEMS = "甲乙丙丁戊己庚辛壬癸";
+    private static final String BRANCHES = "子丑寅卯辰巳午未申酉戌亥";
     private static final String[] MONTHS = {
         "正月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "冬月", "腊月"
     };
@@ -43,11 +46,13 @@ final class NotebookDesktopLunarCalendar {
         String term = monthDay == NotebookDesktopLunarTable.termDay(year, month) ? TERMS[month]
             : monthDay == NotebookDesktopLunarTable.termDay(year, month + 1) ? TERMS[month + 1] : "";
 
+        int yearOfNewYear = year;
         int lunarYear = NotebookDesktopLunarTable.lunarYear(year);
         int offset = date.getDayOfYear() - newYearDay(lunarYear);
         if (offset < 0) {
-            lunarYear = NotebookDesktopLunarTable.lunarYear(year - 1);
-            offset = date.getDayOfYear() + LocalDate.of(year - 1, 1, 1).lengthOfYear() - newYearDay(lunarYear);
+            yearOfNewYear--;
+            lunarYear = NotebookDesktopLunarTable.lunarYear(yearOfNewYear);
+            offset = date.getDayOfYear() + LocalDate.of(yearOfNewYear, 1, 1).lengthOfYear() - newYearDay(lunarYear);
         }
         int leapMonth = (lunarYear >>> 6) & 15;
         int longMonths = lunarYear >>> 10;
@@ -68,7 +73,9 @@ final class NotebookDesktopLunarCalendar {
         String festival = lastDay ? "除夕" : leap ? "" : lunarFestival(monthNumber, day);
         if (term.equals("清明")) festival = joinNames(festival, "清明节");
         festival = joinNames(festival, fixedFestival(gregorianMonth, monthDay));
-        return new Day(monthName + dayName, day == 1 ? monthName : dayName, festival, term);
+        int cycle = Math.floorMod(yearOfNewYear - 1984, 60); // The lunar year beginning in 1984 was 甲子.
+        String yearName = STEMS.substring(cycle % 10, cycle % 10 + 1) + BRANCHES.charAt(cycle % 12);
+        return new Day(yearName, monthName + dayName, day == 1 ? monthName : dayName, festival, term);
     }
 
     private static int newYearDay(int encoded) { return encoded & 63; }

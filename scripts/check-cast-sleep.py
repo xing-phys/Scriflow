@@ -95,8 +95,9 @@ try:
     else:
         raise AssertionError('Emulator Wi-Fi did not obtain an address')
     adb('shell', 'am', 'force-stop', PACKAGE)
-    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
-    tap(lambda n: n.get('content-desc', '').endswith('tap to open settings'))
+    adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME',
+        '-n', PACKAGE + '/.notebook.NotebookDesktopActivity')
+    tap(match('Settings'))
     tap(match('Screen cast to a browser…'), scroll=True)
     tap(lambda n: n.get('class') == 'android.widget.EditText')
     adb('shell', 'input', 'text', PASSWORD)

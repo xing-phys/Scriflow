@@ -10,8 +10,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.drawable.Drawable;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -41,7 +39,6 @@ final class NotebookDesktopApps extends GridView {
     private final PackageManager packages;
     private final List<Entry> apps = new ArrayList<>();
     private final AppAdapter entries = new AppAdapter();
-    private final ColorMatrixColorFilter grayIcons;
     private final NotebookDesktopUi ui;
     private final SharedPreferences history;
     private final Runnable beforeOpen, catalogChanged;
@@ -55,9 +52,6 @@ final class NotebookDesktopApps extends GridView {
         packages = host.getPackageManager();
         ui = new NotebookDesktopUi(host);
         history = host.getSharedPreferences("desktop-apps", Activity.MODE_PRIVATE);
-        ColorMatrix matrix = new ColorMatrix();
-        matrix.setSaturation(0);
-        grayIcons = new ColorMatrixColorFilter(matrix);
         setNumColumns(AUTO_FIT);
         setColumnWidth(dp(134));
         setStretchMode(STRETCH_COLUMN_WIDTH);
@@ -209,7 +203,6 @@ final class NotebookDesktopApps extends GridView {
         if (app.icon == null) app.icon = app.source.loadIcon(packages);
         Drawable.ConstantState state = app.icon.getConstantState();
         view.setImageDrawable(state == null ? app.source.loadIcon(packages) : state.newDrawable().mutate());
-        view.setColorFilter(grayIcons);
     }
 
     static final class Entry {

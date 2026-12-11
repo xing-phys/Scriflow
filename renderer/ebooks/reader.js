@@ -179,7 +179,7 @@ function installPageTaps(target,doc=null) {
     const x=e.clientX*(frame&&element.clientWidth?frame.width/element.clientWidth:1)+(frame?.left||0)-area.left;
     const y=e.clientY*(frame&&element.clientHeight?frame.height/element.clientHeight:1)+(frame?.top||0)-area.top;
     if(x<0||y<0||x>area.width||y>area.height)return;
-    queuePageTurn(x>=area.width/2||y>=area.height/2);
+    queuePageTurn(x>=area.width*2/5);
   });
 }
 function markLanguages(doc) {

@@ -8,6 +8,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Layout;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.widget.TextView;
@@ -30,16 +31,25 @@ final class NotebookDesktopInkPreview extends TextView {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint strike = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path wave = new Path();
     private final int lineHeight, legacyInset;
+    private final float waveHeight, waveLength;
     private String revision;
     private Drawing drawing;
     private Future<?> pending;
     private int request;
+    private boolean done;
 
     NotebookDesktopInkPreview(NotebookDesktopUi ui) {
         super(ui.context);
         lineHeight = ui.dp(NotebookDesktopPlannerLayout.LINE_HEIGHT);
         legacyInset = ui.dp(2);
+        waveHeight = ui.dp(2);
+        waveLength = ui.dp(10);
+        strike.setStyle(Paint.Style.STROKE);
+        strike.setStrokeCap(Paint.Cap.ROUND);
+        strike.setStrokeWidth(ui.dp(1));
         setTextSize(14);
         setTextColor(Color.BLACK);
         setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
@@ -56,8 +66,8 @@ final class NotebookDesktopInkPreview extends TextView {
 
     private void label(String label, int lines, boolean done) {
         setText(label);
-        setPaintFlags(done ? getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG
-            : getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+        this.done = done;
+        invalidate();
         setMaxLines(lines > 0 ? 1 : 3);
         setMinHeight((int) Math.min(0x00ffffffL, (long) Math.max(1, lines) * lineHeight));
     }
@@ -108,9 +118,16 @@ final class NotebookDesktopInkPreview extends TextView {
     @Override protected void onDraw(Canvas canvas) {
         if (drawing == null || getWidth() == 0) {
             super.onDraw(canvas);
+            Layout layout = getLayout();
+            if (done && layout != null) {
+                int left = getTotalPaddingLeft(), top = getTotalPaddingTop();
+                for (int i = 0; i < layout.getLineCount(); i++) {
+                    float center = top + layout.getLineBaseline(i) + getPaint().ascent() * .3f;
+                    strike(canvas, left + layout.getLineLeft(i), left + layout.getLineRight(i), center);
+                }
+            }
             return;
         }
-        boolean done = (getPaintFlags() & Paint.STRIKE_THRU_TEXT_FLAG) != 0;
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
         for (int i = 0; i < drawing.lines.size(); i++) {
             Line line = drawing.lines.get(i);
@@ -129,14 +146,27 @@ final class NotebookDesktopInkPreview extends TextView {
             canvas.clipRect(line.bounds);
             for (int s = 0; s < line.ink.size(); s++)
                 NotebookStrokeRenderer.drawOutline(canvas, line.ink.get(s), paint, line.outlines.get(s));
-            if (done) {
-                paint.setColor(Color.BLACK);
-                paint.setStrokeWidth(0);
-                canvas.drawLine(line.inkBounds.left, line.bounds.centerY(), line.inkBounds.right,
-                    line.bounds.centerY(), paint);
-            }
             canvas.restoreToCount(saved);
+            if (done) {
+                float left = x + (Math.max(line.bounds.left, line.inkBounds.left) - line.bounds.left) * scale;
+                float right = x + (Math.min(line.bounds.right, line.inkBounds.right) - line.bounds.left) * scale;
+                strike(canvas, left, right, top + lineHeight / 2f);
+            }
         }
+    }
+
+    private void strike(Canvas canvas, float start, float end, float y) {
+        if (end <= start) return;
+        int waves = Math.max(1, Math.round((end - start) / waveLength));
+        float length = (end - start) / waves;
+        wave.rewind();
+        wave.moveTo(start, y);
+        for (int i = 0; i < waves; i++) {
+            float left = start + i * length;
+            wave.quadTo(left + length / 4f, y - waveHeight, left + length / 2f, y);
+            wave.quadTo(left + 3f * length / 4f, y + waveHeight, left + length, y);
+        }
+        canvas.drawPath(wave, strike);
     }
 
     private static final class Drawing {

@@ -86,8 +86,8 @@ public final class NotebookReadingTest {
             int step=doublePage?2:1;
             check(view.singlePage==0&&view.spread==doublePage&&view.horizontal==horizontal,"continuous preferences are independent");
             check(NotebookPageTurn.tapTarget(view,0,screen[0]*.75f,screen[1]*.25f)==1+step,"right tap advances in continuous layout");
-            check(NotebookPageTurn.tapTarget(view,0,screen[0]*.25f,screen[1]*.75f)==1+step,"bottom tap advances in continuous layout");
-            check(NotebookPageTurn.tapTarget(view,0,screen[0]*.25f,screen[1]*.25f)==0,"top left tap respects the beginning");
+            check(NotebookPageTurn.tapTarget(view,0,screen[0]*.4f,screen[1]*.75f)==1+step,"the 40 percent boundary advances");
+            check(NotebookPageTurn.tapTarget(view,0,screen[0]*.39f,screen[1]*.75f)==0,"a lower-left tap respects the beginning");
             view=view.withView(1,view.panForPage(1+step));float scroll=view.navigationScroll(1+step);
             check(view.navigationPage(scroll)==1+step,"continuous page navigation reaches the target: "+Arrays.toString(screen)+" double="+doublePage+" horizontal="+horizontal+" got="+view.navigationPage(scroll)+" scroll="+scroll+" pan="+view.pan);
             check(NotebookPageTurn.tapTarget(view,scroll,screen[0]*.25f,screen[1]*.25f)==1,"top left tap returns to the previous page or spread");
@@ -120,7 +120,10 @@ public final class NotebookReadingTest {
             check(NotebookPageTurn.tapTarget(view,view.pageScroll(first),screen[0]*.25f,screen[1]*.25f)==first-step,"paged top-left tap goes back in either orientation");
             check(NotebookPageTurn.tapTarget(view,view.pageScroll(first),screen[0]*.75f,screen[1]*.25f)==first+step,"paged right tap advances in either orientation");
             view=view.withView(3,0);
-            check(NotebookPageTurn.tapTarget(view,view.pageScroll(first),screen[0]*.25f,screen[1]*.75f)==first+step,"a tap still turns a zoomed page");
+            float start = view.pageScroll(first);
+            NotebookPageTurn.ScrollMove next = NotebookPageTurn.scrollTap(view,start,screen[0]*.41f,screen[1]*.75f,10);
+            check(next != null && next.view.singlePage == first && next.scroll > start,
+                "a tap shows another screenful of the zoomed page or spread");
         }
     }
     private static void coverSpreads(){
@@ -164,7 +167,7 @@ public final class NotebookReadingTest {
                 NotebookPageTurn.ScrollMove next=NotebookPageTurn.scrollTap(view,0,screen[0]*.8f,screen[1]*.4f,overlap);
                 check(next!=null&&next.view==view,"continuous tap retains the same layout and zoom");
                 near(next.scroll,screen[1]*(100-overlap)/100f,"continuous tap moves one screen minus its overlap");
-                NotebookPageTurn.ScrollMove back=NotebookPageTurn.scrollTap(view,next.scroll,screen[0]*.2f,screen[1]*.2f,overlap);
+                NotebookPageTurn.ScrollMove back=NotebookPageTurn.scrollTap(view,next.scroll,screen[0]*.39f,screen[1]*.85f,overlap);
                 check(back!=null&&back.scroll==0,"a backward tap returns to the same continuous position");
             }
             check(NotebookPageTurn.scrollTap(view,0,screen[0]*.2f,screen[1]*.2f,10)==null,"backward tap at the start does nothing");
@@ -184,7 +187,8 @@ public final class NotebookReadingTest {
         NotebookPageTurn.ScrollMove previous=NotebookPageTurn.scrollTap(side.view,side.scroll,50,100,10);
         near(previous.view.pan,0,"backward horizontal tap returns to the previous slice");near(previous.scroll,previous.view.maxScroll(),"backward horizontal movement resumes at the previous bottom");
         check(NotebookPageTurn.scrollTap(tall,0,-1,100,10)==null,"taps outside the reader do not navigate");
-        check(NotebookPageTurn.scrollTap(tall.withLayout(true,false,false,1),0,500,400,10)==null,"discrete page turns do not use continuous screenful movement");
+        NotebookViewport fitted=tall.withLayout(true,false,false,1).withView(.5f,0);
+        check(NotebookPageTurn.scrollTap(fitted,0,500,400,10)==null,"a fully visible page can turn directly");
     }
     private static byte[] legacyView(byte[] frame,int version,int flags)throws IOException{
         int length=java.nio.ByteBuffer.wrap(frame,8,4).getInt();byte[] payload=new byte[length-1];
@@ -199,9 +203,9 @@ public final class NotebookReadingTest {
             "package org.eink.inkprobe.notebook;import java.io.*;public class ActiveContinuousTapFixture {",
             "static class Session{NotebookReadingSettings settings=NotebookReadingSettings.DEFAULT.tapOverlap(25);int notebookId(){return 1;}NotebookReadingSettings readingSettings(int n){return settings;}}static class Tap{int cancelled;void cancel(){cancelled++;}}",
             "final Session session=new Session();final Tap linkTap=new Tap();NotebookViewport viewport=new NotebookViewport(3,600,1800,600,900,20).withLayout(false,false,false,1);float scrollY;int activePage=1,viewportRevision,pauses,clears,requests;boolean editing,scrolling,savePosition,settleRead,fail;IOException shownError;void pauseForEdit(){pauses++;editing=true;if(fail)shownError=new IOException(\"failed\");}void clearSelection(){clears++;}void clearPdfText(){}void requestWindow(){requests++;}",
-            NotebookWorkspaceActivationTest.method(source,"private boolean moveContinuousTap("),
+            NotebookWorkspaceActivationTest.method(source,"private boolean moveScreenTap("),
             "static void check(boolean b,String s){if(!b)throw new AssertionError(s);}public static void run(){",
-            "ActiveContinuousTapFixture f=new ActiveContinuousTapFixture();check(f.moveContinuousTap(500,400),\"forward tap handled\");check(Math.abs(f.scrollY-675)<.01&&f.activePage==1,\"tap shows the lower part with 25 percent overlap\");check(f.pauses==1&&f.clears==1&&f.requests==1&&f.scrolling&&f.savePosition&&f.settleRead&&!f.editing&&f.viewportRevision==1,\"tap pauses native input, restores through the window barrier and saves position\");check(f.moveContinuousTap(50,100)&&f.scrollY==0,\"backward tap returns to the previous screen\");int pauses=f.pauses;check(!f.moveContinuousTap(50,100)&&f.pauses==pauses,\"a boundary tap does not pause the native writer\");ActiveContinuousTapFixture failure=new ActiveContinuousTapFixture();failure.fail=true;check(failure.moveContinuousTap(500,400)&&failure.scrollY==0&&failure.requests==0,\"a native pause failure does not navigate\");",
+            "ActiveContinuousTapFixture f=new ActiveContinuousTapFixture();check(f.moveScreenTap(500,400),\"forward tap handled\");check(Math.abs(f.scrollY-675)<.01&&f.activePage==1,\"tap shows the lower part with 25 percent overlap\");check(f.pauses==1&&f.clears==1&&f.requests==1&&f.scrolling&&f.savePosition&&f.settleRead&&!f.editing&&f.viewportRevision==1,\"tap pauses native input, restores through the window barrier and saves position\");check(f.moveScreenTap(50,100)&&f.scrollY==0,\"backward tap returns to the previous screen\");int pauses=f.pauses;check(!f.moveScreenTap(50,100)&&f.pauses==pauses,\"a boundary tap does not pause the native writer\");ActiveContinuousTapFixture failure=new ActiveContinuousTapFixture();failure.fail=true;check(failure.moveScreenTap(500,400)&&failure.scrollY==0&&failure.requests==0,\"a native pause failure does not navigate\");",
             "System.out.println(\"ActiveContinuousTap: 6 assertions passed (production pause, scroll, boundary and failure handling).\");}}"
         );
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.ActiveContinuousTapFixture",fixture);

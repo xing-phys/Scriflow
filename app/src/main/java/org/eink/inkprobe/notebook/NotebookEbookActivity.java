@@ -84,7 +84,7 @@ public class NotebookEbookActivity extends NotebookActivity {
         if (NotebookFloatingKeyboard.dismiss(this)) return;
         if (djvuExport != null || djvuStage != null && djvuImport == null) { finish(); return; }
         if (busy) return;
-        if (page != null) page.command("back"); else super.onBackPressed();
+        if (page != null) page.command("back"); else leave();
     }
     private void message(JSONObject message) {
         try {
@@ -230,8 +230,7 @@ public class NotebookEbookActivity extends NotebookActivity {
     }
     private void leave() {
         if (busy) return;
-        super.onBackPressed();
-        overridePendingTransition(0, 0);
+        NotebookDesktopTasks.backToShelf(this, NotebookEbookLibraryActivity.class);
     }
     private void showStatus(String message) { if(isDestroyed())return;status.setText(message);status.setVisibility(View.VISIBLE); }
     private void working(boolean value){try{if(page!=null)page.send(new JSONObject().put("type","busy").put("enabled",value));}catch(Exception impossible){throw new AssertionError(impossible);}}

@@ -155,7 +155,7 @@ final class NotebookDesktopClock extends LinearLayout {
         weekday.setText(date.getDayOfWeek().getDisplayName(TextStyle.FULL, locale));
         monthDay.setText(date.format(monthDayFormat));
         NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date);
-        lunarDate.setText(lunar.lunarDate.isEmpty() ? "" : "农历" + lunar.lunarDate);
+        lunarDate.setText(lunar.lunarDate.isEmpty() ? "" : lunar.yearName + " " + lunar.lunarDate);
         lunarDate.setVisibility(lunar.lunarDate.isEmpty() ? GONE : VISIBLE);
         String occasions = lunar.occasions();
         lunarOccasions.setText(occasions);

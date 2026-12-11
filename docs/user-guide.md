@@ -136,8 +136,8 @@ the tab picker open for more closures. The browser has one movable toolbox
 above notes and floating AI chats. Opening
 a note adds its writing buttons to this same panel; minimizing or closing all
 notes hides the writing row. Browser buttons stay in place, and one compact
-dotted grip collapses every tool. Time, battery and Wi-Fi stay at the top-right while controls
-collapse. Zen replaces them with the same small rounded clock tab used in notes.
+dotted grip collapses every tool. Time, battery and Wi-Fi sit at the top right
+on the start page and beside the toolbox title while a website is open.
 The toolbox has dedicated Notes, AI chat, Browser and Ebooks buttons. Use a
 window's corner menu → Position to dock it. Browser windows have the same start
 page, tabs, pinned websites and offline copies as the main Browser, with one
@@ -174,14 +174,14 @@ Readable pages can be saved while remaining resources are still loading. Floatin
 dictionary windows keep the webpage visible behind them.
 Controls have consistent gaps and wrap on narrower screens. Hold an icon for its
 name. The tab picker marks the current tab and separates titles from close buttons.
-The fullscreen-corners icon enters **Zen mode**, leaving only the top-right
-clock. Tap the clock or press Android Back to exit. Outside Zen, Android Back
-closes an expanded panel before following page history.
+Tap the time, battery and Wi-Fi indicators or press Android Back to return to
+the previous web page. Tap the Scriflow S to return to the desktop.
 
 Open **Saved websites** from Scriflow Home or Browser.
 Tap a saved page to read it without Wi-Fi. **Open online** opens its original
-address in the live browser. Back/Forward also work offline after section links
-and retain history across rotation. Each save keeps the current page and captured
+address in the live browser. Android Back returns to Saved websites. The toolbox
+arrows follow section links within the offline page and retain history across
+rotation. Each save keeps the current page and captured
 resources; linked pages need their own saves. Scroll to load wanted images
 before saving. Forms, live video and other interactive services need the online
 page. Use the trash icon beside a saved page to remove its local copy after
@@ -307,10 +307,10 @@ Changes appear immediately; make as many choices as needed, then tap outside
 the panel to close it.
 Choose **Continuous** or **Page turns**, independently choose **Single page**
 or **Double page**, and choose **Vertical** or **Horizontal** for continuous
-scrolling. Tap the right or bottom half to advance, or the upper-left quarter
-to go back. Double-page navigation advances by a spread. Use the page arrows
-or, at whole-page size in Page turns mode, a horizontal swipe. Pinch and pan
-remain available; links, figures, text selection and stylus writing keep their
+scrolling. Tap the left two fifths to move back or the right three fifths to
+move forward by a screenful. Use the page arrows to jump between pages or spreads.
+In Page turns mode at whole-page size, you can also swipe horizontally. Pinch and pan
+remain available. Links, figures, text selection and stylus writing keep their
 normal actions.
 
 PDF pages offer crop Off, Auto, Semi-auto and Manual. Auto finds the content;
@@ -629,7 +629,8 @@ See the [device record](device-testing.md) for current testing and limits.
 ## Status and display refresh
 
 Two small floating islands show the notebook/page at the top left and time,
-battery level, and Wi-Fi state at the top right. The paper fills the screen
+battery level, and Wi-Fi state at the top right. Tap the Scriflow S for Home or
+the device status for Back. Back returns readers to Notebooks or Ebooks. The paper fills the screen
 behind them, including the space between the islands; there is no reserved
 header row. Time follows the tablet's 12/24-hour setting and
 updates by the minute. Device-status changes wait until writing has been idle

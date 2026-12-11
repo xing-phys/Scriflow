@@ -80,8 +80,9 @@ def seed(code, auto, source=CANDIDATE):
 
 
 def settings():
-    shell('am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
-    tap(find('; tap to open settings', contains=True))
+    shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME',
+          '-n', PACKAGE + '/.notebook.NotebookDesktopActivity')
+    tap(find('Settings'))
     find('Check for updates')
 
 

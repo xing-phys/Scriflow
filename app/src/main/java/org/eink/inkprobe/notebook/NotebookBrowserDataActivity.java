@@ -20,7 +20,7 @@ public final class NotebookBrowserDataActivity extends NotebookDisplayActivity {
     private EditText siteFilter;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);getWindow().setWindowAnimations(0);
-        LinearLayout root=column(this);root.setPadding(dp(this,18),dp(this,12),dp(this,18),dp(this,12));header(this,root,"Browser data",this::finish,deviceSettingsIsland());
+        LinearLayout root=column(this);root.setPadding(dp(this,18),dp(this,12),dp(this,18),dp(this,12));header(this,root,"Browser data",this::finish,deviceStatusIsland());
         ScrollView scroll=new ScrollView(this);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);LinearLayout body=column(this);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         body.addView(label(this,"Search engine",19));RadioGroup searches=new RadioGroup(this);String[] providers={"DuckDuckGo","Google","Bing"};for(int i=0;i<providers.length;i++){RadioButton choice=new RadioButton(this);choice.setId(200+i);choice.setText(providers[i]);choice.setTextColor(Color.BLACK);searches.addView(choice);}searches.check(200+getSharedPreferences("browser-data",MODE_PRIVATE).getInt("search",0));searches.setOnCheckedChangeListener((group,id)->getSharedPreferences("browser-data",MODE_PRIVATE).edit().putInt("search",id-200).apply());body.addView(searches);space(body,dp(this,16));
         body.addView(label(this,"Cookies",19));RadioGroup choices=new RadioGroup(this);String[] names={"Block third-party cookies (default)","Allow all cookies","Block all cookies"};

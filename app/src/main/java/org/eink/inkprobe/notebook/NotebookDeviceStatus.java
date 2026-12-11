@@ -1,5 +1,6 @@
 package org.eink.inkprobe.notebook;
 
+import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -39,7 +40,6 @@ final class NotebookDeviceStatus extends View {
     private int clockWidth;
     private final int percentWidth;
     private boolean started, networkRegistered, zenMode, writing;
-    private Runnable zenExit;
     private Runnable clockListener;
     private final Runnable secondTick = this::tickSeconds;
     private int networkEpoch;
@@ -62,10 +62,7 @@ final class NotebookDeviceStatus extends View {
         shown = state.publish(true); // Initial drawing precedes native pen enablement.
         connectivity = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         updateDescription();
-        setOnClickListener(view -> {
-            if (zenMode && zenExit != null) { zenExit.run(); return; }
-            if (context instanceof NotebookDisplayActivity) ((NotebookDisplayActivity) context).openAppSettings();
-        });
+        if (context instanceof Activity) setOnClickListener(view -> ((Activity) context).onBackPressed());
         setFocusable(true);
     }
 
@@ -206,13 +203,12 @@ final class NotebookDeviceStatus extends View {
     }
 
     private void updateDescription() {
-        if (zenMode) { setContentDescription(shown.clock + (zenExit == null ? "; tap to open settings" : "; tap to exit Zen mode")); return; }
+        if (zenMode) { setContentDescription(shown.clock + ", Back"); return; }
         setContentDescription(shown.clock + ", battery "
             + (shown.battery < 0 ? "unavailable" : shown.battery + " percent")
             + (shown.wifi < 0 ? ", Wi-Fi status unavailable" : shown.wifi == 1 ? ", Wi-Fi connected" : ", Wi-Fi disconnected")
-            + "; tap to open settings");
+            + ", Back");
     }
-    void setZenExit(Runnable action) { zenExit = action; updateDescription(); }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = zenMode ? clockWidth : clockWidth + percentWidth + dp(16 + 16 + 4 + 8 + 8);

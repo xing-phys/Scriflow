@@ -809,6 +809,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     }
 
     private void openWorkspace(Intent intent) {
+        intent.putExtra(NotebookDesktopTasks.SHELF_PARENT, getComponentName().getClassName());
         startActivity(intent);
         overridePendingTransition(0, 0);
     }

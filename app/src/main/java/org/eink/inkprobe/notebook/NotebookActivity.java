@@ -270,7 +270,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (saved != null && saved.getBoolean("eraser", false)) tool = NotebookInk.Tool.ERASER;
         if (saved != null && saved.getBoolean("lasso", false)) tool = NotebookInk.Tool.LASSO;
         Bundle browserTools = isBrowserWorkspace() && saved != null ? saved.getBundle("browserTools") : null;
-        zenMode = browserTools != null ? browserTools.getBoolean("zen") : saved != null && saved.getBoolean("zenMode", false);
+        zenMode = !isBrowserWorkspace() && saved != null && saved.getBoolean("zenMode", false);
         if(saved!=null){restoredAiWindows=saved.getString("aiWindows");legacyAiOpen=restoredAiWindows==null&&saved.getBoolean("aiChatOpen",false);legacyAiId=saved.getString("aiSessionId");legacyAiProfile=saved.getString("aiSettingsProfile");}
         if (saved != null && saved.getByteArray("markdownDraft") != null) {
             try { pendingMarkdownDraft = NotebookMarkdownDraft.fromSnapshot(saved.getByteArray("markdownDraft")); }
@@ -337,7 +337,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         saveState.setVisibility(View.GONE);
         deviceStatus = new NotebookDeviceStatus(this,
             () -> workspaceInteractive() && writingGate.isQuiet());
-        if (isBrowserWorkspace()) deviceStatus.setZenExit(() -> setWorkspaceZen(false));
         NotebookButton more = new NotebookButton(this); more.setText("⋮"); more.setTextSize(20);
         more.setContentDescription("Expand note action icons: background, figures and export");
         more.setOnClickListener(v -> noteActions());
@@ -410,6 +409,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         pendingAiLaunch=saved==null?getIntent().getStringExtra("aiLaunch"):saved.getString("pendingAiLaunch");
         pendingHideNotes=saved!=null&&saved.getBoolean("pendingHideNotes",false);getIntent().removeExtra("aiLaunch");
         statusIslands.hideDeviceWithoutNote = isEbookWorkspace();
+        statusIslands.showHomeWithoutNote = isIndependentAiWorkspace();
         initializeAiWindows();initializeWorkspace();
         // Popup coordinates are screen-relative. An equal split can change sides
         // without changing a descendant's measured width or height.
@@ -526,7 +526,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         floatingTools.browserControls(controls, header, writing);
         workspaceRoot.post(this::showFloatingTools);
     }
-    protected final boolean workspaceZen() { return zenMode; }
+    protected final void placeWorkspaceStatus(LinearLayout slot) { statusIslands.placeDeviceStatus(slot); }
     protected final boolean workspaceToolsCollapsed() { return floatingTools.isCollapsed(); }
     protected final void browserToolTextInput(View editor, boolean enabled) { floatingTools.browserTextInput(editor, enabled); }
     protected final void browserWorkspaceResized() {
@@ -543,20 +543,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         floatingTools.setCollapsed(value); rememberToolsCollapsed();
         if (resume && shownError == null) { ink.redrawAfterOverlayChange(); ink.start(); }
     }
-    protected final void revealWorkspaceTools() { setWorkspaceZen(false); collapseWorkspaceTools(false); showFloatingTools(); }
+    protected final void revealWorkspaceTools() { collapseWorkspaceTools(false); showFloatingTools(); }
     private void rememberToolsCollapsed() {
         if (isBrowserWorkspace()) getSharedPreferences("browser-ui", MODE_PRIVATE).edit().putBoolean("collapsed", floatingTools.isCollapsed()).apply();
         else getPreferences(MODE_PRIVATE).edit().putBoolean("toolsCollapsed", floatingTools.isCollapsed()).apply();
     }
-    protected final void setWorkspaceZen(boolean value) {
-        if (zenMode == value) return;
-        if (ink != null) ink.pauseForEdit();
-        if (value) { floatingTools.hideKeyboard(); if (widthPopup != null) widthPopup.dismiss(); }
-        zenMode = value; deviceStatus.setZenMode(value); statusIslands.setZenMode(value); updateZenButton();
-        if (value) floatingTools.hide(); else showFloatingTools();
-        if (ink != null && active && !editing) { ink.redrawAfterOverlayChange(); ink.start(); }
-    }
-    protected void onWorkspaceZenChanged(boolean value) { }
     protected final void appendWorkspaceDebug(org.json.JSONObject result) throws org.json.JSONException {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
         floatingTools.appendDebug(result);
@@ -1255,10 +1246,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                         writingRevision, ink.isPenDown());
                 if (follow && (selectFigureAt(event.getX(changed), event.getY(changed))
                         || followPdfLink(event.getX(changed), event.getY(changed)))) return;
-                if(follow&&pageTurnEligible){
-                    if(viewport!=null&&viewport.singlePage==0){
-                        if(moveContinuousTap(event.getX(changed),event.getY(changed)))return;
-                    }else{
+                if (follow && pageTurnEligible) {
+                    if (moveScreenTap(event.getX(changed), event.getY(changed))) return;
+                    if (viewport != null && viewport.singlePage != 0) {
                         int target=NotebookPageTurn.tapTarget(viewport,scrollY,event.getX(changed),event.getY(changed));
                         if(target>0){linkTap.cancel();pauseForEdit();if(shownError==null)jumpToPage(target);return;}
                     }
@@ -1564,7 +1554,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             ebookEditorVisible(hasWindowEditor());
             if (!hasWindowEditor()) { floatingTools.hide(); return; }
         }
-        if (isBrowserWorkspace() && (zenMode || !floatingTools.hasBrowserControls())) return;
+        if (isBrowserWorkspace() && !floatingTools.hasBrowserControls()) return;
         if (floatingTools != null && !floatingTools.isShowing() && workspaceInteractive() && overview == null) {
             floatingTools.show(workspaceRoot, toolsX, toolsY);
             if (placeToolsBelowStatus && floatingTools.isShowing()) {
@@ -1861,7 +1851,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         button.setIcon(zenMode ? NotebookIconDrawable.Icon.EXIT_FULLSCREEN : NotebookIconDrawable.Icon.FULLSCREEN);
         button.setContentDescription(zenMode ? "Exit Zen mode" : "Enter Zen mode");
         button.setToolSelected(zenMode);
-        if (isBrowserWorkspace()) { if (zenMode) floatingTools.hide(); onWorkspaceZenChanged(zenMode); }
     }
 
     private void leaveZenForError() {
@@ -2706,8 +2695,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         session.load((loaded, error) -> {
             if (!active || request != generation) return;
             if (error != null) { showError(error); return; }
-            super.onBackPressed();
-            overridePendingTransition(0, 0);
+            NotebookDesktopTasks.backToShelf(this, NotebookLibraryActivity.class);
         });
     }
 
@@ -2845,7 +2833,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         settleRead = true; ++viewportRevision;
         requestWindow();
     }
-    private boolean moveContinuousTap(float x,float y){
+    private boolean moveScreenTap(float x,float y){
         NotebookPageTurn.ScrollMove move=NotebookPageTurn.scrollTap(viewport,scrollY,x,y,session.readingSettings(session.notebookId()).tapOverlap);
         if(move==null)return false;
         linkTap.cancel();pauseForEdit();if(shownError!=null)return true;
@@ -4299,8 +4287,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             + "\n\nTap the selected Eraser icon for Stroke or Region mode. Stroke eraser draws a temporary grey trail and removes whole strokes touched by it on lift. Region eraser draws a dashed loop and erases whole strokes selected by the enclosed region on lift. Region mode also supports loops spanning visible pages. The width slider (4–240) applies to Stroke mode. Current stroke eraser width: " + NotebookWidthRange.ERASER.label(eraserWidth) + ". Each page remembers up to 100 Undo/Redo edits while the app process stays open."
             + "\n\nLasso draws a temporary dashed line. Lift the stylus to close the curve automatically. Drag inside with a finger or stylus to move the selected ink. Copy, Duplicate, Move to page, Cut, Delete, and Export icons appear beside the region. Tap outside to clear the selection; tap the selected Lasso icon afterward for Paste or Select all. Copied ink stays inside Scriflow until the app restarts. Drag a selection to another page; hold near the top or bottom edge to scroll. Move… places it on any page. Cross-page moves preserve the ink and undo both pages together."
             + "\n\nNew writing or a successful edit clears Redo. Changing paper keeps your stroke history.";
-        message += "\n\nTap the dotted grip to collapse or expand the floating tools; drag it to move them, even when collapsed. The direction icon beside it switches between one row and one column. The thicker circle marks the selected tool. The page counter in the top-left bar opens page management."
-            + "\n\nReading view in the top-left action icons lets you choose Continuous or Page turns, Single page or Double page, a first spread of pages 1–2 or a cover followed by 2–3, and the direction of continuous scrolling. In Continuous mode, a tap advances by a screenful with adjustable overlap; an upper-left tap moves back. Page turns start at Fit page; pinch and pan remain available. The page arrows jump between pages or spreads; at whole-page size, swipe horizontally to turn. PDF pages also offer Auto, Manual and Semi-auto cropping, separate odd/even areas and contrast. Crop and contrast affect display only. Hold a finger on a PDF word to select and open Eudic floating lookup; Copy and dictionary icons appear beside it. A PDF text layer and installed Eudic are required."
+        message += "\n\nTap the dotted grip to collapse or expand the floating tools, and drag it to move them. The direction icon switches between a row and a column. A circle marks the selected tool. The page counter in the top-left bar opens page management."
+            + "\n\nReading view in the top-left action icons controls page layout and scrolling direction. Tap the left two fifths to move back or the right three fifths to move forward by a screenful with adjustable overlap. Page turns start at Fit page. The page arrows jump between pages or spreads, and at whole-page size you can swipe horizontally to turn. PDF pages also offer Auto, Manual and Semi-auto cropping, separate odd/even areas and contrast. Crop and contrast affect display only. Hold a finger on a PDF word to select and open Eudic floating lookup. A PDF text layer and installed Eudic are required."
             + "\n\nThe outline icon opens the table of contents at the current heading, shown in bold, with other branches collapsed. Use the arrows to fold nested headings; hold a heading or tap Edit headings to change it. Tap PDF links with one finger; writing with the stylus keeps annotating. Previous-view and next-view arrows appear at the lower right when available, or beside a floating note's minimize control. They restore your page, position and zoom after a link, outline or page-overview jump, including after screen rotation."
             + "\n\nTap the selected Pen icon to open a small width slider. Slide the point and release to apply. The slider stays open for further adjustments; start writing, tap outside, or press Back to close. Current thickness: " + NotebookPenConfig.label(penWidth) + ". The small line below the pencil previews its width. Settings offers fixed width on the page (default) or fixed width on the screen while writing. Existing strokes keep their captured shape in either mode."
             + "\n\nExport PDF saves all pages in this notebook, including their paper backgrounds and handwriting.";
@@ -4418,7 +4406,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         state.putString("aiFileSession",aiFileSession);state.putString("aiFileProfile",aiFileProfile);state.putParcelable("aiFileUri",aiFileUri);
         state.putBundle("documentWindows",documentWindows.save());
         if (isBrowserWorkspace()) {
-            Bundle tools = new Bundle(); tools.putBoolean("collapsed", floatingTools.isCollapsed()); tools.putBoolean("zen", zenMode);
+            Bundle tools = new Bundle(); tools.putBoolean("collapsed", floatingTools.isCollapsed());
             tools.putFloat("horizontal", toolsX); tools.putFloat("vertical", toolsY); state.putBundle("browserTools", tools);
         }
         captureViewCenter(); rememberEditor(); saveWorkspace();
@@ -4498,6 +4486,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     @Override public void onBackPressed() {
         if (NotebookFloatingKeyboard.dismiss(this)) return;
+        if (isIndependentAiWorkspace() && !hasWindowEditor()) {
+            NotebookDesktopTasks.returnHome(this);
+            finish();
+            return;
+        }
         if(aiWindows!=null&&aiWindows.back())return;
         clearPdfText();
         if(cropEditor!=null||cropPreviewRequest!=null){
@@ -4519,6 +4512,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (selectionOutline != null && canEdit()) {
             pauseForEdit(); clearSelection(); editing = false; installViewport(); return;
         }
-        super.onBackPressed(); overridePendingTransition(0, 0);
+        if (!independentAi) NotebookDesktopTasks.backToShelf(this, NotebookLibraryActivity.class);
+        else { super.onBackPressed(); overridePendingTransition(0, 0); }
     }
 }

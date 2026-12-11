@@ -118,8 +118,14 @@ def attached(value):
     raise AssertionError('Capture surface did not reach ' + expected.decode())
 
 
+def desktop():
+    adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME',
+        '-n', PACKAGE + '/.notebook.NotebookDesktopActivity')
+
+
 def settings():
-    tap(lambda n: n.get('content-desc', '').endswith('tap to open settings'))
+    desktop()
+    tap(match('Settings'))
     find(match('Settings'))
 
 
@@ -176,6 +182,17 @@ try:
     live = frame(cookie)[2]; image = Image.open(BytesIO(live))
     check(max(image.size) == 1872 and max(ImageStat.Stat(image).stddev) > 8, 'Lecture capture retains the tablet-sized source pixels in a nonblank JPEG')
     (ROOT/'build/cast-tablet-live.jpg').write_bytes(live)
+    tap(match('Show Apps page'))
+    find(match('System Settings'))
+    for _ in range(30):
+        apps = Image.open(BytesIO(frame(cookie)[2])).convert('RGB')
+        if sum(max(pixel) - min(pixel) > 35 for pixel in apps.getdata()) > 500:
+            break
+        time.sleep(.1)
+    else:
+        raise AssertionError('Installed-app icons lost their color in the cast JPEG')
+    check(True, 'The live cast JPEG retains the original colors of installed-app icons')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     browser = PACKAGE + '/.notebook.NotebookBrowserSelfTestActivity'
     adb('shell', 'am', 'start', '-W', '-n', browser, '--ez', 'softwareInk', 'true')
     frame(cookie); attached(True)
@@ -205,8 +222,9 @@ try:
     adb(*cast_signal, '--ez', 'castProximity', 'false')
     attached(True); frame(cookie)
     check(True, 'Capture and live frames resume after the protected pen leaves the screen')
-    adb('shell', 'am', 'start', '-W', '-f', '0x20000000', '-n', browser, '--es', 'click', 'Bookshelf')
-    find(match('Scriflow')); live = frame(cookie)[2]
+    desktop()
+    tap(match('Notebooks'))
+    find(match('+ Folder')); live = frame(cookie)[2]
     time.sleep(3.5)
     diagnostic = adb('shell', 'dumpsys', 'activity', 'service', PACKAGE + '/.notebook.NotebookCastService')
     check(b'capture_attached=false' in diagnostic, 'Capture detaches when all viewers stop requesting frames')

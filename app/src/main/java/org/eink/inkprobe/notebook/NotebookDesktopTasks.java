@@ -9,6 +9,7 @@ import android.net.Uri;
 /** Keeps the system Home task separate from Scriflow's tools. */
 final class NotebookDesktopTasks {
     private static final String FROM_HOME = "desktopTool";
+    static final String SHELF_PARENT = "scriflowShelfParent";
     private NotebookDesktopTasks() { }
 
     static void open(Activity home, Intent intent, boolean reuseTool) {
@@ -35,6 +36,15 @@ final class NotebookDesktopTasks {
             .setClass(activity, NotebookDesktopActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
         activity.startActivity(home);
+    }
+
+    static void backToShelf(Activity activity, Class<? extends Activity> shelf) {
+        if (activity.isFinishing()) return;
+        if (activity.isTaskRoot() || !shelf.getName().equals(activity.getIntent().getStringExtra(SHELF_PARENT))) {
+            open(activity, new Intent(activity, shelf), true);
+        }
+        activity.finish();
+        activity.overridePendingTransition(0, 0);
     }
 
     static void updateRecents(Activity activity, boolean allTasks) {
