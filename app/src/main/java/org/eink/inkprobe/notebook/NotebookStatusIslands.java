@@ -20,7 +20,6 @@ final class NotebookStatusIslands {
     private final Activity activity;
     private final Listener listener;
     private final LinearLayout notebook, device, leftContent, rightContent;
-    private final int homeSpace;
     private final PopupWindow leftWindow, rightWindow;
     private final Rect leftBounds = new Rect(), rightBounds = new Rect();
     private final NotebookIconButton undo, redo;
@@ -29,7 +28,7 @@ final class NotebookStatusIslands {
     private final LinearLayout actions;
     private final EnumMap<Action, NotebookIconButton> actionButtons = new EnumMap<>(Action.class);
     private int actionColumns, actionMask = -1;
-    boolean hideDeviceWithoutNote, showHomeWithoutNote;
+    boolean hideDeviceWithoutNote;
     private boolean zenMode, noteVisible = true;
     private View anchor;
     private final View.OnLayoutChangeListener layoutListener =
@@ -48,12 +47,6 @@ final class NotebookStatusIslands {
         notebook = island();
         leftContent = new LinearLayout(activity); leftContent.setGravity(Gravity.TOP);
         rightContent = new LinearLayout(activity); rightContent.setGravity(Gravity.CENTER_VERTICAL);
-        int homeWidth = dp(NotebookDesktopArtwork.HOME_WIDTH);
-        LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(homeWidth, dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT));
-        mark.leftMargin = dp(NotebookDesktopArtwork.HEADER_INSET) - dp(8);
-        mark.topMargin = dp(NotebookDesktopArtwork.HEADER_TOP) - dp(8);
-        homeSpace = homeWidth + mark.leftMargin;
-        leftContent.addView(NotebookDesktopArtwork.homeMark(activity, () -> NotebookDesktopTasks.returnHome(activity)), mark);
         LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
         // Only the title shrinks on constrained screens; the other tap targets stay distinct.
         int height = dp(24);
@@ -213,7 +206,6 @@ final class NotebookStatusIslands {
     void setNoteVisible(boolean value) {
         if (noteVisible == value) return;
         noteVisible = value;
-        notebook.setVisibility(value ? View.VISIBLE : View.GONE);
         if (!value) {
             actions.setVisibility(View.GONE); more.setVisibility(View.VISIBLE);
             undo.setVisibility(View.GONE); redo.setVisibility(View.GONE);
@@ -266,13 +258,13 @@ final class NotebookStatusIslands {
         rightContent.measure(View.MeasureSpec.makeMeasureSpec(available.width(), View.MeasureSpec.AT_MOST), unspecified);
         int rightWidth = rightContent.getMeasuredWidth();
         // On narrow windows keep the device island at the corner and move the notebook bar below it.
-        int minimumLeftWidth = dp(224) + homeSpace;
-        boolean hideLeft = zenMode || !noteVisible && !showHomeWithoutNote;
+        int minimumLeftWidth = dp(224);
+        boolean hideLeft = zenMode || !noteVisible;
         boolean stacked = !hideLeft && available.width() < rightWidth + minimumLeftWidth + dp(8);
         int maximumLeftWidth = Math.max(1, stacked ? available.width() : available.width() - rightWidth - dp(8));
         if (hideLeft) leftBounds.setEmpty();
         else {
-            layoutActions(Math.max(1, maximumLeftWidth - homeSpace));
+            layoutActions(maximumLeftWidth);
             leftContent.measure(View.MeasureSpec.makeMeasureSpec(maximumLeftWidth, View.MeasureSpec.AT_MOST), unspecified);
             int leftWidth = Math.max(1, leftContent.getMeasuredWidth());
             leftBounds.set(available.left, available.top, available.left + leftWidth,

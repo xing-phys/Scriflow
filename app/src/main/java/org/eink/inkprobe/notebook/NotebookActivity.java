@@ -409,7 +409,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         pendingAiLaunch=saved==null?getIntent().getStringExtra("aiLaunch"):saved.getString("pendingAiLaunch");
         pendingHideNotes=saved!=null&&saved.getBoolean("pendingHideNotes",false);getIntent().removeExtra("aiLaunch");
         statusIslands.hideDeviceWithoutNote = isEbookWorkspace();
-        statusIslands.showHomeWithoutNote = isIndependentAiWorkspace();
         initializeAiWindows();initializeWorkspace();
         // Popup coordinates are screen-relative. An equal split can change sides
         // without changing a descendant's measured width or height.

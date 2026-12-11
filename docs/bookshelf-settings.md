@@ -5,7 +5,7 @@ Display and writing settings save each change immediately. The AI provider,
 model, URL and key fields use **Save AI settings**; see [AI chat](ai-chat.md).
 Settings opens with About, including update controls, followed by Desktop
 and the other preferences. Tap the time, battery and Wi-Fi indicator for
-Back. Tap the Scriflow S to go to the desktop.
+Back. Tap the bookshelf's Scriflow S to go to the desktop.
 Row and column counts use **− / +**
 buttons beside the current value; no keyboard or editable number field is needed.
 

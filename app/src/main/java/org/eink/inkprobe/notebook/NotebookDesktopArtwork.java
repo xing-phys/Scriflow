@@ -16,7 +16,7 @@ import org.eink.inkprobe.R;
 
 /** Bundled chalk artwork for the desktop and About. */
 final class NotebookDesktopArtwork {
-    static final int HEADER_INSET = 16, HEADER_TOP = 11, HEADER_ART_HEIGHT = 36, HOME_WIDTH = 40;
+    static final int HEADER_INSET = 16, HEADER_ART_HEIGHT = 36, HOME_WIDTH = 40;
     private static final SparseArray<Picture> pictures = new SparseArray<>();
 
     static Picture picture(Context context, int resource) {

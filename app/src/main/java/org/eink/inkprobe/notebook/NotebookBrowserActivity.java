@@ -101,8 +101,6 @@ public class NotebookBrowserActivity extends NotebookActivity {
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
         controls.setPadding(dp(12), dp(10), dp(12), dp(10));
         LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(NotebookDesktopArtwork.homeMark(this, this::exitToHome),
-            new LinearLayout.LayoutParams(dp(NotebookDesktopArtwork.HOME_WIDTH), dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT)));
         title = label(offline ? "Saved website" : "Browser", 18); title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END); title.setPadding(dp(12), 0, dp(12), 0);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(32), 1));
@@ -948,8 +946,10 @@ public class NotebookBrowserActivity extends NotebookActivity {
     private void browserMenu() {
         if (waitForSave()) return;
         String[] actions = {"Bookmarks", "Bookmark this page", "Pin this page", "Browsing history", "Downloads",
-            "Browser data settings", "Copy page address", "Share page address", "Open in another browser", "Send link over Wi-Fi…"};
+            "Browser data settings", "Copy page address", "Share page address", "Open in another browser", "Send link over Wi-Fi…",
+            "Return to Scriflow Home"};
         shownDialog = new AlertDialog.Builder(this).setTitle("Browser").setItems(actions, (dialog, at) -> {
+            if (at == 10) { exitToHome(); return; }
             if (at == 0) bookmarks(false, false); else if (at == 1) bookmarks(true, false); else if (at == 2) bookmarks(true, true); else if (at == 3) openHistory(); else if (at == 4) { dialog.dismiss(); content.post(this::showDownloads); } else if (at == 5) openBrowserData(); else {
                 String url = offline && savedPage != null ? savedPage.url : !home && web != null ? web.getUrl() : null; if (!NotebookBrowserAddress.isWebUrl(url)) return;
                 if (at == 6) { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Website address", url)); Toast.makeText(this, "Website address copied", Toast.LENGTH_SHORT).show(); }

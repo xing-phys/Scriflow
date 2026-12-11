@@ -175,7 +175,8 @@ dictionary windows keep the webpage visible behind them.
 Controls have consistent gaps and wrap on narrower screens. Hold an icon for its
 name. The tab picker marks the current tab and separates titles from close buttons.
 Tap the time, battery and Wi-Fi indicators or press Android Back to return to
-the previous web page. Tap the Scriflow S to return to the desktop.
+the previous web page. Use the toolbox menu's **Return to Scriflow Home** action
+to go to the desktop.
 
 Open **Saved websites** from Scriflow Home or Browser.
 Tap a saved page to read it without Wi-Fi. **Open online** opens its original
@@ -629,8 +630,8 @@ See the [device record](device-testing.md) for current testing and limits.
 ## Status and display refresh
 
 Two small floating islands show the notebook/page at the top left and time,
-battery level, and Wi-Fi state at the top right. Tap the Scriflow S for Home or
-the device status for Back. Back returns readers to Notebooks or Ebooks. The paper fills the screen
+battery level, and Wi-Fi state at the top right. Tap the device status for Back,
+which returns readers to Notebooks or Ebooks. The paper fills the screen
 behind them, including the space between the islands; there is no reserved
 header row. Time follows the tablet's 12/24-hour setting and
 updates by the minute. Device-status changes wait until writing has been idle

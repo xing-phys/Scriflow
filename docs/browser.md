@@ -245,7 +245,8 @@ Errors expose the controls for recovery.
 Focused dialogs and the keyboard handle Android Back first. On an online page,
 Back follows page history. On an offline page, it returns to Saved websites.
 The panel's arrows operate history directly, including section links within an
-offline page. Tap Scriflow's S to go to the desktop.
+offline page. Tap Scriflow's S on the browser start page to go to the desktop.
+The toolbox menu offers **Return to Scriflow Home** while browsing.
 
 ## Notes and image paste
 
