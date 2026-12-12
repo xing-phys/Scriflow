@@ -31,10 +31,8 @@ final class NotebookDesktopInkPreview extends TextView {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint strike = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path wave = new Path();
+    private final NotebookDesktopCompletion strike;
     private final int lineHeight, legacyInset;
-    private final float waveHeight, waveLength;
     private String revision;
     private Drawing drawing;
     private Future<?> pending;
@@ -45,13 +43,8 @@ final class NotebookDesktopInkPreview extends TextView {
         super(ui.context);
         lineHeight = ui.dp(NotebookDesktopPlannerLayout.LINE_HEIGHT);
         legacyInset = ui.dp(2);
-        waveHeight = ui.dp(2);
-        waveLength = ui.dp(10);
-        strike.setStyle(Paint.Style.STROKE);
-        strike.setStrokeCap(Paint.Cap.ROUND);
-        strike.setStrokeWidth(ui.dp(1));
+        strike = new NotebookDesktopCompletion(ui);
         setTextSize(14);
-        setTextColor(Color.BLACK);
         setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
         setEllipsize(TextUtils.TruncateAt.END);
     }
@@ -67,6 +60,7 @@ final class NotebookDesktopInkPreview extends TextView {
     private void label(String label, int lines, boolean done) {
         setText(label);
         this.done = done;
+        setTextColor(done ? NotebookDesktopCompletion.INK : Color.BLACK);
         invalidate();
         setMaxLines(lines > 0 ? 1 : 3);
         setMinHeight((int) Math.min(0x00ffffffL, (long) Math.max(1, lines) * lineHeight));
@@ -123,12 +117,13 @@ final class NotebookDesktopInkPreview extends TextView {
                 int left = getTotalPaddingLeft(), top = getTotalPaddingTop();
                 for (int i = 0; i < layout.getLineCount(); i++) {
                     float center = top + layout.getLineBaseline(i) + getPaint().ascent() * .3f;
-                    strike(canvas, left + layout.getLineLeft(i), left + layout.getLineRight(i), center);
+                    strike.draw(canvas, left + layout.getLineLeft(i), left + layout.getLineRight(i), center);
                 }
             }
             return;
         }
         boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        paint.setColorFilter(done ? NotebookDesktopCompletion.INK_FILTER : null);
         for (int i = 0; i < drawing.lines.size(); i++) {
             Line line = drawing.lines.get(i);
             int inset = line.legacy ? legacyInset : 0;
@@ -150,23 +145,9 @@ final class NotebookDesktopInkPreview extends TextView {
             if (done) {
                 float left = x + (Math.max(line.bounds.left, line.inkBounds.left) - line.bounds.left) * scale;
                 float right = x + (Math.min(line.bounds.right, line.inkBounds.right) - line.bounds.left) * scale;
-                strike(canvas, left, right, top + lineHeight / 2f);
+                strike.draw(canvas, left, right, top + lineHeight / 2f);
             }
         }
-    }
-
-    private void strike(Canvas canvas, float start, float end, float y) {
-        if (end <= start) return;
-        int waves = Math.max(1, Math.round((end - start) / waveLength));
-        float length = (end - start) / waves;
-        wave.rewind();
-        wave.moveTo(start, y);
-        for (int i = 0; i < waves; i++) {
-            float left = start + i * length;
-            wave.quadTo(left + length / 4f, y - waveHeight, left + length / 2f, y);
-            wave.quadTo(left + 3f * length / 4f, y + waveHeight, left + length, y);
-        }
-        canvas.drawPath(wave, strike);
     }
 
     private static final class Drawing {

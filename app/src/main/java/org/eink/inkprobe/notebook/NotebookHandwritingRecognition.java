@@ -47,7 +47,16 @@ final class NotebookHandwritingRecognition {
     interface Listener { void recognized(List<String> candidates, boolean failed); }
 
     static Request recognize(Context context, int padHeight, List<NotebookPage.Stroke> snapshot, Listener listener) {
-        Request request = new Request(context.getApplicationContext(), padHeight, snapshot, listener);
+        return recognize(context, padHeight, snapshot, listener, false);
+    }
+
+    static Request recognizeTime(Context context, NotebookPage page, Listener listener) {
+        return recognize(context, page.height, page.strokes, listener, true);
+    }
+
+    private static Request recognize(Context context, int padHeight, List<NotebookPage.Stroke> snapshot,
+                                     Listener listener, boolean time) {
+        Request request = new Request(context.getApplicationContext(), padHeight, snapshot, listener, time);
         WORKER.execute(request);
         return request;
     }
@@ -57,11 +66,12 @@ final class NotebookHandwritingRecognition {
         private final int padHeight;
         private final List<NotebookPage.Stroke> strokes;
         private final Listener listener;
+        private final boolean time;
         private volatile boolean cancelled;
         private OrtSession.RunOptions running;
 
-        private Request(Context app, int padHeight, List<NotebookPage.Stroke> strokes, Listener listener) {
-            this.app = app; this.padHeight = padHeight; this.strokes = strokes; this.listener = listener;
+        private Request(Context app, int padHeight, List<NotebookPage.Stroke> strokes, Listener listener, boolean time) {
+            this.app = app; this.padHeight = padHeight; this.strokes = strokes; this.listener = listener; this.time = time;
         }
 
         synchronized void cancel() {
@@ -82,7 +92,7 @@ final class NotebookHandwritingRecognition {
                         if (cancelled) return;
                         running = options;
                     }
-                    try { result = model.recognize(sample, options, () -> cancelled); }
+                    try { result = model.recognize(sample, options, () -> cancelled, time); }
                     finally { synchronized (this) { running = null; } }
                 }
                 complete(result, false);
@@ -123,14 +133,14 @@ final class NotebookHandwritingRecognition {
             }
         }
 
-        List<String> recognize(Sample sample, OrtSession.RunOptions options, BooleanSupplier cancelled) throws OrtException {
+        List<String> recognize(Sample sample, OrtSession.RunOptions options, BooleanSupplier cancelled, boolean time) throws OrtException {
             try (OnnxTensor input = OnnxTensor.createTensor(environment, sample.pixels, new long[]{1, 3, HEIGHT, sample.width});
                     OrtSession.Result output = session.run(Collections.singletonMap("x", input), options)) {
                 OnnxTensor tensor = (OnnxTensor) output.get(0);
                 long[] shape = tensor.getInfo().getShape();
                 if (shape.length != 3 || shape[0] != 1 || shape[2] != alphabet.size())
                     throw new IllegalArgumentException("Handwriting dictionary does not match the model");
-                return NotebookHandwritingCandidates.decode(tensor.getFloatBuffer(), (int) shape[1], alphabet, cancelled);
+                return NotebookHandwritingCandidates.decode(tensor.getFloatBuffer(), (int) shape[1], alphabet, cancelled, time);
             }
         }
     }

@@ -16,6 +16,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyin.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyinDecoder.java tests/NotebookPinyinTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookEnglishWords.java tests/NotebookEnglishWordsTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaTime.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookHandwritingCandidates.java tests/NotebookHandwritingCandidatesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookReleaseVersion.java tests/NotebookReleaseVersionTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookDesktopLunarCalendar.java \

@@ -391,7 +391,7 @@ def wordmark():
     outline, grain = SVGPathPen(None), SVGPathPen(None)
     random = Random(1041)
     for stroke, width in LETTER_STROKES:
-        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.83, random))
+        parse_path(stroke, WordmarkChalkStroke(outline, grain, width * 1.70, random))
     parse_path(CHALK_DOT, TransformPen(outline, (1.36, 0, 0, 1.36, 67.5, 45.5)))
 
     ET.register_namespace("", SVG)

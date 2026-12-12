@@ -134,6 +134,7 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         FrameLayout title = new FrameLayout(this);
         View artwork = NotebookDesktopArtwork.headerTitle(this);
         artwork.setOnClickListener(view -> NotebookDesktopTasks.returnHome(this));
+        NotebookSystemShade.attach(artwork, NotebookSystemShade.Panel.NOTIFICATIONS);
         title.addView(artwork, new FrameLayout.LayoutParams(-2, ui.dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT),
             Gravity.START | Gravity.CENTER_VERTICAL));
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));

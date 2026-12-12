@@ -6,6 +6,8 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.SystemClock;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
@@ -36,6 +38,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     private final ScrollView scroll;
     final LinearLayout rows;
     private final NotebookStrokeRenderer.Cache paths = new NotebookStrokeRenderer.Cache(36_000);
+    private final NotebookDesktopCompletion strike;
     private final Set<Paper> dirtyPapers = new LinkedHashSet<>();
     private final NotebookWritingGate writingGate;
     private final Runnable install = this::installSurface;
@@ -58,6 +61,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         super(ui.context);
         this.ui = ui;
         this.host = host;
+        strike = new NotebookDesktopCompletion(ui);
         writingGate = new NotebookWritingGate(SystemClock::uptimeMillis, new NotebookWritingGate.Scheduler() {
             @Override public void postDelayed(Runnable task, long delay) {
                 NotebookDesktopPlannerViewport.this.postDelayed(task, delay);
@@ -65,7 +69,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             @Override public void removeCallbacks(Runnable task) {
                 NotebookDesktopPlannerViewport.this.removeCallbacks(task);
             }
-        }, () -> ink != null && ink.hasPendingInput());
+        }, () -> scrollingTouch || ink != null && ink.hasPendingInput());
         // Settle at finger-up so a subsequent pen stroke can start on the newly visible rows.
         scroll = new ScrollView(ui.context) {
             @Override public void fling(int velocityY) { }
@@ -122,6 +126,8 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     boolean gestureActive() {
         return penDown || tool != NotebookInkBackend.Tool.PEN && ink != null && ink.hasPendingInput();
     }
+
+    void afterWriting(Runnable task) { writingGate.defer(task); }
 
     void pauseSurface() {
         removeCallbacks(install);
@@ -385,7 +391,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
                 }
                 if (line.paper.edits.appendAll(parts)) {
                     edited(line);
-                    intact = inside;
+                    intact = inside && !line.paper.completed;
                 }
             } catch (IllegalArgumentException limit) {
                 host.rejected();
@@ -444,7 +450,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
         post(this::release);
     }
 
-    final class Paper extends View {
+    class Paper extends View {
         private final NotebookEdits edits;
         private final boolean legacy;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -463,7 +469,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             int width = MeasureSpec.getSize(widthSpec);
             NotebookPage page = edits.current();
             int height = Math.max(1, Math.round((width - 2f) * page.height / page.width));
-            setMeasuredDimension(width, Math.min(height, ui.dp(legacy ? 140 : 108)) + 2);
+            setMeasuredDimension(width, resolveSize(Math.min(height, ui.dp(legacy ? 140 : 108)) + 2, heightSpec));
         }
 
         void setCompleted(boolean completed) {
@@ -485,27 +491,80 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             return new RectF(left, top, left + width, top + height);
         }
 
+        boolean showsInk() { return true; }
+
         @Override protected void onDraw(Canvas canvas) {
             RectF area = writingArea();
             paint.setColor(NotebookDesktopUi.RULE);
             paint.setStrokeWidth(Math.max(1, ui.dp(1)));
             paint.setStyle(Paint.Style.STROKE);
             canvas.drawRoundRect(area, ui.dp(3), ui.dp(3), paint);
+            if (!showsInk()) return;
             int saved = canvas.save();
+            NotebookPage page = edits.current();
+            float scale = pageScale();
+            float left = page.width, right = 0;
             try {
                 canvas.clipRect(area);
                 canvas.translate(area.left, area.top);
-                canvas.scale(pageScale(), pageScale());
-                NotebookPage page = edits.current();
-                for (NotebookPage.Stroke stroke : page.strokes) paths.draw(canvas, stroke, paint);
-                if (completed && !page.strokes.isEmpty()) {
-                    paint.setColor(Color.BLACK);
-                    paint.setStrokeWidth(0);
-                    canvas.drawLine(0, page.height / 2f, page.width, page.height / 2f, paint);
+                canvas.scale(scale, scale);
+                paint.setColorFilter(completed ? NotebookDesktopCompletion.INK_FILTER : null);
+                for (NotebookPage.Stroke stroke : page.strokes) {
+                    paths.draw(canvas, stroke, paint);
+                    if (completed) {
+                        left = Math.min(left, stroke.minX - stroke.width);
+                        right = Math.max(right, stroke.maxX + stroke.width);
+                    }
                 }
             } catch (RuntimeException error) {
                 post(() -> onError(error.toString()));
-            } finally { canvas.restoreToCount(saved); }
+            } finally {
+                paint.setColorFilter(null);
+                canvas.restoreToCount(saved);
+            }
+            if (completed) strike.draw(canvas, Math.max(area.left, area.left + left * scale),
+                Math.min(area.right, area.left + right * scale), area.centerY());
+        }
+    }
+
+    /** A finger opens the picker. The shared native pen treats this as a separate writing row. */
+    final class TimePaper extends Paper {
+        private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final String prompt;
+        private String label = "";
+
+        TimePaper(NotebookEdits edits, String prompt, Runnable picker) {
+            super(edits, false, false, prompt);
+            this.prompt = prompt;
+            text.setColor(Color.BLACK);
+            text.setTextSize(14 * getResources().getDisplayMetrics().scaledDensity);
+            text.setFontFeatureSettings("tnum");
+            setFocusable(true);
+            setOnClickListener(view -> picker.run());
+        }
+
+        void showTime(String value) {
+            if (label.equals(value)) return;
+            label = value;
+            setContentDescription(label.isEmpty() ? prompt : prompt + ", " + label);
+            invalidate();
+        }
+
+        @Override boolean showsInk() { return label.isEmpty(); }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            return stylus(event) || super.onTouchEvent(event);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (label.isEmpty()) return;
+            RectF area = writingArea();
+            float inset = ui.dp(8);
+            CharSequence value = TextUtils.ellipsize(label, text, Math.max(0, area.width() - 2 * inset), TextUtils.TruncateAt.END);
+            float x = getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                ? area.right - inset - text.measureText(value, 0, value.length()) : area.left + inset;
+            canvas.drawText(value, 0, value.length(), x, area.centerY() - (text.ascent() + text.descent()) / 2f, text);
         }
     }
 

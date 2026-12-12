@@ -37,10 +37,16 @@ final class NotebookHandwritingCandidates {
     }
 
     static List<String> decode(FloatBuffer frames, int steps, List<String> alphabet, BooleanSupplier cancelled) {
+        return decode(frames, steps, alphabet, cancelled, false);
+    }
+
+    static List<String> decode(FloatBuffer frames, int steps, List<String> alphabet, BooleanSupplier cancelled, boolean time) {
         int classes = alphabet.size();
         if (classes < 2 || steps < 1 || (long) steps * classes != frames.remaining())
             throw new IllegalArgumentException("Unexpected handwriting output");
         int[] strongest = new int[LIMIT];
+        boolean[] allowed = new boolean[classes];
+        for (int i = 1; i < classes; i++) allowed[i] = !time || NotebookAgendaTime.symbol(alphabet.get(i));
         Path empty = new Path("", 0);
         empty.blank = 0;
         List<Path> beam = new ArrayList<>();
@@ -49,6 +55,7 @@ final class NotebookHandwritingCandidates {
             if (cancelled.getAsBoolean()) return java.util.Collections.emptyList();
             for (int i = 0; i < LIMIT; i++) strongest[i] = 0;
             for (int symbol = 1; symbol < classes; symbol++) {
+                if (!allowed[symbol]) continue;
                 float probability = frames.get(start + symbol);
                 if (!(probability > 0)) continue;
                 for (int i = 0; i < LIMIT; i++) {
@@ -71,6 +78,7 @@ final class NotebookHandwritingCandidates {
                     double extension = symbol == path.last ? path.blank : weight;
                     if (extension == FLOOR) continue;
                     String text = path.text + alphabet.get(symbol);
+                    if (time && !NotebookAgendaTime.prefix(text)) continue;
                     Path expanded = next.computeIfAbsent(text, value -> new Path(value, symbol));
                     expanded.ink = add(expanded.ink, extension + log(frames.get(start + symbol)));
                 }
@@ -80,7 +88,7 @@ final class NotebookHandwritingCandidates {
             if (beam.size() > LIMIT) beam.subList(LIMIT, beam.size()).clear();
         }
         double minimum = beam.get(0).weight() - 8;
-        beam.sort(CHINESE_ORDER);
+        if (!time) beam.sort(CHINESE_ORDER);
         Set<String> result = new LinkedHashSet<>();
         for (Path path : beam) {
             String text = path.text.trim();

@@ -398,7 +398,7 @@ const actions={type:typography,contents,search:find,bookmark,notes:listNotes,mor
   'text-note':()=>editNote(ensureAnnotation(target(),false)),
   copy:()=>{if(selected)send('copy',{text:selected.text});clearSelection();},lookup:()=>{if(selected)send('lookup',{text:selected.text});},'clear-selection':clearSelection,
   focus:()=>{closePanel();clearSelection();document.body.classList.toggle('zen');send('zen',{enabled:document.body.classList.contains('zen')});},
-  close:()=>{flush();send('exit');},exports,
+  close:()=>{flush();send('exit');},home:()=>{flush();send('exit',{destination:'home'});},exports,
   'close-panel':closePanel};
 $('close-panel').onclick=closePanel;
 installPageTaps($('reader'));

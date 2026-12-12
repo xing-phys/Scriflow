@@ -9,6 +9,7 @@ import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
@@ -24,6 +25,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +44,16 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     private static final String TAG = "NotebookDesktopInk";
     private static final long NO_DATE = Long.MIN_VALUE;
     private static final int BAR = 38, PADDING = 10;
+    private static final int TIME_INK_PAUSE_MILLIS = 1250;
     private static final String PEN_THICKNESS = "penThickness";
 
     private final List<Draft> entries = new ArrayList<>();
     private final List<Item> removed = new ArrayList<>();
     private final ArrayDeque<NotebookEdits> undoStack = new ArrayDeque<>(), redoStack = new ArrayDeque<>();
+    private final Map<NotebookEdits, EntryView> timeFields = new HashMap<>();
+    private final Runnable recognizeTimes = this::recognizeTimes;
+    private final Runnable recognizeWhenIdle = this::recognizeWhenIdle;
+    private final Runnable showRecognizedTimes = this::showRecognizedTimes;
     private NotebookDesktopUi ui;
     private NotebookDesktopPlannerLayout plannerLayout;
     private NotebookDesktopPlannerStore store;
@@ -60,7 +67,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     private String targetId, draftId;
     private LocalDate day;
     private float penThickness;
-    private boolean resumed, busy = true, loaded, inkError;
+    private long readTimeAfter;
+    private boolean resumed, busy = true, loaded, inkError, saveWhenTimeIsReady;
     private NotebookInkBackend.Tool tool = NotebookInkBackend.Tool.PEN;
 
     static void edit(Activity host, Item item, LocalDate day) {
@@ -141,10 +149,14 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
                 return createWritingSurface(page, listener);
             }
             @Override public void contact(boolean down) {
+                if (down) saveWhenTimeIsReady = false;
                 setWritingContact(down, tool == NotebookInkBackend.Tool.ERASER);
             }
             @Override public void edited(NotebookEdits line) { recordEdit(line); }
-            @Override public void historyChanged() { refreshHistory(); }
+            @Override public void historyChanged() {
+                refreshHistory();
+                updateTimeFields();
+            }
             @Override public void rejected() { toast(R.string.desktop_ink_save_failed); }
             @Override public void unavailable(String reason) {
                 Log.w(TAG, reason);
@@ -166,9 +178,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     }
 
     private void sizeWindow() {
-        int width = Math.max(1, Math.min(plannerLayout.stickerWidth + 90, plannerLayout.shortSide - 32));
         int height = Math.max(48, plannerLayout.shortSide - 54 - 2 * BAR - 2 * PADDING);
-        getWindow().setLayout(ui.dp(width), WindowManager.LayoutParams.WRAP_CONTENT);
+        getWindow().setLayout(ui.dp(plannerLayout.editorWidth()), WindowManager.LayoutParams.WRAP_CONTENT);
         viewport.setLimits(ui.dp(height), plannerLayout.lineWidth(day != null), checkGutter());
         updateBrush();
     }
@@ -267,19 +278,27 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             Bundle row = rows.get(i);
             String id = row.getString("id");
             if (id == null) continue;
+            Lines snapshot = snapshots.get(i);
+            NotebookPage timePage = null;
+            if (day != null && row.getBoolean("hasTimeInk") && !snapshot.pages.isEmpty()) {
+                int last = snapshot.pages.size() - 1;
+                timePage = snapshot.pages.get(last);
+                snapshot = new Lines(snapshot.pages.subList(0, last), snapshot.legacyFirst);
+            }
             Draft draft = saved.get(id);
             if ((oldDraft && targetId != null) || row.getBoolean("saved")) {
                 if (!matches(draft, oldDraft ? state : row) || !group.contains(draft)) continue;
-                draft.restore(snapshots.get(i), false);
+                draft.restore(snapshot, false);
             } else {
                 if (draft != null) continue; // The transaction may already have committed this entry.
-                draft = new Draft(id, null, Lines.EMPTY, snapshots.get(i), false);
+                draft = new Draft(id, null, Lines.EMPTY, snapshot, false);
                 int at = Math.max(0, Math.min(group.size(), row.getInt("position", i)));
                 group.add(at, draft);
                 saved.put(id, draft);
             }
             draft.start = row.getInt("start", ALL_DAY);
             draft.end = row.getInt("end", NO_END);
+            if (timePage != null && timePage.isInitialized()) draft.timeInk = new NotebookEdits(timePage);
             draft.done = row.getBoolean("done", draft.done);
         }
         return true;
@@ -306,8 +325,10 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     private Draft newDraft() { return new Draft(newId(), null, Lines.EMPTY, Lines.EMPTY, true); }
 
     private void showRows(Draft revealEntry, NotebookEdits revealLine, int scrollY) {
+        saveWhenTimeIsReady = false;
         viewport.pauseSurface();
         viewport.rows.removeAllViews();
+        timeFields.clear();
         List<NotebookDesktopPlannerViewport.Paper> papers = new ArrayList<>();
         View reveal = null;
         if (entries.isEmpty()) {
@@ -320,6 +341,10 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             if (i > 0) viewport.rows.addView(ui.rule());
             EntryView entry = new EntryView(draft, i + 1);
             viewport.rows.addView(entry, new LinearLayout.LayoutParams(-1, -2));
+            if (entry.time != null) {
+                papers.add(entry.time);
+                timeFields.put(draft.timeInk, entry);
+            }
             papers.addAll(entry.papers);
             if (draft == revealEntry) reveal = entry;
             if (revealLine != null) {
@@ -330,27 +355,30 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         viewport.setPapers(papers);
         viewport.restoreScroll(scrollY);
         if (reveal != null) viewport.reveal(reveal);
+        scheduleTimeRecognition(TIME_INK_PAUSE_MILLIS);
     }
 
     private final class EntryView extends LinearLayout {
         final List<NotebookDesktopPlannerViewport.Paper> papers = new ArrayList<>();
-        private NotebookButton time;
+        final Draft draft;
+        private NotebookDesktopPlannerViewport.TimePaper time;
         private CheckBox check;
 
         EntryView(Draft draft, int index) {
             super(NotebookDesktopInkActivity.this);
+            this.draft = draft;
             setOrientation(VERTICAL);
             setPadding(0, ui.dp(2), 0, ui.dp(4));
             LinearLayout heading = ui.row();
+            TextView title = ui.text(draft.title(), 14);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPaddingRelative(ui.dp(4), 0, ui.dp(4), 0);
             if (day != null) {
-                time = ui.action(R.string.desktop_agenda_set_time, NotebookIconDrawable.Icon.HISTORY,
-                    () -> showTime(draft, this));
-                time.setTextSize(13);
-                time.setSingleLine(true);
-                time.setMaxWidth(ui.dp(174));
-                time.setEllipsize(TextUtils.TruncateAt.END);
-                heading.addView(time, new LinearLayout.LayoutParams(-2, ui.dp(28)));
-                setTime(draft);
+                time = viewport.new TimePaper(draft.timeInk, getString(R.string.desktop_agenda_write_time),
+                    () -> showTime(this));
+                heading.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+                setTime();
             } else {
                 check = new CheckBox(NotebookDesktopInkActivity.this);
                 check.setPadding(0, 0, 0, 0);
@@ -358,25 +386,26 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
                 check.setMinWidth(0);
                 check.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
                 check.setChecked(draft.done);
+                title.setTextColor(draft.done ? NotebookDesktopCompletion.INK : Color.BLACK);
                 describeCheck(draft);
                 check.setOnClickListener(v -> {
                     if (blocked()) { check.setChecked(draft.done); return; }
+                    viewport.pauseSurface();
                     draft.done = check.isChecked();
                     describeCheck(draft);
+                    title.setTextColor(draft.done ? NotebookDesktopCompletion.INK : Color.BLACK);
                     for (NotebookDesktopPlannerViewport.Paper paper : papers) paper.setCompleted(draft.done);
+                    viewport.refreshInk();
                 });
                 heading.addView(check, new LinearLayout.LayoutParams(ui.dp(checkGutter()), -1));
+                heading.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
             }
-            TextView title = ui.text(draft.title(), 14);
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setPaddingRelative(ui.dp(4), 0, ui.dp(4), 0);
-            heading.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
             int actionSize = NotebookDesktopPlannerViewport.LINE_ACTION_WIDTH;
             if (draft.original != null)
                 addIcon(heading, NotebookIconDrawable.Icon.PLUS, R.string.desktop_ink_add_line, actionSize, () -> appendLine(draft));
             addIcon(heading, NotebookIconDrawable.Icon.DELETE, R.string.desktop_delete_item, actionSize, () -> removeEntry(draft));
-            addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(actionSize)));
+            addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(day == null ? actionSize : NotebookDesktopPlannerLayout.TIME_HEIGHT)));
+            if (day != null && !draft.title().isEmpty()) addView(title, new LinearLayout.LayoutParams(-1, ui.dp(24)));
 
             if (draft.original == null) {
                 TextView error = ui.text(getString(R.string.desktop_ink_open_failed), 13);
@@ -400,10 +429,10 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             }
         }
 
-        private void setTime(Draft draft) {
-            String label = NotebookDesktopAgendaTimePicker.label(ui, draft.start, draft.end);
-            time.setText(label);
-            time.setContentDescription(getString(R.string.desktop_agenda_set_time) + ", " + label);
+        private void setTime() {
+            boolean unrecognized = draft.hasTimeInk() && draft.recognizedTime == null;
+            int start = draft.startMinute();
+            time.showTime(unrecognized || start == ALL_DAY ? "" : NotebookDesktopAgendaTimePicker.label(ui, start, draft.endMinute()));
         }
 
         private void describeCheck(Draft draft) {
@@ -446,12 +475,14 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         viewport.pauseSurface();
         Runnable remove = () -> {
             entries.remove(draft);
+            draft.cancelTimeRecognition();
+            if (draft.timeInk != null) forget(draft.timeInk);
             if (draft.item != null) removed.add(draft.item);
             for (NotebookEdits line : draft.lines) forget(line);
             showRows(null, null, viewport.scrollPosition());
             refreshControls();
         };
-        if (draft.item == null && draft.snapshot().withoutEmptyPages().pages.isEmpty()) remove.run();
+        if (draft.item == null && !draft.hasTimeInk() && draft.snapshot().withoutEmptyPages().pages.isEmpty()) remove.run();
         else confirm(draft.item == null ? R.string.desktop_ink_delete_confirm : R.string.desktop_ink_remove_on_save,
             R.string.desktop_delete_item, remove);
     }
@@ -506,18 +537,25 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     }
 
     private void recordEdit(NotebookEdits line) {
+        saveWhenTimeIsReady = false;
         undoStack.addLast(line);
         if (undoStack.size() > NotebookEdits.HISTORY_LIMIT) undoStack.removeFirst();
         redoStack.clear();
+        timeEdited(line);
     }
 
     private void history(boolean forward) {
         if (blocked() || inkError) return;
+        saveWhenTimeIsReady = false;
         viewport.pauseSurface();
         ArrayDeque<NotebookEdits> source = forward ? redoStack : undoStack;
         ArrayDeque<NotebookEdits> destination = forward ? undoStack : redoStack;
         NotebookEdits line = source.pollLast();
-        if (line != null && (forward ? line.redo() : line.undo())) destination.addLast(line);
+        if (line != null && (forward ? line.redo() : line.undo())) {
+            destination.addLast(line);
+            timeEdited(line);
+            updateTimeFields();
+        }
         viewport.refreshInk();
         refreshControls();
     }
@@ -530,6 +568,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
 
     @Override protected void onPause() {
         resumed = false;
+        saveWhenTimeIsReady = false;
+        root.removeCallbacks(recognizeWhenIdle);
         if (widthPopup != null) widthPopup.dismiss();
         viewport.setWritable(false);
         super.onPause();
@@ -553,7 +593,14 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             row.putInt("end", entry.end);
             if (entry.item == null || entry.done != entry.item.done) row.putBoolean("done", entry.done);
             changes.add(row);
-            pages.add(entry.snapshot());
+            Lines snapshot = entry.snapshot();
+            if (entry.hasTimeInk()) {
+                row.putBoolean("hasTimeInk", true);
+                List<NotebookPage> withTime = new ArrayList<>(snapshot.pages);
+                withTime.add(entry.timeInk.current());
+                snapshot = new Lines(withTime, snapshot.legacyFirst);
+            }
+            pages.add(snapshot);
         }
         for (Item item : removed) deletions.add(baseline(item));
         state.putParcelableArrayList("plannerChanges", changes);
@@ -570,6 +617,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     }
 
     @Override protected void onDestroy() {
+        root.removeCallbacks(recognizeWhenIdle);
+        for (Draft entry : entries) entry.cancelTimeRecognition();
         viewport.release();
         if (isFinishing()) IO.execute(() -> {
             try { NotebookDesktopInkFiles.deleteDraft(this, draftId); }
@@ -592,6 +641,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         save.setEnabled(editing);
         addEntry.setEnabled(editing);
         viewport.setWritable(resumed && editing && !inkError && overlay == null && widthPopup == null && !isFinishing());
+        if (resumed && editing && overlay == null && widthPopup == null)
+            scheduleTimeRecognition(TIME_INK_PAUSE_MILLIS);
     }
 
     private void refreshHistory() {
@@ -605,14 +656,76 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         message.setVisibility(View.VISIBLE);
     }
 
-    private void showTime(Draft draft, EntryView entry) {
+    private void showTime(EntryView entry) {
         if (blocked()) return;
+        saveWhenTimeIsReady = false;
         viewport.setWritable(false);
-        trackOverlay(NotebookDesktopAgendaTimePicker.show(ui, draft.start, draft.end, (start, end) -> {
+        Draft draft = entry.draft;
+        trackOverlay(NotebookDesktopAgendaTimePicker.show(ui, draft.startMinute(), draft.endMinute(), (start, end) -> {
             draft.start = start;
             draft.end = end;
-            entry.setTime(draft);
+            if (draft.hasTimeInk() || draft.timeInk.canRedo()) {
+                draft.cancelTimeRecognition();
+                forget(draft.timeInk);
+                draft.timeInk = new NotebookEdits(draft.timeInk.current().withStrokes(Collections.emptyList()));
+                showRows(null, null, viewport.scrollPosition());
+            } else entry.setTime();
         }));
+    }
+
+    private void timeEdited(NotebookEdits ink) {
+        EntryView entry = timeFields.get(ink);
+        if (entry == null) return;
+        entry.draft.cancelTimeRecognition();
+        scheduleTimeRecognition(TIME_INK_PAUSE_MILLIS);
+    }
+
+    private void scheduleTimeRecognition(int delay) {
+        if (day == null || !resumed || entries.stream().noneMatch(Draft::needsTimeRecognition)) return;
+        readTimeAfter = SystemClock.uptimeMillis() + delay;
+        root.removeCallbacks(recognizeWhenIdle);
+        root.postDelayed(recognizeWhenIdle, delay);
+    }
+
+    private void recognizeWhenIdle() {
+        if (inkError) recognizeTimes();
+        else viewport.afterWriting(recognizeTimes);
+    }
+
+    private void recognizeTimes() {
+        if (!resumed || blocked()) return;
+        long wait = readTimeAfter - SystemClock.uptimeMillis();
+        if (wait > 0) {
+            root.removeCallbacks(recognizeWhenIdle);
+            root.postDelayed(recognizeWhenIdle, wait);
+            return;
+        }
+        for (Draft entry : entries) {
+            if (!entry.needsTimeRecognition()) continue;
+            NotebookPage page = entry.timeInk.current();
+            entry.attemptedTime = page;
+            entry.timeRequest = NotebookHandwritingRecognition.recognizeTime(this, page, (words, failed) -> {
+                if (isFinishing() || isDestroyed() || entry.timeInk.current() != page) return;
+                entry.timeRequest = null;
+                entry.recognizedTime = NotebookAgendaTime.fromCandidates(words);
+                // Replace the visible strokes only once pending pen input and finger scrolling have settled.
+                if (inkError) showRecognizedTimes();
+                else viewport.afterWriting(showRecognizedTimes);
+            });
+        }
+    }
+
+    private void updateTimeFields() {
+        for (EntryView entry : timeFields.values()) entry.setTime();
+    }
+
+    private void showRecognizedTimes() {
+        if (!resumed || blocked()) return;
+        viewport.pauseSurface(); // Clear the live track before exposing the formatted time.
+        updateTimeFields();
+        viewport.refreshInk();
+        if (saveWhenTimeIsReady && entries.stream().noneMatch(entry -> entry.timeRequest != null || entry.needsTimeRecognition()))
+            saveEntries();
     }
 
     private void trackOverlay(AlertDialog dialog) {
@@ -625,6 +738,24 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
 
     private void saveEntries() {
         if (blocked()) return;
+        viewport.pauseSurface();
+        saveWhenTimeIsReady = false;
+        for (Draft entry : entries) {
+            if (!entry.hasTimeInk() || entry.recognizedTime != null) continue;
+            if (entry.attemptedTime != null && entry.timeRequest == null) {
+                saveWhenTimeIsReady = false;
+                toast(R.string.desktop_agenda_unreadable_time);
+                viewport.reveal(timeFields.get(entry.timeInk).time);
+                viewport.refreshInk();
+                return;
+            }
+            saveWhenTimeIsReady = true;
+        }
+        if (saveWhenTimeIsReady) {
+            scheduleTimeRecognition(0);
+            viewport.refreshInk();
+            return;
+        }
         viewport.setWritable(false);
         List<Save> snapshots = new ArrayList<>();
         for (Draft entry : entries) {
@@ -694,6 +825,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
     }
 
     @Override public void onBackPressed() {
+        saveWhenTimeIsReady = false;
         if (widthPopup != null) { widthPopup.cancel(); return; }
         if (viewport.gestureActive() || overlay != null || busy && loaded) return;
         viewport.setWritable(false);
@@ -725,6 +857,10 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         final Item item;
         final Lines original;
         final List<NotebookEdits> lines = new ArrayList<>();
+        NotebookEdits timeInk;
+        NotebookPage attemptedTime;
+        NotebookAgendaTime recognizedTime;
+        NotebookHandwritingRecognition.Request timeRequest;
         boolean legacyFirst, done;
         int start, end;
 
@@ -735,6 +871,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             start = item == null ? ALL_DAY : item.minute;
             end = item == null ? NO_END : item.endMinute;
             done = item != null && item.done;
+            if (day != null) timeInk = new NotebookEdits(plannerLayout.newTimeLine());
             if (draft != null) restore(draft, blankIfEmpty);
         }
 
@@ -747,6 +884,23 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
 
         String title() { return item == null ? "" : item.title; }
 
+        int startMinute() { return recognizedTime == null ? start : recognizedTime.start; }
+
+        int endMinute() {
+            return recognizedTime == null ? end : recognizedTime.end == null ? NO_END : recognizedTime.end;
+        }
+
+        boolean hasTimeInk() { return timeInk != null && !timeInk.current().strokes.isEmpty(); }
+
+        boolean needsTimeRecognition() { return hasTimeInk() && attemptedTime == null; }
+
+        void cancelTimeRecognition() {
+            if (timeRequest != null) timeRequest.cancel();
+            timeRequest = null;
+            attemptedTime = null;
+            recognizedTime = null;
+        }
+
         Lines snapshot() {
             List<NotebookPage> pages = new ArrayList<>();
             for (NotebookEdits line : lines) pages.add(line.current());
@@ -754,7 +908,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         }
 
         boolean changed() {
-            return new Save(this).changed;
+            return hasTimeInk() || new Save(this).changed;
         }
     }
 
@@ -771,8 +925,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             item = draft.item;
             title = draft.title();
             lines = draft.snapshot().withoutEmptyPages();
-            start = draft.start;
-            end = draft.end;
+            start = draft.startMinute();
+            end = draft.endMinute();
             done = (item == null ? draft.done : draft.done != item.done) ? draft.done : null;
             inkChanged = draft.original != null && !lines.sameStrokes(draft.original);
             changed = inkChanged || done != null || start != (item == null ? ALL_DAY : item.minute)

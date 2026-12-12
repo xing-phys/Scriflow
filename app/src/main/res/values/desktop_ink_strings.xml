@@ -6,6 +6,8 @@
     <string name="desktop_ink_undo">Undo</string>
     <string name="desktop_ink_redo">Redo</string>
     <string name="desktop_agenda_editor_title">%1$s · %2$s</string>
+    <string name="desktop_agenda_write_time">Write the time or tap for the time picker</string>
+    <string name="desktop_agenda_unreadable_time">Could not read the time. Write it again or tap for the picker.</string>
     <string name="desktop_ink_new_agenda">Add agenda</string>
     <string name="desktop_ink_write_line">Write line %1$d, entry %2$d</string>
     <string name="desktop_ink_add_line">Add line</string>

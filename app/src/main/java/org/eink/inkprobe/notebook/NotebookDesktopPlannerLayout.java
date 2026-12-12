@@ -7,6 +7,7 @@ final class NotebookDesktopPlannerLayout {
     static final int CARD_PADDING = 10;
     static final int CHECK_COLUMN = 34;
     static final int LINE_HEIGHT = 34;
+    static final int TIME_HEIGHT = 42;
 
     final boolean plannerColumn;
     final int shortSide, inset, gap, stickerWidth;
@@ -29,5 +30,12 @@ final class NotebookDesktopPlannerLayout {
     NotebookPage newLine(boolean agenda) {
         // Use the sticker's proportions at a higher coordinate resolution for pen capture.
         return NotebookPage.empty().withSize(4 * lineWidth(agenda), 4 * LINE_HEIGHT);
+    }
+
+    int editorWidth() { return Math.max(1, Math.min(stickerWidth + 90, shortSide - 32)); }
+
+    NotebookPage newTimeLine() {
+        int width = Math.max(1, editorWidth() - 24 - 2 * NotebookDesktopPlannerViewport.LINE_ACTION_WIDTH);
+        return NotebookPage.empty().withSize(4 * width, 4 * TIME_HEIGHT);
     }
 }

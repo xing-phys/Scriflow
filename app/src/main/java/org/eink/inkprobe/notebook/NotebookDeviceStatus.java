@@ -8,37 +8,43 @@ import android.content.IntentFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.net.wifi.ScanResult;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.format.DateFormat;
 import android.view.View;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.HashSet;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /** Event-driven status, with a small seconds clock only while Zen mode is visible. */
 final class NotebookDeviceStatus extends View {
+    private static final int INACTIVE = 0xff999999;
+    private static final DateTimeFormatter MINUTES = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
+    private static final DateTimeFormatter SECONDS = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint detail = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path lightning = new Path();
     private final BooleanSupplier idle;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final NotebookDeviceStatusState state;
     private NotebookDeviceStatusState.Snapshot shown;
-    private final NotebookIconDrawable battery = new NotebookIconDrawable(NotebookIconDrawable.Icon.BATTERY);
-    private final NotebookIconDrawable wifi = new NotebookIconDrawable(NotebookIconDrawable.Icon.WIFI_OFF);
-    private final Set<Network> wifiNetworks = new HashSet<>();
+    private final Map<Network, NetworkCapabilities> wifiNetworks = new LinkedHashMap<>();
     private final ConnectivityManager connectivity;
-    private int clockWidth;
-    private final int percentWidth;
+    private final WifiManager wifiManager;
+    private final int batteryWidth;
     private boolean started, networkRegistered, zenMode, writing;
     private Runnable clockListener;
     private final Runnable secondTick = this::tickSeconds;
@@ -56,13 +62,25 @@ final class NotebookDeviceStatus extends View {
         paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         paint.setTextSize(12 * getResources().getDisplayMetrics().scaledDensity);
         paint.setFontFeatureSettings("tnum");
-        clockWidth = clockWidth(context);
-        percentWidth = (int) Math.ceil(paint.measureText("100%"));
+        detail.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        detail.setFontFeatureSettings("tnum");
+        batteryWidth = Math.max(dp(37), (int) Math.ceil(batteryTextWidth() + dp(16)));
+        lightning.moveTo(5, 0);
+        lightning.lineTo(1, 5.8f);
+        lightning.lineTo(3.8f, 5.8f);
+        lightning.lineTo(2.6f, 10);
+        lightning.lineTo(7, 4.2f);
+        lightning.lineTo(4.1f, 4.2f);
+        lightning.close();
         state = new NotebookDeviceStatusState(clock());
         shown = state.publish(true); // Initial drawing precedes native pen enablement.
-        connectivity = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        connectivity = context.getSystemService(ConnectivityManager.class);
+        wifiManager = context.getApplicationContext().getSystemService(WifiManager.class);
         updateDescription();
-        if (context instanceof Activity) setOnClickListener(view -> ((Activity) context).onBackPressed());
+        if (context instanceof Activity) {
+            setOnClickListener(view -> ((Activity) context).onBackPressed());
+            NotebookSystemShade.attach(this, NotebookSystemShade.Panel.QUICK_SETTINGS);
+        }
         setFocusable(true);
     }
 
@@ -71,8 +89,14 @@ final class NotebookDeviceStatus extends View {
             if (!started) return;
             if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) {
                 boolean present = intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true);
+                int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+                boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
+                    || status == BatteryManager.BATTERY_STATUS_FULL && intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
                 state.battery(present ? intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) : -1,
-                    intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1));
+                    intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1), charging);
+            } else if (WifiManager.RSSI_CHANGED_ACTION.equals(intent.getAction())) {
+                if (networkRegistered) publishWifi();
+                return;
             } else if (clockListener != null) clockListener.run();
             refresh();
             scheduleSeconds();
@@ -83,17 +107,13 @@ final class NotebookDeviceStatus extends View {
 
     private ConnectivityManager.NetworkCallback networkCallback(final int epoch) {
         return new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network value) {
-                if (!started || epoch != networkEpoch) return;
-                wifiNetworks.add(value); publishWifi();
-            }
             @Override public void onLost(Network value) {
                 if (!started || epoch != networkEpoch) return;
                 wifiNetworks.remove(value); publishWifi();
             }
             @Override public void onCapabilitiesChanged(Network value, NetworkCapabilities capabilities) {
                 if (!started || epoch != networkEpoch) return;
-                if (physicalWifi(capabilities)) wifiNetworks.add(value);
+                if (physicalWifi(capabilities)) wifiNetworks.put(value, capabilities);
                 else wifiNetworks.remove(value);
                 publishWifi();
             }
@@ -108,13 +128,13 @@ final class NotebookDeviceStatus extends View {
     void start() {
         if (started) return;
         started = true;
-        if (zenMode) { clockWidth = clockWidth(getContext()); requestLayout(); }
         network = networkCallback(++networkEpoch);
         state.clock(clock());
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_TIME_TICK);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(WifiManager.RSSI_CHANGED_ACTION);
         getContext().registerReceiver(receiver, filter);
         wifiNetworks.clear();
         try {
@@ -127,11 +147,11 @@ final class NotebookDeviceStatus extends View {
             for (Network value : connectivity.getAllNetworks()) {
                 NetworkCapabilities capabilities = connectivity.getNetworkCapabilities(value);
                 if (physicalWifi(capabilities))
-                    wifiNetworks.add(value);
+                    wifiNetworks.put(value, capabilities);
             }
             publishWifi();
         } catch (RuntimeException unavailable) {
-            state.wifi(-1); refresh();
+            state.wifi(-1, 0, null, false);
         }
         refresh();
         scheduleSeconds();
@@ -161,7 +181,6 @@ final class NotebookDeviceStatus extends View {
         if (next == null) return;
         boolean clockChanged = !next.clock.equals(shown.clock);
         shown = next;
-        wifi.setIcon(next.wifi == 1 ? NotebookIconDrawable.Icon.WIFI : NotebookIconDrawable.Icon.WIFI_OFF);
         updateDescription();
         if (zenMode && !clockChanged) return; // Hidden battery/Wi-Fi events need no repaint.
         invalidate();
@@ -178,11 +197,9 @@ final class NotebookDeviceStatus extends View {
         if (zenMode == value) return;
         zenMode = value;
         paint.setTextSize((value ? 10 : 12) * getResources().getDisplayMetrics().scaledDensity);
-        clockWidth = clockWidth(getContext());
         state.clock(clock());
         NotebookDeviceStatusState.Snapshot next = state.publish(true);
         if (next != null) shown = next;
-        wifi.setIcon(shown.wifi == 1 ? NotebookIconDrawable.Icon.WIFI : NotebookIconDrawable.Icon.WIFI_OFF);
         updateDescription(); requestLayout(); invalidate(); scheduleSeconds();
     }
 
@@ -197,21 +214,48 @@ final class NotebookDeviceStatus extends View {
             main.postDelayed(secondTick, 1000 - Math.floorMod(System.currentTimeMillis(), 1000));
     }
 
+    @SuppressWarnings("deprecation") // Android 10 provides RSSI through WifiManager.
     private void publishWifi() {
-        state.wifi(wifiNetworks.isEmpty() ? 0 : 1);
+        NetworkCapabilities selected = null;
+        for (NetworkCapabilities wifi : wifiNetworks.values()) {
+            if (selected == null || wifi.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) selected = wifi;
+        }
+        if (selected == null) state.wifi(0, 0, null, false);
+        else {
+            WifiInfo info = selected.getTransportInfo() instanceof WifiInfo ? (WifiInfo) selected.getTransportInfo() : null;
+            if (info == null && wifiManager != null) {
+                try { info = wifiManager.getConnectionInfo(); }
+                catch (RuntimeException unavailable) { /* Basic connectivity is still known. */ }
+            }
+            int signal = info == null ? 3 : WifiManager.calculateSignalLevel(info.getRssi(), 4);
+            state.wifi(1, signal, generation(info), !selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED));
+        }
         refresh();
+    }
+
+    private static String generation(WifiInfo info) {
+        if (info == null || Build.VERSION.SDK_INT < 30) return null;
+        switch (info.getWifiStandard()) {
+            case ScanResult.WIFI_STANDARD_11N: return "4";
+            case ScanResult.WIFI_STANDARD_11AC: return "5";
+            case ScanResult.WIFI_STANDARD_11AX: return info.getFrequency() >= 5925 ? "6E" : "6";
+            case ScanResult.WIFI_STANDARD_11AD: return "AD";
+            case ScanResult.WIFI_STANDARD_11BE: return "7";
+            default: return null;
+        }
     }
 
     private void updateDescription() {
         if (zenMode) { setContentDescription(shown.clock + ", Back"); return; }
-        setContentDescription(shown.clock + ", battery "
-            + (shown.battery < 0 ? "unavailable" : shown.battery + " percent")
-            + (shown.wifi < 0 ? ", Wi-Fi status unavailable" : shown.wifi == 1 ? ", Wi-Fi connected" : ", Wi-Fi disconnected")
-            + ", Back");
+        String wifi = shown.wifi < 0 ? "Wi-Fi status unavailable" : shown.wifi == 0 ? "Wi-Fi disconnected"
+            : (shown.metered ? "Metered Wi-Fi" : "Wi-Fi") + (shown.generation == null ? "" : " " + shown.generation) + " connected";
+        setContentDescription(shown.clock + ", battery " + (shown.battery < 0 ? "unavailable" : shown.battery + " percent")
+            + (shown.charging ? ", charging" : "") + ", " + wifi + ", Back");
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = zenMode ? clockWidth : clockWidth + percentWidth + dp(16 + 16 + 4 + 8 + 8);
+        int width = (int) Math.ceil(paint.measureText(zenMode ? "00:00:00" : "00:00"));
+        if (!zenMode) width += batteryWidth + dp(28 + 8 + 9);
         int height = Math.max(dp(zenMode ? 18 : 24), (int) Math.ceil(paint.descent() - paint.ascent()) + dp(4));
         setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
     }
@@ -220,51 +264,93 @@ final class NotebookDeviceStatus extends View {
         super.onDraw(canvas);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.BLACK);
-        float baseline = getHeight() / 2f - (paint.ascent() + paint.descent()) / 2;
-        canvas.drawText(shown.clock, clockWidth - paint.measureText(shown.clock), baseline, paint);
+        float center = getHeight() / 2f;
+        float clockLeft = getWidth() - paint.measureText(shown.clock);
+        canvas.drawText(shown.clock, clockLeft, baseline(paint, center), paint);
         if (zenMode) return;
-        int size = dp(16), top = (getHeight() - size) / 2;
-        int left = clockWidth + dp(8);
-        if (shown.battery > 0) {
-            int save = canvas.save();
-            canvas.translate(left, top); canvas.scale(size / 24f, size / 24f);
-            canvas.drawRect(3.5f, 8.5f, 3.5f + 15 * shown.battery / 100f, 15.5f, paint);
-            canvas.restoreToCount(save);
+        float left = clockLeft - dp(9) - batteryWidth;
+        drawBattery(canvas, left, center);
+        drawWifi(canvas, left - dp(8 + 28), center);
+    }
+
+    private float batteryTextWidth() {
+        detail.setTextSize(9 * getResources().getDisplayMetrics().scaledDensity);
+        return detail.measureText("100%");
+    }
+
+    private void drawBattery(Canvas canvas, float x, float y) {
+        float end = x + batteryWidth - dp(3), top = y - dp(7), bottom = y + dp(7);
+        detail.setColor(Color.BLACK);
+        detail.setStyle(Paint.Style.STROKE);
+        detail.setStrokeWidth(Math.max(1, dp(1)));
+        canvas.drawRoundRect(x, top, end, bottom, dp(3), dp(3), detail);
+        detail.setStyle(Paint.Style.FILL);
+        canvas.drawRoundRect(end + dp(1), y - dp(2), end + dp(3), y + dp(2), dp(1), dp(1), detail);
+        batteryTextWidth();
+        String percent = shown.battery < 0 ? "—" : shown.battery + "%";
+        float labelX = (x + end - detail.measureText(percent) - (shown.charging ? dp(7) : 0)) / 2;
+        float innerLeft = x + dp(2), innerRight = end - dp(2);
+        float fill = innerLeft + (innerRight - innerLeft) * Math.max(0, shown.battery) / 100f;
+        batteryLabel(canvas, percent, labelX, y);
+        if (fill <= innerLeft) return;
+        int saved = canvas.save();
+        canvas.clipRect(innerLeft, top + dp(2), fill, bottom - dp(2));
+        canvas.drawRoundRect(innerLeft, top + dp(2), innerRight, bottom - dp(2), dp(1), dp(1), detail);
+        detail.setColor(Color.WHITE);
+        batteryLabel(canvas, percent, labelX, y);
+        canvas.restoreToCount(saved);
+    }
+
+    private void batteryLabel(Canvas canvas, String percent, float x, float y) {
+        canvas.drawText(percent, x, baseline(detail, y), detail);
+        if (shown.charging) {
+            int saved = canvas.save();
+            canvas.translate(x + detail.measureText(percent) + dp(1), y - dp(5));
+            float density = getResources().getDisplayMetrics().density;
+            canvas.scale(density, density);
+            canvas.drawPath(lightning, detail);
+            canvas.restoreToCount(saved);
         }
-        battery.setBounds(left, top, left + size, top + size); battery.draw(canvas);
-        left += size + dp(4);
-        String percent = shown.battery < 0 ? "--%" : shown.battery + "%";
-        canvas.drawText(percent, left + percentWidth - paint.measureText(percent), baseline, paint);
-        left += percentWidth + dp(8);
-        wifi.setBounds(left, top, left + size, top + size); wifi.draw(canvas);
     }
 
-    private String clock() {
-        return (zenMode ? secondsFormat(getContext()) : DateFormat.getTimeFormat(getContext())).format(new Date());
-    }
-
-    private java.text.DateFormat secondsFormat(Context context) {
-        Locale locale = getResources().getConfiguration().getLocales().get(0);
-        return new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale,
-            DateFormat.is24HourFormat(context) ? "Hms" : "hms"), locale);
-    }
-
-    private int clockWidth(Context context) {
-        Locale locale = getResources().getConfiguration().getLocales().get(0);
-        java.text.DateFormat twelve = new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "hm"), locale);
-        java.text.DateFormat twentyFour = new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "Hm"), locale);
-        java.text.DateFormat preferred = zenMode ? secondsFormat(context) : DateFormat.getTimeFormat(context);
-        java.text.DateFormat[] formats = zenMode ? new java.text.DateFormat[]{preferred}
-            : new java.text.DateFormat[]{twelve, twentyFour, preferred};
-        Calendar sample = Calendar.getInstance(); sample.set(Calendar.MINUTE, 58); sample.set(Calendar.SECOND, 58);
-        float maximum = 0;
-        for (int hour = 0; hour < 24; hour++) {
-            sample.set(Calendar.HOUR_OF_DAY, hour);
-            for (java.text.DateFormat format : formats)
-                maximum = Math.max(maximum, paint.measureText(format.format(sample.getTime())));
+    private void drawWifi(Canvas canvas, float x, float y) {
+        int saved = canvas.save();
+        boolean badge = shown.generation != null && !shown.metered;
+        canvas.translate(x + dp(badge ? 10 : 14), y);
+        float density = getResources().getDisplayMetrics().density;
+        canvas.scale(density, density);
+        detail.setStyle(Paint.Style.STROKE);
+        detail.setStrokeWidth(1.55f);
+        detail.setStrokeCap(Paint.Cap.ROUND);
+        if (shown.metered) {
+            // Linked loops distinguish metered connections, including personal hotspots reported as metered.
+            detail.setColor(Color.BLACK);
+            canvas.rotate(-32);
+            canvas.drawRoundRect(-9, -3.25f, 1, 3.25f, 3.25f, 3.25f, detail);
+            canvas.drawRoundRect(-1, -3.25f, 9, 3.25f, 3.25f, 3.25f, detail);
+        } else {
+            for (int level = 3; level >= 1; level--) {
+                float radius = level * 3.4f + 1;
+                detail.setColor(shown.signal >= level ? Color.BLACK : INACTIVE);
+                canvas.drawArc(-radius, 5 - radius, radius, 5 + radius, 224, 92, false, detail);
+            }
+            detail.setStyle(Paint.Style.FILL);
+            detail.setColor(shown.wifi == 1 ? Color.BLACK : INACTIVE);
+            canvas.drawCircle(0, 5, 1.35f, detail);
+            if (badge) {
+                detail.setTextSize(shown.generation.length() == 1 ? 8 : 6.5f);
+                canvas.drawText(shown.generation, 8, 7, detail);
+            }
+            if (shown.wifi == 0) {
+                detail.setColor(Color.BLACK);
+                detail.setStrokeWidth(1.45f);
+                canvas.drawLine(-7, -7, 7, 7, detail);
+            }
         }
-        return (int) Math.ceil(maximum);
+        canvas.restoreToCount(saved);
     }
 
+    private String clock() { return LocalTime.now().format(zenMode ? SECONDS : MINUTES); }
+    private static float baseline(Paint paint, float center) { return center - (paint.ascent() + paint.descent()) / 2; }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

@@ -116,7 +116,10 @@ public class NotebookEbookActivity extends NotebookActivity {
                 case "panel":chrome.panel(message.optBoolean("open"));break;
                 case "reading-state":chrome.progress(message.optInt("percentage"));chrome.bookmark(message.optBoolean("bookmarked"));chrome.history(message.optBoolean("back"),message.optBoolean("forward"));break;
                 case "external-link":externalLink(message.optString("url"));break;
-                case "exit":leave();break;
+                case "exit":
+                    if ("home".equals(message.optString("destination"))) returnToDesktop();
+                    else leave();
+                    break;
                 default:onReaderMessage(message);
             }
         } catch(Exception error){problem(error.getMessage());}
@@ -225,8 +228,11 @@ public class NotebookEbookActivity extends NotebookActivity {
     }
     private void action(String action){
         if(busy)return;
-        try{if(page!=null)page.send(new JSONObject().put("type","command").put("action",action));else if(action.equals("close"))leave();}
+        try{if(page!=null)page.send(new JSONObject().put("type","command").put("action",action));else if(action.equals("home"))returnToDesktop();else if(action.equals("close"))leave();}
         catch(Exception error){problem(error.getMessage());}
+    }
+    private void returnToDesktop() {
+        if (!busy && resumed) NotebookDesktopTasks.returnHome(this);
     }
     private void leave() {
         if (busy) return;

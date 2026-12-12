@@ -9,6 +9,16 @@ This guide follows alpha prerelease **0.43.0-alpha.2**; the published stable rel
 individually sized Markdown uses format 9. Older APKs cannot read formats they
 do not support. Physical checks of this exact APK remain pending.
 
+## Agenda and To-do
+
+In the Agenda editor, write a start time or a same-day range in the blank bar
+above the writing lines. For example, write `11:50 AM – 13:05 PM` or
+`11:50 – 13:05`. After a pause, Scriflow reads the ink on the device and shows the
+recognized time. Tap the bar with a finger to adjust the time on the clock or the
+number wheels. Leave it blank for an all-day entry.
+
+Completed To-do entries use gray lettering or ink with a black wavy line.
+
 ## Floating keyboard
 
 Tap a text field to open the Scriflow keyboard. Drag the move icon at the top
@@ -630,12 +640,13 @@ See the [device record](device-testing.md) for current testing and limits.
 ## Status and display refresh
 
 Two small floating islands show the notebook/page at the top left and time,
-battery level, and Wi-Fi state at the top right. Tap the device status for Back,
-which returns readers to Notebooks or Ebooks. The paper fills the screen
-behind them, including the space between the islands; there is no reserved
-header row. Time follows the tablet's 12/24-hour setting and
-updates by the minute. Device-status changes wait until writing has been idle
-for about a second; no per-second updates run during handwriting.
+battery percentage, and Wi-Fi state at the top right. Time uses a 24-hour clock.
+The battery shows a lightning bolt while charging. Wi-Fi shows signal strength,
+metered connections, and the network generation when Android reports it.
+Tap the device status for Back to Notebooks or Ebooks. Tap the file name to go
+to Scriflow Home. Swipe down with a finger from the status bar for system Quick
+Settings, or from an existing Scriflow mark to open notifications. The paper
+fills the screen behind the bars. Updates wait for handwriting to settle.
 
 Huawei's firmware manages handwriting and scrolling through the app's refresh
 policy. On the tested firmware, physical acceptance of version 0.26 confirmed

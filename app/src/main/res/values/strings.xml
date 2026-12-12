@@ -72,6 +72,7 @@
     <string name="desktop_planner_update_failed">Couldn’t update the to-do.</string>
     <string name="desktop_agenda_all_day">All day</string>
     <string name="desktop_agenda_set_time">Set time</string>
+    <string name="desktop_system_shade_unavailable">The system panel could not open.</string>
     <string name="desktop_delete_item">Delete</string>
     <string name="desktop_check_task">Mark %1$s complete</string>
     <string name="desktop_uncheck_task">Mark %1$s incomplete</string>

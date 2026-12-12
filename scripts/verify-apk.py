@@ -41,7 +41,8 @@ DIAGNOSTICS = {PACKAGE + '.MainActivity', PACKAGE + '.notebook.NotebookSelfTestA
 # Gecko's standard runtime permissions support media/audio and its process services.
 # Microphone and Android-10 storage access are requested at runtime. The file
 # manager uses the special All files access setting on newer Android versions.
-PERMISSIONS = {'android.permission.ACCESS_NETWORK_STATE', 'android.permission.INTERNET',
+PERMISSIONS = {'android.permission.ACCESS_NETWORK_STATE', 'android.permission.ACCESS_WIFI_STATE',
+               'android.permission.EXPAND_STATUS_BAR', 'android.permission.INTERNET',
                'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
                'android.permission.RECORD_AUDIO', 'android.permission.REQUEST_INSTALL_PACKAGES',
                'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',

@@ -62,6 +62,7 @@ final class NotebookDesktopArtwork {
         button.setContentDescription(context.getText(R.string.desktop_return_home));
         button.setFocusable(true);
         button.setOnClickListener(view -> openHome.run());
+        NotebookSystemShade.attach(button, NotebookSystemShade.Panel.NOTIFICATIONS);
         return button;
     }
 

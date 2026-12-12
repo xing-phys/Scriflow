@@ -301,7 +301,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             public boolean penDown(){return ink==null||ink.isPenDown();}
             public void held(float x,float y){dragging=false;fingerId=-1;pageTurnEligible=false;scrollMotion.cancelDrag();linkTap.cancel();selectPdfWord(x,y);}
         },dp(4),readingDpi/25.4f);
-        noteNameButton = statusButton(session.notebookName(), "Close notebook", this::leaveNotebook);
+        noteNameButton = statusButton(session.notebookName(), getString(org.eink.inkprobe.R.string.desktop_return_home), this::returnToDesktop);
         noteNameButton.setMaxWidth(dp(160));
         noteNameButton.setEllipsize(TextUtils.TruncateAt.END);
         pageLabel = statusButton("1 / 1", "Manage notebook pages", this::pageOverview);
@@ -2686,7 +2686,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         });
     }
 
-    private void leaveNotebook() {
+    private void returnToDesktop() {
         if (!canEdit()) return;
         pauseForEdit();
         if (shownError != null) return;
@@ -2694,7 +2694,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         session.load((loaded, error) -> {
             if (!active || request != generation) return;
             if (error != null) { showError(error); return; }
-            NotebookDesktopTasks.backToShelf(this, NotebookLibraryActivity.class);
+            NotebookDesktopTasks.returnHome(this);
         });
     }
 

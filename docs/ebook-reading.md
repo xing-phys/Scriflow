@@ -34,9 +34,10 @@ Reading fills the screen. The same floating corner islands and movable icon
 toolbox used by notebooks sit above the page, without reserving header/footer rows.
 
 - The **top-left bar** holds the book title, previous/next page icons, the reading
-  percentage and the more icon. Tap the title to return to the homepage, or the
+  percentage and the more icon. Tap the title to return to Scriflow Home, or the
   percentage to jump through the book.
-- The **top-right bar** shows the clock, battery and Wi-Fi. Link history icons
+- The **top-right bar** shows the 24-hour clock, battery level and Wi-Fi. Tap it
+  to return to Ebooks, or swipe down for system Quick Settings. Link history icons
   appear there when a return/forward destination exists.
 - Tap the **toolbox grip** to expand/collapse its icons, or drag the grip to move
   it. The layout icon switches between a horizontal and vertical toolbox.
