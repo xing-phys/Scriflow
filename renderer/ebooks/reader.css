@@ -4,7 +4,7 @@ body { margin: 0; height: 100dvh; overflow: hidden; }
 button, select, input, textarea { font: inherit; color: #000; background: #fff; border: 1px solid #000; border-radius: 6px; }
 button { min-height: 42px; padding: 6px 12px; cursor: pointer; }
 button:active, button[aria-pressed=true] { color: #fff; background: #000; }
-button:disabled { color: #777; border-color: #777; cursor: default; }
+button:disabled { color: #777; cursor: default; }
 input, select, textarea { min-height: 42px; padding: 8px; max-width: 100%; }
 input[type=range] { border: 0; padding: 0; accent-color: #000; }
 textarea { width: 100%; min-height: 120px; }

@@ -121,7 +121,7 @@ public final class NotebookPageThumbnail extends View {
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(current ? (overview ? 2 : 3) : 1));
-        paint.setColor(current ? Color.BLACK : overview ? NotebookDesktopUi.RULE : 0xff999999);
+        paint.setColor(Color.BLACK);
         if (overview) canvas.drawRoundRect(imageBounds, dp(5), dp(5), paint);
         else canvas.drawRect(imageBounds, paint);
         if (!labelVisible) return;

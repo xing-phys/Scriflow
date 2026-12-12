@@ -1502,7 +1502,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void drawPageBoundaries(Canvas drawing) {
         if (viewport == null) return;
         Paint boundary = new Paint(Paint.ANTI_ALIAS_FLAG);
-        boundary.setColor(0xffcccccc); boundary.setStyle(Paint.Style.STROKE);
+        boundary.setColor(Color.BLACK); boundary.setStyle(Paint.Style.STROKE);
         float width = Math.max(1, getResources().getDisplayMetrics().density * .65f);
         boundary.setStrokeWidth(width);
         float inset = width / 2;

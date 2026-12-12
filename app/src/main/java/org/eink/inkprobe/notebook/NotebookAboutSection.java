@@ -38,7 +38,7 @@ final class NotebookAboutSection {
         TextView version=label("Version " + updates.currentVersion(), 13);
         version.setTextColor(Color.DKGRAY);
         version.setContentDescription("Installed version " + updates.currentVersion()); card.addView(version);
-        View divider = new View(activity); divider.setBackgroundColor(0xffcccccc);
+        View divider = new View(activity); divider.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams dividerSize = new LinearLayout.LayoutParams(-1, dp(1));
         dividerSize.setMargins(0, dp(14), 0, dp(10)); card.addView(divider, dividerSize);
         check = button("Check for updates", NotebookIconDrawable.Icon.RETRY, updates::check);

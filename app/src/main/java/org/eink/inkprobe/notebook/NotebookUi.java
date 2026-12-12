@@ -42,7 +42,7 @@ final class NotebookUi {
         LinearLayout result = new LinearLayout(context); result.setOrientation(LinearLayout.VERTICAL);
         result.setPadding(Math.round(10*density), Math.round(4*density), Math.round(10*density), Math.round(4*density));
         GradientDrawable background = new GradientDrawable(); background.setColor(Color.WHITE);
-        background.setStroke(Math.max(1, Math.round(density)), 0xff999999); background.setCornerRadius(1000*density);
+        background.setStroke(Math.max(1, Math.round(density)), Color.BLACK); background.setCornerRadius(1000*density);
         result.setBackground(background); result.setStateListAnimator(null); result.setElevation(0f);
         return result;
     }

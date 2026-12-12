@@ -93,7 +93,7 @@ public final class NotebookPdfExportActivity extends NotebookDisplayActivity {
         notebook.setPadding(0, 0, 0, dp(20));
         root.addView(notebook, new LinearLayout.LayoutParams(-1, -2));
         View divider = new View(this);
-        divider.setBackgroundColor(0xffbbbbbb);
+        divider.setBackgroundColor(Color.BLACK);
         root.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
 
         ScrollView scroll = new ScrollView(this);

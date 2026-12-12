@@ -39,7 +39,7 @@ final class NotebookBrowserPreview extends ImageView {
         int size = NotebookBrowserUi.dp(getContext(), 24), x = (getWidth() - size) / 2, y = (getHeight() - size) / 2;
         symbol.setBounds(x, y, x + size, y + size); symbol.draw(canvas);
         if (website) { paint.setStyle(Paint.Style.FILL); paint.setColor(0xff555555); paint.setTextSize(12 * getResources().getDisplayMetrics().scaledDensity); paint.setTextAlign(Paint.Align.CENTER); canvas.drawText("No preview yet", getWidth() / 2f, y + size + NotebookBrowserUi.dp(getContext(), 20), paint); }
-        paint.setStyle(Paint.Style.STROKE); paint.setColor(0xffbbbbbb); paint.setStrokeWidth(1);
+        paint.setStyle(Paint.Style.STROKE); paint.setColor(Color.BLACK); paint.setStrokeWidth(1);
         canvas.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1, paint);
     }
 }

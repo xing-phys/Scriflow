@@ -104,7 +104,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
 
     private void buildLayout() {
         root = ui.column();
-        root.setPadding(ui.dp(12), ui.dp(PADDING), ui.dp(12), ui.dp(PADDING));
+        int sidePadding = ui.dp(NotebookDesktopPlannerLayout.EDITOR_SIDE_PADDING);
+        root.setPadding(sidePadding, ui.dp(PADDING), sidePadding, ui.dp(PADDING));
 
         LinearLayout header = ui.row();
         addIcon(header, NotebookIconDrawable.Icon.CLOSE, android.R.string.cancel, BAR, this::onBackPressed);
@@ -181,6 +182,11 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
         int height = Math.max(48, plannerLayout.shortSide - 54 - 2 * BAR - 2 * PADDING);
         getWindow().setLayout(ui.dp(plannerLayout.editorWidth()), WindowManager.LayoutParams.WRAP_CONTENT);
         viewport.setLimits(ui.dp(height), plannerLayout.lineWidth(day != null), checkGutter());
+        for (EntryView entry : timeFields.values()) {
+            LinearLayout.LayoutParams position = (LinearLayout.LayoutParams) entry.time.getLayoutParams();
+            position.width = ui.dp(plannerLayout.timeFieldWidth());
+            entry.time.setLayoutParams(position);
+        }
         updateBrush();
     }
 
@@ -377,7 +383,8 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             if (day != null) {
                 time = viewport.new TimePaper(draft.timeInk, getString(R.string.desktop_agenda_write_time),
                     () -> showTime(this));
-                heading.addView(time, new LinearLayout.LayoutParams(0, -1, 1));
+                heading.addView(time, new LinearLayout.LayoutParams(ui.dp(plannerLayout.timeFieldWidth()), -1));
+                heading.addView(new View(NotebookDesktopInkActivity.this), new LinearLayout.LayoutParams(0, 1, 1));
                 setTime();
             } else {
                 check = new CheckBox(NotebookDesktopInkActivity.this);

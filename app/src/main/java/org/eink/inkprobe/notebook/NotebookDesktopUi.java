@@ -12,7 +12,7 @@ import android.widget.TextView;
 /** Paper, typography and controls shared by the launcher surfaces. */
 final class NotebookDesktopUi {
     static final int PAPER = Color.WHITE;
-    static final int RULE = 0xffd0d0d0;
+    static final int RULE = Color.BLACK;
     static final int MUTED = 0xff505050;
     final Context context;
     private final float density;

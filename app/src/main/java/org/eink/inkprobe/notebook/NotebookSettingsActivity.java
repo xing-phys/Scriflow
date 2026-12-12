@@ -473,7 +473,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
 
     private void desktopDivider(LinearLayout card) {
         View line = new View(this);
-        line.setBackgroundColor(0xffcccccc);
+        line.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(1));
         size.setMarginStart(dp(8));
         size.setMarginEnd(dp(8));

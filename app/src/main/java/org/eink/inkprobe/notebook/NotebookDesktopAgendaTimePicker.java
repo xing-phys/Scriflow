@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.icu.text.DateIntervalFormat;
 import android.icu.util.DateInterval;
 import android.icu.util.TimeZone;
@@ -215,7 +216,9 @@ final class NotebookDesktopAgendaTimePicker {
             button.setText(time);
             button.setContentDescription(ui.context.getString(name) + ", " + time);
             button.setSelected(selected);
-            button.setBackground(ui.surface(Color.WHITE, selected ? Color.BLACK : NotebookDesktopUi.RULE, 9));
+            GradientDrawable border = ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 9);
+            if (selected) border.setStroke(ui.dp(2), NotebookDesktopUi.RULE);
+            button.setBackground(border);
         }
     }
 

@@ -2,6 +2,7 @@ package org.eink.inkprobe.notebook;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
@@ -123,7 +124,7 @@ final class NotebookFigureLayer {
         box.set(figure.x, figure.y, figure.x + figure.width, figure.y + figure.height);
         if (pixels != null) canvas.drawBitmap(pixels.bitmap, null, box, paint);
         else if (wanted.containsKey(figure.imageKey)) {
-            paint.setColor(0xff555555); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1); canvas.drawRect(box, paint);
+            paint.setColor(Color.BLACK); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1); canvas.drawRect(box, paint);
             paint.setStyle(Paint.Style.FILL); paint.setTextSize(Math.min(16, figure.height / 4));
             canvas.drawText(failed ? "Figure unavailable" : "Loading figure…", figure.x + 2, figure.y + Math.min(18, figure.height / 2), paint);
         }

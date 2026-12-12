@@ -163,7 +163,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         status.setPadding(0, dp(8), 0, 0); controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout writing = new LinearLayout(this); writing.setOrientation(LinearLayout.VERTICAL);
         writing.setVisibility(View.GONE);
-        View writingDivider = new View(this); writingDivider.setBackgroundColor(0xffbbbbbb);
+        View writingDivider = new View(this); writingDivider.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams writingDividerSize = new LinearLayout.LayoutParams(-1, dp(1));
         writingDividerSize.setMargins(0, dp(8), 0, dp(10)); writing.addView(writingDivider, writingDividerSize);
         NotebookBrowserActions writingActions = new NotebookBrowserActions(this);
