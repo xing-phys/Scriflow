@@ -9,7 +9,8 @@ import android.graphics.PorterDuffColorFilter;
 
 /** Completed planner items use muted text and ink with a black strike. */
 final class NotebookDesktopCompletion {
-    static final int INK = 0xff767676;
+    // Match the light gray used by the note's stroke eraser on the MatePad.
+    static final int INK = NotebookEraserCommit.COLOR;
     static final PorterDuffColorFilter INK_FILTER = new PorterDuffColorFilter(INK, PorterDuff.Mode.SRC_IN);
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
