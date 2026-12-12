@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.3-rc.1 — Wordmark, status, and Agenda refinements (2026-12-12)
+
+- Refine the chalk wordmark with rounder strokes and gentler changes in width. Use black UI borders and dividers.
+- Show a 24-hour clock, Wi-Fi, and battery digits with contrasting ink inside the battery. Swipe down for Quick Settings or notifications.
+- Tap the note or book title to go Home. Tap its status bar to go back to the shelf.
+- Write a time or range in the Agenda field. Tap it for the existing picker or leave it blank for all day.
+- Dim completed To-do text and handwriting to gray with a black wavy strike-through.
+- Android versionCode 175. [Release notes](docs/releases/0.54.3-rc.1.md).
+
 ## 0.54.2-rc.1 — Desktop and reading refinements (2026-12-11)
 
 - Refine the chalk wordmark and desktop lettering, align existing Home marks, and show the 干支 year on the lunar clock.
