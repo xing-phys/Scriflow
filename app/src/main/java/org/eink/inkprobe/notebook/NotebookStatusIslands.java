@@ -24,7 +24,7 @@ final class NotebookStatusIslands {
     private final Rect leftBounds = new Rect(), rightBounds = new Rect();
     private final NotebookIconButton undo, redo;
     private final NotebookDeviceStatus clock;
-    private final NotebookButton more;
+    private final View more;
     private final LinearLayout actions;
     private final EnumMap<Action, NotebookIconButton> actionButtons = new EnumMap<>(Action.class);
     private int actionColumns, actionMask = -1;
@@ -37,7 +37,7 @@ final class NotebookStatusIslands {
     NotebookStatusIslands(Activity activity, NotebookButton noteName, NotebookIconButton previous,
                           NotebookButton pageLabel, NotebookIconButton next, NotebookButton zoom,
                           TextView saveState,
-                          NotebookButton more, NotebookDeviceStatus deviceStatus,
+                          View more, NotebookDeviceStatus deviceStatus,
                           NotebookIconButton undo, NotebookIconButton redo, ActionListener actionListener, Listener listener) {
         this.activity = activity;
         this.listener = listener;
@@ -56,7 +56,7 @@ final class NotebookStatusIslands {
         top.addView(next, new LinearLayout.LayoutParams(dp(28), height));
         top.addView(zoom, new LinearLayout.LayoutParams(-2, height));
         top.addView(more, new LinearLayout.LayoutParams(dp(28), height));
-        for(View text:new View[]{noteName,pageLabel,zoom,more})text.setBackground(null);
+        for(View control:new View[]{noteName,pageLabel,zoom,more})control.setBackground(null);
         actions = new LinearLayout(activity); actions.setOrientation(LinearLayout.VERTICAL);
         addAction(Action.INSERT_FIGURE, NotebookIconDrawable.Icon.INSERT_FIGURE, "Insert figure", actionListener);
         addAction(Action.INSERT_MARKDOWN, NotebookIconDrawable.Icon.MARKDOWN, "Insert Markdown block", actionListener);

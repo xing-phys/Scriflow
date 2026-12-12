@@ -337,8 +337,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         saveState.setVisibility(View.GONE);
         deviceStatus = new NotebookDeviceStatus(this,
             () -> workspaceInteractive() && writingGate.isQuiet());
-        NotebookButton more = new NotebookButton(this); more.setText("⋮"); more.setTextSize(20);
-        more.setContentDescription("Expand note action icons: background, figures and export");
+        NotebookIconButton more = new NotebookIconButton(this, NotebookIconDrawable.Icon.MORE_VERTICAL,
+            "Expand note action icons: background, figures and export");
+        more.setCircleVisible(false);
         more.setOnClickListener(v -> noteActions());
         statusIslands = new NotebookStatusIslands(this, noteNameButton, previousButton, pageLabel, nextButton,
             zoomValue, saveState, more, deviceStatus, undoButton, redoButton, this::performNoteAction, (left, right) -> {
