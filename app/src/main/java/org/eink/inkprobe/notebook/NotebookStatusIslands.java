@@ -83,6 +83,13 @@ final class NotebookStatusIslands {
         rightWindow = window(rightContent);
     }
 
+    void compactNoteMenu() {
+        ViewGroup.LayoutParams size = more.getLayoutParams();
+        size.width = dp(20);
+        more.setLayoutParams(size);
+        notebook.setPaddingRelative(notebook.getPaddingStart(), notebook.getPaddingTop(), dp(4), notebook.getPaddingBottom());
+    }
+
     private void addAction(Action action, NotebookIconDrawable.Icon icon, String label, ActionListener listener) {
         NotebookIconButton button = new NotebookIconButton(activity, icon, label);
         button.setTooltipText(label); button.setOnClickListener(v -> listener.onAction(action));

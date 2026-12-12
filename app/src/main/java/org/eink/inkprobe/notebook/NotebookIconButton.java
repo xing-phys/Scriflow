@@ -23,6 +23,7 @@ public final class NotebookIconButton extends View {
     private float selectedStroke = 3f;
     private float penWidthPreview;
     private int symbolSize = 20;
+    private int symbolHorizontalPadding = 12;
     private CharSequence accessibleName;
     private final int touchSlop;
     private int touchPointer = -1;
@@ -61,6 +62,11 @@ public final class NotebookIconButton extends View {
     void setSymbolSize(int size) {
         if (symbolSize == size) return;
         symbolSize = size;
+        invalidate();
+    }
+
+    void setSymbolHorizontalPadding(int padding) {
+        symbolHorizontalPadding = padding;
         invalidate();
     }
 
@@ -123,7 +129,8 @@ public final class NotebookIconButton extends View {
             paint.setStyle(Paint.Style.STROKE);
             canvas.drawCircle(getWidth() / 2f, getHeight() / 2f, radius, paint);
         }
-        int size = Math.max(1, Math.min(dp(symbolSize), Math.min(getWidth(), getHeight()) - dp(12)));
+        int available = Math.min(getWidth() - dp(symbolHorizontalPadding), getHeight() - dp(12));
+        int size = Math.max(1, Math.min(dp(symbolSize), available));
         int left = (getWidth() - size) / 2;
         int top = (getHeight() - size) / 2 - (penWidthPreview > 0 ? dp(2) : 0);
         symbol.setBounds(left, top, left + size, top + size);

@@ -307,6 +307,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         pageLabel = statusButton("1 / 1", "Manage notebook pages", this::pageOverview);
         pageLabel.setFontFeatureSettings("tnum");
         zoomValue = statusButton("100%", "Zoom and page fit", this::chooseView);
+        zoomValue.setPaddingRelative(dp(4), 0, dp(2), 0);
         zoomValue.setFontFeatureSettings("tnum");
         previousButton = new NotebookIconButton(this, NotebookIconDrawable.Icon.PREVIOUS, "Previous page");
         previousButton.setCircleVisible(false);
@@ -340,6 +341,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         NotebookIconButton more = new NotebookIconButton(this, NotebookIconDrawable.Icon.MORE_VERTICAL,
             "Expand note action icons: background, figures and export");
         more.setCircleVisible(false);
+        more.setSymbolHorizontalPadding(8);
         more.setOnClickListener(v -> noteActions());
         statusIslands = new NotebookStatusIslands(this, noteNameButton, previousButton, pageLabel, nextButton,
             zoomValue, saveState, more, deviceStatus, undoButton, redoButton, this::performNoteAction, (left, right) -> {
@@ -348,6 +350,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if(aiWindows!=null)aiWindows.chromeChanged();
             updateOverlayBounds();
         });
+        statusIslands.compactNoteMenu();
         toolsX = getPreferences(MODE_PRIVATE).getFloat("toolsX", 0.5f);
         toolsY = getPreferences(MODE_PRIVATE).getFloat("toolsY", 0f);
         placeToolsBelowStatus = !getPreferences(MODE_PRIVATE).getBoolean("floatingStatusLayout", false);
