@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.3-rc.2 — Lighter completed tasks and a tighter note header (2026-12-12)
+
+- Use the note eraser’s lighter gray for completed To-do text and handwriting, with a black wavy strike-through.
+- Draw three centered dots in the note’s top-left menu button and reduce the space on either side.
+- Android versionCode 176. [Release notes](docs/releases/0.54.3-rc.2.md).
+
 ## 0.54.3-rc.1 — Wordmark, status, and Agenda refinements (2026-12-12)
 
 - Refine the chalk wordmark with rounder strokes and gentler changes in width. Use black UI borders and dividers.
