@@ -377,7 +377,7 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             if (day != null) {
                 time = viewport.new TimePaper(draft.timeInk, getString(R.string.desktop_agenda_write_time),
                     () -> showTime(this));
-                heading.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+                heading.addView(time, new LinearLayout.LayoutParams(0, -1, 1));
                 setTime();
             } else {
                 check = new CheckBox(NotebookDesktopInkActivity.this);
@@ -404,7 +404,10 @@ public class NotebookDesktopInkActivity extends NotebookDisplayActivity {
             if (draft.original != null)
                 addIcon(heading, NotebookIconDrawable.Icon.PLUS, R.string.desktop_ink_add_line, actionSize, () -> appendLine(draft));
             addIcon(heading, NotebookIconDrawable.Icon.DELETE, R.string.desktop_delete_item, actionSize, () -> removeEntry(draft));
-            addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(day == null ? actionSize : NotebookDesktopPlannerLayout.TIME_HEIGHT)));
+            LinearLayout.LayoutParams headingPosition = new LinearLayout.LayoutParams(-1,
+                ui.dp(day == null ? actionSize : NotebookDesktopPlannerLayout.TIME_HEIGHT));
+            if (day != null) headingPosition.bottomMargin = ui.dp(6);
+            addView(heading, headingPosition);
             if (day != null && !draft.title().isEmpty()) addView(title, new LinearLayout.LayoutParams(-1, ui.dp(24)));
 
             if (draft.original == null) {

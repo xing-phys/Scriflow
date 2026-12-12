@@ -44,7 +44,8 @@ final class NotebookDeviceStatus extends View {
     private final Map<Network, NetworkCapabilities> wifiNetworks = new LinkedHashMap<>();
     private final ConnectivityManager connectivity;
     private final WifiManager wifiManager;
-    private final int batteryWidth;
+    private final int batteryWidth, batteryHeight;
+    private final float batteryTextSize;
     private boolean started, networkRegistered, zenMode, writing;
     private Runnable clockListener;
     private final Runnable secondTick = this::tickSeconds;
@@ -64,7 +65,10 @@ final class NotebookDeviceStatus extends View {
         paint.setFontFeatureSettings("tnum");
         detail.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         detail.setFontFeatureSettings("tnum");
-        batteryWidth = Math.max(dp(37), (int) Math.ceil(batteryTextWidth() + dp(16)));
+        batteryTextSize = 12 * getResources().getDisplayMetrics().scaledDensity;
+        detail.setTextSize(batteryTextSize);
+        batteryWidth = Math.max(dp(38), (int) Math.ceil(detail.measureText("100")) + dp(18));
+        batteryHeight = Math.max(dp(17), (int) Math.ceil(detail.descent() - detail.ascent()) + dp(4));
         lightning.moveTo(5, 0);
         lightning.lineTo(1, 5.8f);
         lightning.lineTo(3.8f, 5.8f);
@@ -257,6 +261,7 @@ final class NotebookDeviceStatus extends View {
         int width = (int) Math.ceil(paint.measureText(zenMode ? "00:00:00" : "00:00"));
         if (!zenMode) width += batteryWidth + dp(28 + 8 + 9);
         int height = Math.max(dp(zenMode ? 18 : 24), (int) Math.ceil(paint.descent() - paint.ascent()) + dp(4));
+        if (!zenMode) height = Math.max(height, batteryHeight + dp(4));
         setMeasuredDimension(resolveSize(width, widthSpec), resolveSize(height, heightSpec));
     }
 
@@ -273,39 +278,35 @@ final class NotebookDeviceStatus extends View {
         drawWifi(canvas, left - dp(8 + 28), center);
     }
 
-    private float batteryTextWidth() {
-        detail.setTextSize(9 * getResources().getDisplayMetrics().scaledDensity);
-        return detail.measureText("100%");
-    }
-
     private void drawBattery(Canvas canvas, float x, float y) {
-        float end = x + batteryWidth - dp(3), top = y - dp(7), bottom = y + dp(7);
+        float end = x + batteryWidth - dp(3), top = y - batteryHeight / 2f, bottom = y + batteryHeight / 2f;
         detail.setColor(Color.BLACK);
         detail.setStyle(Paint.Style.STROKE);
         detail.setStrokeWidth(Math.max(1, dp(1)));
         canvas.drawRoundRect(x, top, end, bottom, dp(3), dp(3), detail);
         detail.setStyle(Paint.Style.FILL);
         canvas.drawRoundRect(end + dp(1), y - dp(2), end + dp(3), y + dp(2), dp(1), dp(1), detail);
-        batteryTextWidth();
-        String percent = shown.battery < 0 ? "—" : shown.battery + "%";
-        float labelX = (x + end - detail.measureText(percent) - (shown.charging ? dp(7) : 0)) / 2;
+        detail.setTextSize(batteryTextSize);
+        String level = shown.battery < 0 ? "—" : Integer.toString(shown.battery);
+        float labelX = (x + end - detail.measureText(level) - (shown.charging ? dp(8) : 0)) / 2;
         float innerLeft = x + dp(2), innerRight = end - dp(2);
         float fill = innerLeft + (innerRight - innerLeft) * Math.max(0, shown.battery) / 100f;
-        batteryLabel(canvas, percent, labelX, y);
+        batteryLabel(canvas, level, labelX, y);
         if (fill <= innerLeft) return;
         int saved = canvas.save();
+        // Paint the same glyphs in white only where the battery fill covers them.
         canvas.clipRect(innerLeft, top + dp(2), fill, bottom - dp(2));
         canvas.drawRoundRect(innerLeft, top + dp(2), innerRight, bottom - dp(2), dp(1), dp(1), detail);
         detail.setColor(Color.WHITE);
-        batteryLabel(canvas, percent, labelX, y);
+        batteryLabel(canvas, level, labelX, y);
         canvas.restoreToCount(saved);
     }
 
-    private void batteryLabel(Canvas canvas, String percent, float x, float y) {
-        canvas.drawText(percent, x, baseline(detail, y), detail);
+    private void batteryLabel(Canvas canvas, String level, float x, float y) {
+        canvas.drawText(level, x, baseline(detail, y), detail);
         if (shown.charging) {
             int saved = canvas.save();
-            canvas.translate(x + detail.measureText(percent) + dp(1), y - dp(5));
+            canvas.translate(x + detail.measureText(level) + dp(1), y - dp(5));
             float density = getResources().getDisplayMetrics().density;
             canvas.scale(density, density);
             canvas.drawPath(lightning, detail);

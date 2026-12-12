@@ -479,15 +479,18 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
         float pageScale() {
             NotebookPage page = edits.current();
-            return Math.min((getWidth() - 2f) / page.width, (getHeight() - 2f) / page.height);
+            float width = Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight() - 2f);
+            float height = Math.max(0, getHeight() - getPaddingTop() - getPaddingBottom() - 2f);
+            return Math.min(width / page.width, height / page.height);
         }
 
         RectF writingArea() {
             NotebookPage page = edits.current();
             float scale = pageScale();
             float width = scale * page.width, height = scale * page.height;
-            float left = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? getWidth() - width - 1 : 1;
-            float top = (getHeight() - height) / 2;
+            float left = getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                ? getWidth() - getPaddingRight() - width - 1 : getPaddingLeft() + 1;
+            float top = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - height) / 2;
             return new RectF(left, top, left + width, top + height);
         }
 
@@ -495,10 +498,12 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
         @Override protected void onDraw(Canvas canvas) {
             RectF area = writingArea();
-            paint.setColor(NotebookDesktopUi.RULE);
-            paint.setStrokeWidth(Math.max(1, ui.dp(1)));
-            paint.setStyle(Paint.Style.STROKE);
-            canvas.drawRoundRect(area, ui.dp(3), ui.dp(3), paint);
+            if (getBackground() == null) {
+                paint.setColor(NotebookDesktopUi.RULE);
+                paint.setStrokeWidth(Math.max(1, ui.dp(1)));
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawRoundRect(area, ui.dp(3), ui.dp(3), paint);
+            }
             if (!showsInk()) return;
             int saved = canvas.save();
             NotebookPage page = edits.current();
@@ -530,14 +535,21 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
     /** A finger opens the picker. The shared native pen treats this as a separate writing row. */
     final class TimePaper extends Paper {
         private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final NotebookIconDrawable clock;
         private final String prompt;
         private String label = "";
 
         TimePaper(NotebookEdits edits, String prompt, Runnable picker) {
             super(edits, false, false, prompt);
             this.prompt = prompt;
+            clock = ui.symbol(NotebookIconDrawable.Icon.HISTORY, NotebookDesktopPlannerLayout.TIME_ICON_SIZE);
+            int inset = ui.dp(NotebookDesktopPlannerLayout.TIME_INSET);
+            int vertical = ui.dp(NotebookDesktopPlannerLayout.TIME_VERTICAL_INSET);
+            setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 9));
+            setPaddingRelative(inset + clock.getBounds().width() + ui.dp(NotebookDesktopPlannerLayout.TIME_ICON_GAP),
+                vertical, inset, vertical);
             text.setColor(Color.BLACK);
-            text.setTextSize(14 * getResources().getDisplayMetrics().scaledDensity);
+            text.setTextSize(13 * getResources().getDisplayMetrics().scaledDensity);
             text.setFontFeatureSettings("tnum");
             setFocusable(true);
             setOnClickListener(view -> picker.run());
@@ -558,12 +570,17 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            int inset = ui.dp(NotebookDesktopPlannerLayout.TIME_INSET);
+            int size = clock.getBounds().width();
+            int left = rtl ? getWidth() - inset - size : inset;
+            int top = (getHeight() - size) / 2;
+            clock.setBounds(left, top, left + size, top + size);
+            clock.draw(canvas);
             if (label.isEmpty()) return;
             RectF area = writingArea();
-            float inset = ui.dp(8);
-            CharSequence value = TextUtils.ellipsize(label, text, Math.max(0, area.width() - 2 * inset), TextUtils.TruncateAt.END);
-            float x = getLayoutDirection() == LAYOUT_DIRECTION_RTL
-                ? area.right - inset - text.measureText(value, 0, value.length()) : area.left + inset;
+            CharSequence value = TextUtils.ellipsize(label, text, area.width(), TextUtils.TruncateAt.END);
+            float x = rtl ? area.right - text.measureText(value, 0, value.length()) : area.left;
             canvas.drawText(value, 0, value.length(), x, area.centerY() - (text.ascent() + text.descent()) / 2f, text);
         }
     }
