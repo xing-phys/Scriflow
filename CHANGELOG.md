@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.4-rc.1 — Browser security update (2026-12-13)
+
+- Update the built-in browser to GeckoView 162 (`162.0.20261204170453`) for
+  Mozilla’s Firefox 162 security fixes.
+- Android versionCode 177. [Release notes](docs/releases/0.54.4-rc.1.md).
+
 ## 0.54.3-rc.2 — Lighter completed tasks and a tighter note header (2026-12-12)
 
 - Use the note eraser’s lighter gray for completed To-do text and handwriting, with a black wavy strike-through.

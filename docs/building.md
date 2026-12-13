@@ -101,11 +101,11 @@ cannot package the bundled browser engine. After caching all dependencies,
 Gradle also supports offline builds. This is always a development APK with
 debugging enabled, not the public release route.
 
-The browser engine is pinned to GeckoView **160.0.20261104181552** from Mozilla's
-Maven repository. New offline capture assets use the lockfile in
-`renderer/browser`; their licenses and SHA-256 inventory ship in every APK.
-The browser engine makes APKs larger. Owner releases package compressed ARM64
-and ARMv7 libraries; development APKs also include x86_64 for emulator checks. See
+The browser uses Mozilla's stable GeckoView dependency pinned in
+[`app/build.gradle`](../app/build.gradle). The [engine source record](../licenses/geckoview-SOURCE.txt)
+identifies the exact Mozilla build. Offline capture assets use the lockfile in
+`renderer/browser`, and every APK includes their licenses and SHA-256 inventory.
+Release APKs package compressed ARM64 libraries. See
 [third-party notices](../THIRD_PARTY_NOTICES.md) for source and license details.
 
 Both debug build routes call `scripts/prepare-debug-key.sh`. It preserves an
