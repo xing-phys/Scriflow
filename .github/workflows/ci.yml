@@ -59,7 +59,11 @@ jobs:
             sudo apt-get install -y poppler-utils
           fi
       - name: Test, lint, and build both variants
-        run: ./gradlew --no-daemon --stacktrace hostTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+        # Packaging the multi-ABI debug APK needs more heap on a clean runner.
+        run: >-
+          ./gradlew --no-daemon --stacktrace
+          '-Dorg.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8'
+          hostTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
       - name: Verify the resolved engine archive and third-party notices
         run: python3 scripts/browser_engine.py verify
       - name: Verify the debug APK
