@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuild Scriflow’s chalk lettering and lunar brush fonts with FontTools."""
-from math import ceil, cos, dist, hypot, pi, radians, sin, tan
+from math import ceil, cos, dist, hypot, radians, sin, tan
 from pathlib import Path
 from random import Random
 import xml.etree.ElementTree as ET
@@ -76,25 +76,6 @@ def save_font(cmap, glyphs, metrics, family, version, destination, ascent=880, d
     font.setupPost()
     font.save(RES / "font" / destination)
 
-
-# Hand-drawn centerlines in the compact chalk hand of the approved wordmark.
-LETTER_STROKES = (
-    ("M24 59 C23 54 15 53 10 58 C3 63 1 73 3 80 C4 87 11 91 18 87 C23 85 28 80 31 75", 4.5, 4.35),
-    ("M25 82 C30 77 34 69 36 62 C37 58 37 56 39 56 C42 57 38 68 37 74 L34 87", 4.4, 4.35),
-    ("M36 81 C39 73 42 62 47 60 C51 58 53 61 54 64 C55 66 60 65 65 61", 4.2, 4.25),
-    ("M65 61 C63 69 60 78 62 84 C64 92 73 87 83 74", 4.6, 4.2),
-    ("M78 81 C89 70 96 56 100 43 C104 29 107 17 102 17 C97 17 92 28 90 41"
-     " C87 59 89 74 84 91 C81 102 76 110 71 109 C66 108 68 103 74 98 C82 91 94 88 104 79", 4.55, 4.35),
-    ("M81 63 C89 62 97 63 105 59", 3.1, 3.85),
-    ("M101 82 C111 73 121 57 126 43 C130 31 131 20 127 19 C122 18 116 32 113 50"
-     " C110 64 110 80 116 85 C121 90 130 86 138 75", 4.45, 4.28),
-    ("M152 60 C145 55 136 60 133 69 C130 78 132 87 139 88"
-     " C147 89 154 81 156 73 C158 66 155 61 152 61 C148 61 149 65 153 67"
-     " C158 69 164 67 169 63", 4.35, 4.25),
-    ("M168 64 C165 73 164 83 169 87 C175 92 184 83 187 70"
-     " C188 66 190 65 190 68 C189 74 186 83 191 87 C197 91 205 82 209 72"
-     " C211 66 214 62 218 63", 4.25, 4.30),
-)
 
 CHALK_DOT = "M-3.7 1 C-4.1 -1.3 -2.7 -3.5 -.3 -4 C2.1 -4.4 4.3 -2.6 3.9 -.1 C3.3 2.3 1.7 4 -1.1 3.7 Q-3.4 3.4 -3.7 1Z"
 
@@ -284,58 +265,6 @@ class WordmarkChalkStroke(ChalkStroke):
             ))
 
 
-def smoothstep(value):
-    value = min(1.0, max(0.0, value))
-    return value * value * (3 - 2 * value)
-
-class RoundedChalkStroke(WordmarkChalkStroke):
-    """Round each tip and vary pressure over a short window along the stroke."""
-
-    def _endPath(self):
-        if len(self.points) < 2:
-            return
-        distance = [0.0]
-        for a, b in zip(self.points, self.points[1:]):
-            distance.append(distance[-1] + dist(a, b))
-
-        def tangent(index):
-            # Sample around the point so pressure eases through tight turns.
-            first = last = index
-            while first > 0 and distance[index] - distance[first] < 3.25:
-                first -= 1
-            while last + 1 < len(distance) and distance[last] - distance[index] < 3.25:
-                last += 1
-            (x1, y1), (x2, y2) = self.points[first], self.points[last]
-            dx, dy = x2 - x1, y2 - y1
-            norm = hypot(dx, dy)
-            return (dx / norm, dy / norm) if norm else (1.0, 0.0)
-
-        left, right, ends = [], [], []
-        for index, ((x, y), length) in enumerate(zip(self.points, distance, strict=True)):
-            dx, dy = tangent(index)
-            nx, ny = -dy, dx
-            pressure = smoothstep(.48 + .45 * (dy - .14 * dx))
-            taper = .70 + .30 * smoothstep(min(length, distance[-1] - length) / 9.5)
-            radius = (self.minimum_width + (self.thick - self.minimum_width) * pressure) * taper / 2
-            shift = .12 * sin(length * .78 + x * .07) + .05 * sin(length * 1.10)
-            left.append((x + nx * (radius + shift), y + ny * (radius + shift)))
-            right.append((x - nx * (radius - shift), y - ny * (radius - shift)))
-            if index in (0, len(distance) - 1):
-                ends.append((x + nx * shift, y + ny * shift, dx, dy, nx, ny, radius))
-            self._add_grain(index, x, y, (nx, ny), radius)
-
-        def cap(end, sign):
-            x, y, dx, dy, nx, ny, radius = end
-            result = []
-            for i in range(1, 10):
-                angle = pi * i / 10
-                along, across = sign * sin(angle), sign * cos(angle)
-                result.append((x + radius * (dx * along + nx * across),
-                               y + radius * (dy * along + ny * across)))
-            return result
-
-        self._polygon(self.outline, left + cap(ends[-1], 1) + right[::-1] + cap(ends[0], -1))
-
 
 class HeadingChalkStroke(WordmarkChalkStroke):
     minimum_width = 4.75
@@ -437,44 +366,19 @@ def date_font():
               ascent=750, descent=-300)
 
 
-def wordmark():
+def header_symbol():
     icon = ET.parse(ROOT / "assets/branding/scriflow-symbol.svg").getroot().find(f"{{{SVG}}}path")
     icon_bounds = BoundsPen(None)
     parse_path(icon.get("d"), icon_bounds)
     icon_left, icon_top, _, icon_bottom = icon_bounds.bounds
 
-    outline, grain = SVGPathPen(None), SVGPathPen(None)
-    random = Random(1041)
-    for stroke, width, minimum in LETTER_STROKES:
-        brush = RoundedChalkStroke(outline, grain, width * 1.70, random)
-        brush.minimum_width = minimum
-        parse_path(stroke, brush)
-    parse_path(CHALK_DOT, TransformPen(outline, (1.36, 0, 0, 1.36, 67.5, 45.5)))
-
     ET.register_namespace("", SVG)
-    root = ET.Element(f"{{{SVG}}}svg", {"width": "326", "height": "124", "viewBox": "0 0 326 124"})
-    ET.SubElement(root, f"{{{SVG}}}title").text = "Scriflow"
-    ET.SubElement(root, f"{{{SVG}}}desc").text = (
-        "Scriflow symbol and original chalk lettering. Copyright 2026 Xing. See LICENSE-ICON.md."
-    )
     icon_scale = 97 / (icon_bottom - icon_top)
     mark = dict(icon.attrib)
     mark["transform"] = (
         f"translate({7 - icon_left * icon_scale:.5f} {7 - icon_top * icon_scale:.5f}) "
         f"scale({icon_scale:.6f})"
     )
-    ET.SubElement(root, f"{{{SVG}}}path", mark)
-    path = outline.getCommands()
-    lean = tan(radians(7))
-    # Anchor the lettering at the approved distance from the lower curl of the S.
-    letters = ET.SubElement(root, f"{{{SVG}}}g", {
-        "transform": f"translate(93.81 0) matrix(1 0 {-lean:.6f} 1 12.3523 7.5)",
-    })
-    ET.SubElement(letters, f"{{{SVG}}}path", {"fill": "#000000", "d": path})
-    ET.SubElement(letters, f"{{{SVG}}}path", {"fill": "#000000", "opacity": ".67", "d": grain.getCommands()})
-    ET.indent(root)
-    ET.ElementTree(root).write(RES / "raw/scriflow_wordmark.svg", encoding="utf-8", xml_declaration=True)
-
     _, _, icon_right, _ = icon_bounds.bounds
     width = ceil(14 + (icon_right - icon_left) * icon_scale)
     symbol = ET.Element(f"{{{SVG}}}svg", {"width": str(width), "height": "124",
@@ -525,7 +429,7 @@ def main():
     for source_name, destination, family, version, style in LUNAR_FONTS:
         lunar_font(han, source_name, destination, family, version, style)
     dial_numerals()
-    wordmark()
+    header_symbol()
     headings()
     date_font()
     print(f"Generated the dial, {len(LUNAR_FONTS)} fonts with {len(han)} lunar glyphs each, and the chalk titles and dates.")

@@ -34,7 +34,9 @@ final class NotebookAboutSection {
         card.setBackground(NotebookUi.rounded(activity.getResources().getDisplayMetrics().density, 14));
         body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         card.setGravity(Gravity.START);
-        card.addView(NotebookDesktopArtwork.title(activity), new LinearLayout.LayoutParams(-2, dp(46)));
+        int referenceHeight = dp(46);
+        card.addView(NotebookDesktopArtwork.title(activity, referenceHeight),
+            new LinearLayout.LayoutParams(-2, NotebookDesktopArtwork.wordmarkHeight(referenceHeight)));
         TextView version=label("Version " + updates.currentVersion(), 13);
         version.setTextColor(Color.DKGRAY);
         version.setContentDescription("Installed version " + updates.currentVersion()); card.addView(version);

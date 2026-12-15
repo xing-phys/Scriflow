@@ -17,6 +17,7 @@ import org.eink.inkprobe.R;
 /** Bundled chalk artwork for the desktop and About. */
 final class NotebookDesktopArtwork {
     static final int HEADER_INSET = 16, HEADER_ART_HEIGHT = 36, HOME_WIDTH = 40;
+    private static final int SYMBOL_VIEWBOX_HEIGHT = 124, WORDMARK_WIDTH = 326, WORDMARK_HEIGHT = 137;
     private static final SparseArray<Picture> pictures = new SparseArray<>();
 
     static Picture picture(Context context, int resource) {
@@ -32,15 +33,25 @@ final class NotebookDesktopArtwork {
         }
     }
 
-    static View title(Context context) {
-        Picture artwork = picture(context, R.raw.scriflow_wordmark);
-        if (artwork == null) return NotebookDisplayActivity.desktopTitle(context, context.getText(R.string.app_name));
-        return headingImage(context, artwork, R.string.app_name, ImageView.ScaleType.FIT_START);
+    static View title(Context context, int referenceHeight) {
+        // About previously used FIT_START in a wrap-content box rounded down to whole pixels.
+        int referenceWidth = (int) (referenceHeight * (WORDMARK_WIDTH / (float) SYMBOL_VIEWBOX_HEIGHT));
+        return wordmark(context, referenceWidth / (float) WORDMARK_WIDTH);
     }
 
     static View headerTitle(Context context) {
-        View title = title(context);
-        if (title instanceof ImageView) scaleHeaderArt((ImageView) title);
+        return wordmark(context, headerArtHeight(context) / (float) SYMBOL_VIEWBOX_HEIGHT);
+    }
+
+    static int wordmarkHeight(int referenceHeight) {
+        return (int) Math.ceil(referenceHeight * (WORDMARK_HEIGHT / (double) SYMBOL_VIEWBOX_HEIGHT));
+    }
+
+    private static View wordmark(Context context, float scale) {
+        Picture artwork = picture(context, R.raw.scriflow_wordmark);
+        if (artwork == null) return NotebookDisplayActivity.desktopTitle(context, context.getText(R.string.app_name));
+        ImageView title = headingImage(context, artwork, R.string.app_name, ImageView.ScaleType.MATRIX);
+        scaleArt(title, scale);
         return title;
     }
 
@@ -54,7 +65,7 @@ final class NotebookDesktopArtwork {
             image.setScaleType(ImageView.ScaleType.FIT_START);
         } else {
             image.setImageDrawable(new PictureDrawable(symbol));
-            scaleHeaderArt(image);
+            scaleArt(image, headerArtHeight(context) / (float) SYMBOL_VIEWBOX_HEIGHT);
         }
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         button.addView(image, new FrameLayout.LayoutParams(-2, headerArtHeight(context), Gravity.START | Gravity.TOP));
@@ -66,9 +77,7 @@ final class NotebookDesktopArtwork {
         return button;
     }
 
-    private static void scaleHeaderArt(ImageView image) {
-        float scale = headerArtHeight(image.getContext()) / (float) image.getDrawable().getIntrinsicHeight();
-        // Fit by the shared height. The two different artwork widths round to different pixel sizes.
+    private static void scaleArt(ImageView image, float scale) {
         Matrix matrix = new Matrix();
         matrix.setScale(scale, scale);
         image.setScaleType(ImageView.ScaleType.MATRIX);

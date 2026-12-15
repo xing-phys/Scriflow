@@ -128,6 +128,8 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         return island;
     }
 
+    private static final int DESKTOP_HEADER_HEIGHT = 50, DESKTOP_HEADER_TOP_INSET = 8;
+
     protected final void addWorkspaceHeader(LinearLayout root, View pageControls) {
         NotebookDesktopUi ui = new NotebookDesktopUi(this);
         LinearLayout header = desktopHeaderRow(ui);
@@ -135,8 +137,15 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         View artwork = NotebookDesktopArtwork.headerTitle(this);
         artwork.setOnClickListener(view -> NotebookDesktopTasks.returnHome(this));
         NotebookSystemShade.attach(artwork, NotebookSystemShade.Panel.NOTIFICATIONS);
-        title.addView(artwork, new FrameLayout.LayoutParams(-2, ui.dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT),
-            Gravity.START | Gravity.CENTER_VERTICAL));
+        int referenceHeight = ui.dp(NotebookDesktopArtwork.HEADER_ART_HEIGHT);
+        int wordmarkHeight = NotebookDesktopArtwork.wordmarkHeight(referenceHeight);
+        int referenceTop = (ui.dp(DESKTOP_HEADER_HEIGHT) - header.getPaddingTop() - referenceHeight) / 2;
+        FrameLayout.LayoutParams artworkParams = new FrameLayout.LayoutParams(-2, wordmarkHeight, Gravity.START | Gravity.TOP);
+        // Keep the capital S at the same origin as the standalone Home mark.
+        artworkParams.topMargin = referenceTop;
+        title.addView(artwork, artworkParams);
+        header.getLayoutParams().height = Math.max(header.getLayoutParams().height,
+            header.getPaddingTop() + referenceTop + wordmarkHeight);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
         header.addView(pageControls, new LinearLayout.LayoutParams(-2, -1));
         addDesktopStatus(header);
@@ -172,8 +181,8 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
 
     private static LinearLayout desktopHeaderRow(NotebookDesktopUi ui) {
         LinearLayout header = ui.row();
-        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(50)));
-        header.setPaddingRelative(ui.dp(NotebookDesktopArtwork.HEADER_INSET), ui.dp(8), ui.dp(8), 0);
+        header.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(DESKTOP_HEADER_HEIGHT)));
+        header.setPaddingRelative(ui.dp(NotebookDesktopArtwork.HEADER_INSET), ui.dp(DESKTOP_HEADER_TOP_INSET), ui.dp(8), 0);
         return header;
     }
 
