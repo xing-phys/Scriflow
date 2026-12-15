@@ -6,7 +6,7 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
-## 0.55.0-alpha.1 — PDF downloads, planner controls, and note paper (2026-12-15)
+## 0.54.5-alpha.1 — PDF downloads, planner controls, and note paper (2026-12-15)
 
 - Download papers directly from alphaXiv in Browser.
 - Fetch the provider's current AI model list while keeping the settings of models already added.
