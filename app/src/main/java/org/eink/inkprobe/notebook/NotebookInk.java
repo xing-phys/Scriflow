@@ -879,12 +879,11 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
             int checkpoint = canvas.save();
             try { paperRenderer.draw(canvas, bitmap.getWidth(), bitmap.getHeight()); }
             finally { canvas.restoreToCount(checkpoint); }
-        } else if (page.template == NotebookPage.Template.LINED) {
-            Paint rule = new Paint();
-            rule.setColor(Color.rgb(210, 210, 210));
-            rule.setStrokeWidth(Math.max(1f, widthScale));
-            for (float y = 72; y < page.height; y += 72)
-                canvas.drawLine(0, y * scaleY, surfaceWidth, y * scaleY, rule);
+        } else if (page.template != NotebookPage.Template.BLANK) {
+            int paper = canvas.save();
+            canvas.scale(scaleX, scaleY);
+            NotebookPaper.draw(canvas, page, new Paint(Paint.ANTI_ALIAS_FLAG), Math.max(1f, 1 / widthScale));
+            canvas.restoreToCount(paper);
         }
         // Completed ink has one canonical vector outline. The native track helper
         // regenerates its brush at the current viewport scale, which changes width

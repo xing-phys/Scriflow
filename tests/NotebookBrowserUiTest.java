@@ -10,7 +10,7 @@ public final class NotebookBrowserUiTest {
     private static int assertions;
 
     public static void main(String[] args) throws Exception {
-        externalNotes(); sharedNotes(); startup(); anchors(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
+        externalNotes(); sharedNotes(); startup(); anchors(); generatedDownloads(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
         System.out.println("NotebookBrowserUi: " + assertions + " assertions passed (shared toolbox, state restoration and offline anchor mapping).");
     }
 
@@ -75,6 +75,20 @@ public final class NotebookBrowserUiTest {
                 "content://private#one", "javascript:alert(1)#one", null))
             check(NotebookBrowserAddress.offlineTarget(archive, source, target) == null, "external pages and other local files cannot become offline destinations");
         check(NotebookBrowserAddress.offlineTarget("https://example.org", source, source) == null, "an archive destination must be local");
+    }
+
+    private static void generatedDownloads() {
+        String page = "https://www.alphaxiv.org/pdf/1706.03762";
+        check(NotebookBrowserAddress.isSameOriginBlob("blob:https://www.alphaxiv.org/paper-id", page),
+            "The paper page can use a blob created in its own origin");
+        check(NotebookBrowserAddress.isSameOriginBlob("blob:https://www.alphaxiv.org:443/paper-id", page),
+            "The default HTTPS port is the same origin");
+        for (String target : Arrays.asList("blob:https://www.alphaxiv.org.example/paper-id",
+                "blob:https://www.alphaxiv.org:8443/paper-id", "blob:http://www.alphaxiv.org/paper-id",
+                "blob:null/paper-id", "blob:file:///paper.pdf", "file:///paper.pdf", "data:application/pdf,bytes"))
+            check(!NotebookBrowserAddress.isSameOriginBlob(target, page), "Download blob must come from the page origin: " + target);
+        check(!NotebookBrowserAddress.isWebUrl("blob:https://www.alphaxiv.org/paper-id"),
+            "The generated object is still outside the address-bar URL policy");
     }
 
     private static void presentation() throws Exception {

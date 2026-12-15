@@ -64,6 +64,12 @@ final class NotebookBrowserAddress {
         return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + (port < 0 || port == defaultPort ? "" : ":" + port);
     }
 
+    static boolean isSameOriginBlob(String target, String page) {
+        if (target == null || !target.startsWith("blob:")) return false;
+        String source = origin(page);
+        return !source.isEmpty() && source.equals(origin(target.substring("blob:".length())));
+    }
+
     static String withoutFragment(String url) {
         if (url == null) return "";
         int fragment = url.indexOf('#');

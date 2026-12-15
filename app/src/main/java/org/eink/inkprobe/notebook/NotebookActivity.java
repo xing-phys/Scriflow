@@ -1534,10 +1534,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 paint.setColor(0xff555555); paint.setTextSize(Math.max(16, current.width / 40f));
                 drawing.drawText("Loading PDF page…", 20, 45, paint);
             }
-        } else if (current.template == NotebookPage.Template.LINED) {
-            paint.setColor(0xffd2d2d2); paint.setStrokeWidth(1);
-            for (int y = 72; y < current.height; y += 72) drawing.drawLine(0, y, current.width, y, paint);
-        }
+        } else NotebookPaper.draw(drawing, current, paint, 1);
         for (NotebookFigure figure : current.figures)
             if (figureEditor == null || !(clearFigurePreview ? figureEditor.covers(figure) : figureEditor.omits(figure)))
                 figureImages.draw(drawing, figure);
@@ -3183,12 +3180,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (!canEdit()) return;
         NotebookPage current = pages.get(activePage);
         if (current == null || current.pdfPage > 0) return;
-        NotebookPage.Template selected = current.template == NotebookPage.Template.LINED
-            ? NotebookPage.Template.BLANK : NotebookPage.Template.LINED;
         pauseForEdit();
         if (shownError != null) return;
-        final int request = generation;
-        session.setTemplate(activePage, selected, (updated, error) -> finishEdit(request, updated, error));
+        final int request = generation, target = activePage;
+        NotebookPage.Template[] selected = {current.template};
+        AlertDialog dialog = NotebookPaperPicker.create(this, current.template, value -> selected[0] = value);
+        dialog.setOnDismissListener(closed -> {
+            if (!active || request != generation || shownError != null) return;
+            if (selected[0] != current.template)
+                session.setTemplate(target, selected[0], (updated, error) -> finishEdit(request, updated, error));
+            else { editing = false; installViewport(); }
+        });
+        showStaticDialog(dialog);
     }
 
     private void resumeThen(Runnable action) {
@@ -3780,8 +3783,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         pauseForEdit();
         if (shownError != null) return;
         NotebookPage current = pages.get(activePage);
-        statusIslands.showActions(current != null && current.pdfPage == 0,
-            current != null && current.template == NotebookPage.Template.LINED, session.figureClipboard() != null);
+        statusIslands.showActions(current != null && current.pdfPage == 0, session.figureClipboard() != null);
         editing = false; ink.redrawAfterOverlayChange(); ink.start();
     }
 
@@ -4282,11 +4284,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         String message = current == null ? "Your page is opening." :
             session.notebookName() + "\nPage " + activePage + " of " + session.pageCount() + " · "
             + (current.pdfPage > 0 ? "PDF page " + current.pdfPage
-                : current.template == NotebookPage.Template.LINED ? "Lined" : "Blank")
+                : current.template.label + (current.template.lightRed ? " · Light red" : ""))
             + "\n" + current.strokes.size() + " strokes\n"
             + (session.error() != null ? "Some writing has not been saved."
                 : session.isSaving() ? "Saving your latest writing…" : "Your completed strokes are saved on this tablet.")
-            + "\n\nDrag with one finger to scroll and pan. Pinch with two fingers to zoom around their midpoint. Tap the zoom percentage for Fit width, Fit height, Fit page, zoom presets, and App settings. Tap the notebook name to return to the bookshelf. New notes start at Fit width; 100% means Fit width. Write with the stylus. Tap the page counter in the top-left bar for page management and thumbnails. Use the arrows beside the counter for adjacent pages. The page-plus icon inserts an empty page after the current page. The top-left three-dot menu switches this page’s blank/lined background."
+            + "\n\nDrag with one finger to scroll and pan. Pinch with two fingers to zoom around their midpoint. Tap the zoom percentage for Fit width, Fit height, Fit page, zoom presets, and App settings. Tap the notebook name to return to the bookshelf. New notes start at Fit width; 100% means Fit width. Write with the stylus. Tap the page counter in the top-left bar for page management and thumbnails. Use the arrows beside the counter for adjacent pages. The page-plus icon inserts an empty page after the current page. Open the top-left three-dot menu and tap Page background to change this page’s paper."
             + "\n\nTap the selected Eraser icon for Stroke or Region mode. Stroke eraser draws a temporary grey trail and removes whole strokes touched by it on lift. Region eraser draws a dashed loop and erases whole strokes selected by the enclosed region on lift. Region mode also supports loops spanning visible pages. The width slider (4–240) applies to Stroke mode. Current stroke eraser width: " + NotebookWidthRange.ERASER.label(eraserWidth) + ". Each page remembers up to 100 Undo/Redo edits while the app process stays open."
             + "\n\nLasso draws a temporary dashed line. Lift the stylus to close the curve automatically. Drag inside with a finger or stylus to move the selected ink. Copy, Duplicate, Move to page, Cut, Delete, and Export icons appear beside the region. Tap outside to clear the selection; tap the selected Lasso icon afterward for Paste or Select all. Copied ink stays inside Scriflow until the app restarts. Drag a selection to another page; hold near the top or bottom edge to scroll. Move… places it on any page. Cross-page moves preserve the ink and undo both pages together."
             + "\n\nNew writing or a successful edit clears Redo. Changing paper keeps your stroke history.";

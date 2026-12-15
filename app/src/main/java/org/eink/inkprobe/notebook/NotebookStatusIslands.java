@@ -62,7 +62,7 @@ final class NotebookStatusIslands {
         addAction(Action.INSERT_MARKDOWN, NotebookIconDrawable.Icon.MARKDOWN, "Insert Markdown block", actionListener);
         addAction(Action.READING, NotebookIconDrawable.Icon.READING, "Reading view, PDF crop and contrast", actionListener);
         addAction(Action.INFORMATION, NotebookIconDrawable.Icon.INFORMATION, "Page information and PDF export", actionListener);
-        addAction(Action.BACKGROUND, NotebookIconDrawable.Icon.PAPER_LINED, "Use lined background", actionListener);
+        addAction(Action.BACKGROUND, NotebookIconDrawable.Icon.PAPER_LINED, "Page background", actionListener);
         addAction(Action.PASTE_FIGURE, NotebookIconDrawable.Icon.PASTE, "Paste figure", actionListener);
         actions.setVisibility(View.GONE);
         notebook.addView(top, new LinearLayout.LayoutParams(-1, -2));
@@ -96,12 +96,9 @@ final class NotebookStatusIslands {
         actionButtons.put(action, button);
     }
 
-    void showActions(boolean paper, boolean lined, boolean paste) {
+    void showActions(boolean paper, boolean paste) {
         if (zenMode) return;
         NotebookIconButton background = actionButtons.get(Action.BACKGROUND);
-        background.setIcon(lined ? NotebookIconDrawable.Icon.PAPER_BLANK : NotebookIconDrawable.Icon.PAPER_LINED);
-        String label = lined ? "Use blank background" : "Use lined background";
-        background.setContentDescription(label); background.setTooltipText(label);
         background.setVisibility(paper ? View.VISIBLE : View.GONE);
         actionButtons.get(Action.PASTE_FIGURE).setVisibility(paste ? View.VISIBLE : View.GONE);
         more.setVisibility(View.GONE);actions.setVisibility(View.VISIBLE); position();

@@ -2,6 +2,10 @@
 <resources>
     <string name="desktop_agenda_time_start">Start time</string>
     <string name="desktop_agenda_time_end">End time</string>
+    <string name="desktop_agenda_recognize_time">Recognize handwritten time</string>
+    <string name="desktop_agenda_recognizing_time">Recognizing time…</string>
+    <string name="desktop_agenda_edit_time_ink">Edit time as handwriting</string>
+    <string name="desktop_agenda_scan_before_save">Tap the scan icon to read the handwritten time, or use the time picker.</string>
     <string name="desktop_agenda_time_hour">%1$s hour</string>
     <string name="desktop_agenda_time_minute">%1$s minute</string>
     <string name="desktop_agenda_time_am_pm">%1$s AM or PM</string>

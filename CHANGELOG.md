@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.55.0-alpha.1 — PDF downloads, planner controls, and note paper (2026-12-15)
+
+- Download papers directly from alphaXiv in Browser.
+- Fetch the provider's current AI model list while keeping the settings of models already added.
+- Tap the scan icon in Agenda to read a handwritten time. Tap the pencil to bring the strokes back for editing.
+- Show completed To-do items in lighter gray. In Settings → To-do, choose to keep them indefinitely or delete them after 1 week, 2 weeks, or 30 days.
+- Choose lined, ruled with a left margin, grid, dot grid, or blank paper for a note page. Gray and light-red rules appear in PDF exports and screen casting.
+- Android versionCode 178.
+
 ## 0.54.4-rc.1 — Browser security update (2026-12-13)
 
 - Update the built-in browser to GeckoView 162 (`162.0.20261204170453`) for

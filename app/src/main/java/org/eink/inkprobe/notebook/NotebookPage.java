@@ -7,7 +7,67 @@ import java.util.UUID;
 
 /** Immutable, Android-independent page. Coordinates are fixed logical page pixels. */
 public final class NotebookPage {
-    public enum Template { BLANK, LINED }
+    public enum Template {
+        // The snapshot format stores the ordinal. Append new templates at the end.
+        BLANK("Blank"), LINED("Lined"), RULED("Ruled with margin"), GRID("Grid"), DOT_GRID("Dot grid"),
+        LINED_RED(LINED), RULED_RED(RULED), GRID_RED(GRID), DOT_GRID_RED(DOT_GRID);
+
+        final String label;
+        final Template pattern;
+        final boolean lightRed;
+        final int color;
+
+        Template(String label) {
+            this.label = label;
+            pattern = this;
+            lightRed = false;
+            color = 0xffd2d2d2;
+        }
+
+        Template(Template pattern) {
+            label = pattern.label;
+            this.pattern = pattern;
+            lightRed = true;
+            color = 0xffeabbc1;
+        }
+
+        Template withLineColor(boolean red) {
+            if (!red) return pattern;
+            switch (pattern) {
+                case LINED: return LINED_RED;
+                case RULED: return RULED_RED;
+                case GRID: return GRID_RED;
+                case DOT_GRID: return DOT_GRID_RED;
+                default: return BLANK;
+            }
+        }
+
+        interface Mark<E extends Exception> {
+            void fill(float left, float top, float right, float bottom) throws E;
+        }
+
+        /** Common page coordinates for the Android canvas and vector PDF writers. */
+        <E extends Exception> void draw(int width, int height, float rule, Mark<E> mark) throws E {
+            if (pattern == BLANK) return;
+            if (pattern == DOT_GRID) {
+                float radius = Math.max(1.5f, rule / 2);
+                for (int y = 48; y < height; y += 48) {
+                    for (int x = 48; x < width; x += 48)
+                        mark.fill(x - radius, y - radius, x + radius, y + radius);
+                }
+                return;
+            }
+            float half = rule / 2;
+            int spacing = pattern == GRID ? 48 : 72;
+            for (int y = spacing; y < height; y += spacing) mark.fill(0, y - half, width, y + half);
+            if (pattern == GRID) {
+                for (int x = spacing; x < width; x += spacing) mark.fill(x - half, 0, x + half, height);
+            } else if (pattern == RULED) {
+                float margin = width / 9f;
+                mark.fill(margin - half, 0, margin + half, height);
+            }
+        }
+    }
 
     public static final class Point {
         public final float x, y, pressure;

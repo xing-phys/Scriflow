@@ -80,6 +80,11 @@ public final class NotebookAiModelsTest {
         Connection original=new Connection("{\"data\":[{\"id\":\"custom\",\"context_window\":1000}]}");
         NotebookAiConfig proxy=new NotebookAiConfig(NotebookAiConfig.Provider.GEMINI,"https://proxy.example/v1","custom","key");
         new NotebookAiClient(url->{check(url.toString().equals(proxy.modelsEndpoint()),"A configured proxy never sends its key to native Google metadata");return original;}).catalog(proxy,new NotebookAiClient.Cancellation());
+        check("no-cache".equals(original.getRequestProperty("Cache-Control"))&&!original.getUseCaches(),
+            "Model discovery revalidates shared caches and bypasses local caches");
+        Connection empty=new Connection("{\"data\":[]}");
+        check(new NotebookAiClient(url->empty).catalog(proxy,new NotebookAiClient.Cancellation()).isEmpty()&&empty.disconnected,
+            "A successful empty catalog can clear the available models");
         NotebookAiConfig openai=config(NotebookAiConfig.Provider.OPENAI,new NotebookAiModel("gpt-example"));Connection doc=new Connection(DOCUMENT);
         NotebookAiModel metadata=new NotebookAiClient(url->{check(url.toString().equals("https://developers.openai.com/api/docs/models/gpt-example.md"),"Public specs use only the fixed official documentation origin");return doc;}).specifications(openai,openai.specs,new NotebookAiClient.Cancellation());
         check(metadata.output==20000&&doc.output.size()==0&&doc.getRequestMethod().equals("GET"),"Specification fetching sends no prompt");
@@ -195,7 +200,10 @@ public final class NotebookAiModelsTest {
         check(NotebookAiModelLibrary.catalog(cached).get(0).reply==12000,"Catalog caching retains model parameters even for an unchecked row");
         fails(IOException.class,()->NotebookAiModelLibrary.encode(catalog));
         List<NotebookAiModel> merged=NotebookAiModelLibrary.refreshed(Arrays.asList(fresh,new NotebookAiModel("newly-discovered")),Arrays.asList(edited,new NotebookAiModel("saved-offline")));
-        check(merged.size()==3&&NotebookAiModelLibrary.find(merged,edited.id).context==100000,"Refresh combines discovered rows with previous configurations and local edits");
+        check(merged.size()==2&&NotebookAiModelLibrary.find(merged,"newly-discovered")!=null
+            &&NotebookAiModelLibrary.find(merged,"saved-offline")==null,"Refresh lists only models returned by the provider");
+        check(NotebookAiModelLibrary.find(merged,edited.id).context==100000,"Refresh preserves local edits for a model that is still available");
+        check(NotebookAiModelLibrary.refreshed(Collections.emptyList(),Collections.singletonList(edited)).isEmpty(),"An empty response clears the available catalog");
         check(NotebookAiModelLibrary.refreshed(Collections.singletonList(new NotebookAiModel(edited.id)),Collections.singletonList(edited)).get(0).context==100000,"An ID-only refresh does not erase known limits or manual edits");
         int size=edited.json().toString().length();for(int i=0;i<20;i++)edited=NotebookAiModel.stored(edited.json());
         check(edited.json().toString().length()==size,"Repeated saves do not nest or grow automatic/default metadata");

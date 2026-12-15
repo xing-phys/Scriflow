@@ -78,7 +78,7 @@ public final class NotebookPdfEngineTest {
         }
 
         NotebookPage duplicate = page(asset.pages.get(0), 1).withStroke(stroke(200, 300, 0xff0000b0));
-        NotebookPage blank = NotebookPage.empty().withSize(600, 800).withTemplate(NotebookPage.Template.LINED);
+        NotebookPage blank = NotebookPage.empty().withSize(600, 800).withTemplate(NotebookPage.Template.RULED_RED);
         List<NotebookPage> reordered = Arrays.asList(b, a, duplicate, blank);
         List<NotebookOutline.Entry> changed = Arrays.asList(new NotebookOutline.Entry("My section", duplicate.id, .25, 0));
         File edited = new File(directory, "reordered-duplicate.pdf");
@@ -101,7 +101,10 @@ public final class NotebookPdfEngineTest {
             PDOutlineItem item = document.getDocumentCatalog().getDocumentOutline().getFirstChild();
             check(item.getTitle().equals("My section") && document.getPages().indexOf(item.findDestinationPage(document)) == 2,
                 "Edited outline follows stable notebook page identity");
-            check(last(streams(document.getPage(3))).contains("72 m"), "Added note page retains lined paper");
+            String ruled = last(streams(document.getPage(3)));
+            check(ruled.contains("0 71.5 600 1 re"), "Added note page retains horizontal rules");
+            check(ruled.matches("(?s).*66\\.16\\d* 0 1 800 re.*"), "Added note page retains the left margin rule");
+            check(ruled.matches("(?s).*0\\.91\\d+ 0\\.73\\d+ 0\\.75\\d+ rg.*"), "Added note page retains light red rules");
         }
 
         File duplicateFirst = new File(directory, "duplicate-before-original.pdf");

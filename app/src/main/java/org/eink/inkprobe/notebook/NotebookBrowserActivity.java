@@ -465,7 +465,8 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 return true;
             }
             if (saving && mainFrame) return true;
-            if (NotebookBrowserAddress.isWebUrl(url)) return false;
+            if (NotebookBrowserAddress.isWebUrl(url)
+                    || mainFrame && gesture && NotebookBrowserAddress.isSameOriginBlob(url, view.getUrl())) return false;
             if (mainFrame && gesture) Toast.makeText(NotebookBrowserActivity.this,
                 "Only HTTP or HTTPS websites can open here", Toast.LENGTH_SHORT).show();
             return true;

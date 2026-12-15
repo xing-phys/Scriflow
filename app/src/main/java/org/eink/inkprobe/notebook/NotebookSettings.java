@@ -8,6 +8,13 @@ import org.eink.inkprobe.R;
 /** App-wide preferences; document geometry is independent of screen rotation. */
 final class NotebookSettings {
     enum BookshelfView { LIST, THUMBNAILS }
+    enum TodoRetention {
+        KEEP(0, "Keep indefinitely"), WEEK(7, "1 week"), TWO_WEEKS(14, "2 weeks"), MONTH(30, "30 days");
+
+        final int days;
+        final String label;
+        TodoRetention(int days, String label) { this.days = days; this.label = label; }
+    }
     enum LunarCalligraphy {
         PLAIN(R.string.desktop_lunar_plain, 0),
         YAN_ZHENQING(R.string.desktop_lunar_yan, R.font.scriflow_lunar_yan),
@@ -46,6 +53,16 @@ final class NotebookSettings {
 
     private static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    static TodoRetention todoRetention(Context context) {
+        int days = preferences(context).getInt("todoRetentionDays", 0);
+        for (TodoRetention value : TodoRetention.values()) if (value.days == days) return value;
+        return TodoRetention.KEEP;
+    }
+
+    static void setTodoRetention(Context context, TodoRetention retention) {
+        preferences(context).edit().putInt("todoRetentionDays", retention.days).apply();
     }
 
     static LunarCalligraphy lunarCalligraphy(Context context) {

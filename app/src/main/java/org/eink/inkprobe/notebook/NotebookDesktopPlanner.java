@@ -145,13 +145,17 @@ final class NotebookDesktopPlanner {
 
     void show() {
         visible = true;
-        showSelection();
-        loadItems();
+        dateChanged();
     }
 
     void hide() { visible = false; }
 
-    void dateChanged() { if (visible) showSelection(); }
+    void dateChanged() {
+        if (!visible) return;
+        showSelection();
+        revision = -1;
+        loadItems();
+    }
 
     private void loadItems() {
         if (!visible || loading || revision == NotebookDesktopPlannerStore.revision()) return;

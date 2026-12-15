@@ -125,11 +125,12 @@ public final class NotebookPdf {
                 ascii("q\n" + number(scaleX) + " 0 0 " + number(-scaleY) + " 0 " + number(height) + " cm\n");
                 ascii("0 0 " + page.width + " " + page.height + " re W n\n");
                 ascii("1 1 1 rg\n0 0 " + page.width + " " + page.height + " re f\n");
-                if (page.template == NotebookPage.Template.LINED) {
-                    ascii("0.823529 0.823529 0.823529 RG\n1 w\n");
-                    for (int y = 72; y < page.height; y += 72) {
-                        ascii("0 " + y + " m " + page.width + " " + y + " l S\n");
-                    }
+                if (page.template != NotebookPage.Template.BLANK) {
+                    ascii(rgb(page.template.color) + " rg\n");
+                    page.template.draw(page.width, page.height, 1, (left, top, right, bottom) ->
+                        ascii(coordinate(left) + " " + coordinate(top) + " " + coordinate(right - left)
+                            + " " + coordinate(bottom - top) + " re\n"));
+                    ascii("f\n");
                 }
                 for (NotebookPage.Stroke stroke : page.strokes) writeStroke(stroke);
                 ascii("Q\n");
@@ -150,9 +151,7 @@ public final class NotebookPdf {
             if (outline == null) throw new IOException("Missing PDF handwriting outline");
             int alpha = (stroke.color >>> 24) & 255;
             if (alphaObjects[alpha] == 0) alphaObjects[alpha] = ++lastObject;
-            String rgb = number(((stroke.color >>> 16) & 255) / 255.0) + " " +
-                number(((stroke.color >>> 8) & 255) / 255.0) + " " + number((stroke.color & 255) / 255.0);
-            ascii("/A" + alpha + " gs\n" + rgb + " rg\n");
+            ascii("/A" + alpha + " gs\n" + rgb(stroke.color) + " rg\n");
             // Fill the complete native outline once, retaining pressure, contours and opacity.
             // A PDF line width cannot describe this brush and made old exports too thick.
             outline.writeTo(new NotebookStrokeOutline.Sink() {
@@ -165,6 +164,11 @@ public final class NotebookPdf {
                 @Override public void close() throws IOException { ascii("h\n"); }
             });
             ascii(outline.evenOdd ? "f*\n" : "f\n");
+        }
+
+        private static String rgb(int color) throws IOException {
+            return number(((color >>> 16) & 255) / 255.0) + " "
+                + number(((color >>> 8) & 255) / 255.0) + " " + number((color & 255) / 255.0);
         }
 
         private void object(int id) throws IOException {

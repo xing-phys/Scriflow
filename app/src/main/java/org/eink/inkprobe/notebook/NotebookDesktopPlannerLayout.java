@@ -11,6 +11,7 @@ final class NotebookDesktopPlannerLayout {
     static final int TIME_HEIGHT = 42;
     private static final int MAX_TIME_WIDTH = 280;
     static final int TIME_ICON_SIZE = 18, TIME_ICON_GAP = 6;
+    static final int TIME_ACTION_WIDTH = 42;
     static final int TIME_INSET = 10, TIME_VERTICAL_INSET = 4;
 
     final boolean plannerColumn;
@@ -44,7 +45,7 @@ final class NotebookDesktopPlannerLayout {
     }
 
     NotebookPage newTimeLine() {
-        int inkWidth = Math.max(1, timeFieldWidth() - 2 * TIME_INSET - TIME_ICON_SIZE - TIME_ICON_GAP);
+        int inkWidth = Math.max(1, timeFieldWidth() - TIME_INSET - TIME_ICON_SIZE - 2 * TIME_ICON_GAP - TIME_ACTION_WIDTH);
         return NotebookPage.empty().withSize(4 * inkWidth, 4 * (TIME_HEIGHT - 2 * TIME_VERTICAL_INSET));
     }
 }

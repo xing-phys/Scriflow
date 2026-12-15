@@ -184,16 +184,14 @@ final class NotebookAiSettings {
         return NotebookAiModelLibrary.decode(prefs(context).getString(libraryKey(profile,url),"[]"));
     }
     static java.util.List<NotebookAiModel> catalog(Context context,Profile profile,String url){
-        java.util.List<NotebookAiModel> cached=NotebookAiModelLibrary.catalog(prefs(context).getString("catalog."+libraryKey(profile,url),"[]"));
-        java.util.LinkedHashMap<String,NotebookAiModel> values=new java.util.LinkedHashMap<>();for(NotebookAiModel model:cached)values.put(model.id,model);
-        for(NotebookAiModel model:models(context,profile,url)){
-            NotebookAiModel latest=values.get(model.id);values.put(model.id,latest==null||!latest.known()?model:latest.refreshed(model));
-        }
-        return new java.util.ArrayList<>(values.values());
+        return NotebookAiModelLibrary.catalog(prefs(context).getString("catalog."+libraryKey(profile,url),"[]"));
     }
     static NotebookAiModel model(Context context,Profile profile,String url,String id){
-        for(NotebookAiModel value:catalog(context,profile,url))if(value.id.equals(id))return value;
-        return id.isEmpty()?null:new NotebookAiModel(id);
+        if(id.isEmpty())return null;
+        NotebookAiModel latest=NotebookAiModelLibrary.find(catalog(context,profile,url),id);
+        NotebookAiModel saved=NotebookAiModelLibrary.find(models(context,profile,url),id);
+        if(saved!=null)return latest==null||!latest.known()?saved:latest.refreshed(saved);
+        return latest==null?new NotebookAiModel(id):latest;
     }
     static void saveCatalog(Context context,Profile profile,String url,java.util.List<NotebookAiModel> models)throws IOException{
         if(!prefs(context).edit().putString("catalog."+libraryKey(profile,url),NotebookAiModelLibrary.encodeCatalog(models)).commit())

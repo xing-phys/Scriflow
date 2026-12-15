@@ -31,7 +31,7 @@ import org.eink.inkprobe.R;
 /** Compact, immediately saved preferences shared by every notebook screen. */
 public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private static final int CHOOSE_FONTS_FOLDER = 4305;
-    private NotebookButton pinchChoice, screenChoice;
+    private NotebookButton pinchChoice, screenChoice, todoRetentionChoice;
     private NotebookButton englishFont, chineseFont;
     private NotebookButton lunarCalligraphyChoice, calendarLunarChoice;
     private CheckBox recentsChoice;
@@ -121,6 +121,11 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         pageRow.addView(number("pageColumns", true, NotebookSettings.pageColumns(this, true)), new LinearLayout.LayoutParams(dp(104), dp(34)));
         body.addView(pageRow);
 
+        section(body, "To-do");
+        todoRetentionChoice = button(NotebookSettings.todoRetention(this).label, this::chooseTodoRetention);
+        hint(body, "Automatically delete completed tasks after the selected time.");
+        body.addView(todoRetentionChoice, new LinearLayout.LayoutParams(-2, dp(40)));
+
         section(body, "Screen");
         screenChoice = button("", () -> {
             NotebookSettings.setKeepScreenOn(this, !NotebookSettings.keepScreenOn(this)); refreshScreenOn(); updateChoices();
@@ -176,6 +181,18 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         });
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root); updateChoices();
+    }
+
+    private void chooseTodoRetention() {
+        NotebookSettings.TodoRetention[] values = NotebookSettings.TodoRetention.values();
+        String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) labels[i] = values[i].label;
+        NotebookUi.show(new AlertDialog.Builder(this).setTitle("Keep completed tasks for")
+            .setSingleChoiceItems(labels, NotebookSettings.todoRetention(this).ordinal(), (dialog, which) -> {
+                NotebookSettings.setTodoRetention(this, values[which]);
+                todoRetentionChoice.setText(labels[which]);
+                dialog.dismiss();
+            }).setNegativeButton(android.R.string.cancel, null).create());
     }
 
     private void websiteMicrophonePermissions() {

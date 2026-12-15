@@ -578,12 +578,12 @@ public final class NotebookPdfEngine {
             if (paper) {
                 stream.setNonStrokingColor(255, 255, 255);
                 stream.addRect(0, 0, page.width, page.height); stream.fill();
-                if (page.template == NotebookPage.Template.LINED) {
-                    stream.setStrokingColor(210, 210, 210); stream.setLineWidth(1);
-                    for (int y = 72; y < page.height; y += 72) {
-                        stream.moveTo(0, y); stream.lineTo(page.width, y);
-                    }
-                    stream.stroke();
+                if (page.template != NotebookPage.Template.BLANK) {
+                    int color = page.template.color;
+                    stream.setNonStrokingColor((color >>> 16) & 255, (color >>> 8) & 255, color & 255);
+                    page.template.draw(page.width, page.height, 1, (left, top, right, bottom) ->
+                        stream.addRect(left, top, right - left, bottom - top));
+                    stream.fill();
                 }
             }
             for (NotebookFigure figure : page.figures) {

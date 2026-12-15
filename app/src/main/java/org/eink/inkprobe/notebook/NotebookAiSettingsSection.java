@@ -238,7 +238,7 @@ final class NotebookAiSettingsSection {
                 return result;
             },found->{
                 catalog=found;
-                for(NotebookAiModel model:found)if(selected.containsKey(model.id))selected.put(model.id,model.refreshed(selected.get(model.id)));
+                for(NotebookAiModel model:found)if(selected.containsKey(model.id))selected.put(model.id,model);
                 renderModels();
                 status.setText(found.isEmpty()?"No chat models found. You can add a model by ID.":"");
                 if(!found.isEmpty())chooseCatalog(found);

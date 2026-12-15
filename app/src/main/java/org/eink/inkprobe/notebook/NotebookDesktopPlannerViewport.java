@@ -547,7 +547,7 @@ final class NotebookDesktopPlannerViewport extends FrameLayout implements Notebo
             int vertical = ui.dp(NotebookDesktopPlannerLayout.TIME_VERTICAL_INSET);
             setBackground(ui.surface(Color.WHITE, NotebookDesktopUi.RULE, 9));
             setPaddingRelative(inset + clock.getBounds().width() + ui.dp(NotebookDesktopPlannerLayout.TIME_ICON_GAP),
-                vertical, inset, vertical);
+                vertical, ui.dp(NotebookDesktopPlannerLayout.TIME_ACTION_WIDTH + NotebookDesktopPlannerLayout.TIME_ICON_GAP), vertical);
             text.setColor(Color.BLACK);
             text.setTextSize(13 * getResources().getDisplayMetrics().scaledDensity);
             text.setFontFeatureSettings("tnum");

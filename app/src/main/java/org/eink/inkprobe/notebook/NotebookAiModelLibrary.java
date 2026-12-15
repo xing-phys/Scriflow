@@ -31,11 +31,14 @@ final class NotebookAiModelLibrary {
     }
     static NotebookAiModel find(List<NotebookAiModel> models,String id){for(NotebookAiModel model:models)if(model.id.equals(id))return model;return null;}
     static List<NotebookAiModel> refreshed(List<NotebookAiModel> fetched,List<NotebookAiModel> previous){
-        LinkedHashMap<String,NotebookAiModel> values=new LinkedHashMap<>();
-        for(NotebookAiModel fresh:fetched){NotebookAiModel before=find(previous,fresh.id);values.put(fresh.id,!fresh.known()&&before!=null?before:fresh.refreshed(before));}
-        // Keep older saved entries when access changes; history and offline configuration stay usable.
-        for(NotebookAiModel before:previous)if(!values.containsKey(before.id))values.put(before.id,before);
-        return new ArrayList<>(values.values());
+        Map<String,NotebookAiModel> previousById=new HashMap<>();
+        for(NotebookAiModel before:previous)previousById.put(before.id,before);
+        List<NotebookAiModel> result=new ArrayList<>(fetched.size());
+        for(NotebookAiModel fresh:fetched){
+            NotebookAiModel before=previousById.get(fresh.id);
+            result.add(!fresh.known()&&before!=null?before:fresh.refreshed(before));
+        }
+        return result;
     }
     static List<NotebookAiModel> merge(List<NotebookAiModel> before,List<NotebookAiModel> added)throws IOException {
         LinkedHashMap<String,NotebookAiModel> values=new LinkedHashMap<>();for(NotebookAiModel model:before)values.put(model.id,model);

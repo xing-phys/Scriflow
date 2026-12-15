@@ -2,6 +2,8 @@ package org.eink.inkprobe.notebook;
 
 import java.io.ByteArrayOutputStream;
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.util.zip.InflaterInputStream;
 import java.io.File;
 import java.io.IOException;
@@ -24,6 +26,7 @@ public final class NotebookPdfTest {
 
     public static void main(String[] args) throws Exception {
         vectorsPaperAndMetadata();
+        paperPatternsAndColors();
         sourceOrderProgressAndCallerOwnership();
         failuresAndCancellation();
         numericPrecisionAndLongPath();
@@ -56,21 +59,39 @@ public final class NotebookPdfTest {
         contains(first, "0 0 100 200 re W n", "page bounds clip content");
         contains(second, "0 0 200 100 re W n", "each page has its own clip");
         contains(first, "1 1 1 rg\n0 0 100 200 re f", "explicit white paper");
-        contains(first, "0 72 m 100 72 l S", "first rule at logical y72");
-        contains(first, "0 144 m 100 144 l S", "ruling repeats every72");
-        check(!first.contains("0 216 m"), "rules stop at page bottom");
+        contains(first, "0 71.5 100 1 re", "first rule is centered at logical y72");
+        contains(first, "0 143.5 100 1 re", "ruling repeats every 72 pixels");
+        check(!first.contains("0 215.5"), "rules stop at page bottom");
         check(!second.contains("0.823529"), "blank template has no rules");
         check(!first.contains("1 J\n1 j"), "filled native outline needs no synthetic caps/joins");
         contains(first, "1 0 0 rg", "recorded RGB retained for outline fill");
         contains(first, "10 20 m\n80 90 l\n", "outline source vectors retained without rasterization");
         contains(second, "-10 25 m\n220 75 l\n", "off-page outline uses explicit page clip");
-        equal(4, occurrences(first, "f\n"), "paper plus one filled outline for each of three strokes");
+        equal(5, occurrences(first, "f\n"), "paper, rules and one filled outline for each of three strokes");
         contains(first, "30 40 m", "single-point stroke reaches the outline provider");
         contains(first, "50 60 m", "repeated-point stroke reaches the outline provider");
         contains(pdf, "/CA 0.501961 /ca 0.501961", "ARGB stroke opacity retained");
         equal(1, occurrences(pdf, "/Type /ExtGState /CA 1 /ca 1"), "opaque alpha resource reused");
         check(!pdf.contains("/Subtype /Image"), "ink is exported as vectors");
         verifyStructure(bytes, 2);
+    }
+
+    private static void paperPatternsAndColors() throws Exception {
+        NotebookPage.Template[] patterns = {NotebookPage.Template.LINED, NotebookPage.Template.RULED,
+            NotebookPage.Template.GRID, NotebookPage.Template.DOT_GRID};
+        String[] marks = {"0 71.5 432 1 re", "47.5 0 1 240 re", "47.5 0 1 240 re", "46.5 46.5 3 3 re"};
+        for (int i = 0; i < patterns.length; i++) {
+            NotebookPage.Template red = patterns[i].withLineColor(true);
+            check(red.withLineColor(false) == patterns[i], "changing color preserves the paper pattern");
+            NotebookPage page = page(432, 240, red);
+            ByteArrayOutputStream snapshot = new ByteArrayOutputStream();
+            NotebookStore.writeSnapshot(new DataOutputStream(snapshot), page);
+            NotebookPage restored = NotebookStore.readSnapshot(new DataInputStream(new ByteArrayInputStream(snapshot.toByteArray())));
+            check(restored.template == red, "the selected template and color survive a snapshot round trip");
+            String content = content(ascii(export("Red paper", Collections.singletonList(restored))), 6);
+            contains(content, "0.917647 0.733333 0.756863 rg", "light red is emitted as RGB");
+            contains(content, marks[i], "the restored pattern has the expected vector geometry");
+        }
     }
 
     private static void sourceOrderProgressAndCallerOwnership() throws Exception {

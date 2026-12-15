@@ -71,6 +71,11 @@ public final class NotebookSymbols {
                 out.cubicTo(24, 22, 8, 26, 3, 17); out.end(false);
                 line(out, 2, 3, 2, 9, 8, 9); line(out, 12, 7, 12, 13, 16, 15);
                 break;
+            case "SCAN_TIME":
+                line(out, 3, 8, 3, 3, 8, 3); line(out, 16, 3, 21, 3, 21, 8);
+                line(out, 3, 16, 3, 21, 8, 21); line(out, 16, 21, 21, 21, 21, 16);
+                line(out, 12, 7, 12, 12, 16, 15);
+                break;
             case "SEARCH":
                 circle(out, 10, 10, 7, false); line(out, 15, 15, 22, 22);
                 break;

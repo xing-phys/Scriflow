@@ -237,10 +237,7 @@ final class NotebookReader extends View {
                         paint.setColor(Color.DKGRAY); paint.setTextSize(16 / factor);
                         canvas.drawText(message.startsWith("PDF") ? message : "Loading PDF…", 12 / factor, 28 / factor, paint);
                     }
-                } else if (page.template == NotebookPage.Template.LINED) {
-                    paint.setColor(0xffd2d2d2); paint.setStrokeWidth(1); paint.setStyle(Paint.Style.STROKE);
-                    for (int y = 72; y < height; y += 72) canvas.drawLine(0, y, width, y, paint);
-                }
+                } else NotebookPaper.draw(canvas, page, paint, 1);
                 images.draw(canvas, page);
                 paint.setStyle(Paint.Style.FILL);
                 for (NotebookPage.Stroke stroke : page.strokes) paths.draw(canvas, stroke, paint);

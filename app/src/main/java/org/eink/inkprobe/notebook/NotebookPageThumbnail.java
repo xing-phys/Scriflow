@@ -186,13 +186,7 @@ public final class NotebookPageThumbnail extends View {
                     checkCancelled(cancelled); ink.setFilterBitmap(true);
                     canvas.drawBitmap(background, null, new RectF(0, 0, pageWidth, pageHeight), ink);
                 } finally { background.recycle(); }
-            } else if (page.template == NotebookPage.Template.LINED) {
-                ink.setColor(0xffd2d2d2);
-                ink.setStrokeWidth(Math.max(1f, 0.65f / scale));
-                for (int y = 72; y < pageHeight; y += 72) {
-                    canvas.drawLine(0, y, pageWidth, y, ink);
-                }
-            }
+            } else NotebookPaper.draw(canvas, page, ink, Math.max(1f, 0.65f / scale));
             NotebookImages.draw(canvas, page, scale);
             for (NotebookPage.Stroke stroke : page.strokes) {
                 checkCancelled(cancelled);

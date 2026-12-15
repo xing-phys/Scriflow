@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real Gecko POST downloads, collision handling, progress and cancellation on a disposable emulator."""
+"""Real Gecko POST and blob downloads, collisions, progress and cancellation on a disposable emulator."""
 import json
 from pathlib import Path
 import re
@@ -17,6 +17,8 @@ ACTIVITY = PACKAGE + '/.notebook.NotebookBrowserSelfTestActivity'
 TOKEN = 'ScriflowDownloadTest' + uuid.uuid4().hex[:10]
 DATA = (TOKEN.encode() + b'\x00\xff') * 18000
 NAME = TOKEN + '.bin'
+PDF_NAME = TOKEN + ' Paper.pdf'
+PDF_DATA = '%PDF-1.4\n% ' + TOKEN + '\n%%EOF\n'
 REQUESTS = []
 
 
@@ -102,6 +104,17 @@ def tap_control(description, timeout=20):
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/blob':
+            page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+                    '<title>' + TOKEN + self.path + '</title><body style="margin:0">'
+                    '<button id="paper" style="width:100%;height:450px;font-size:32px">Download PDF</button>'
+                    '<script>document.getElementById("paper").onclick = () => {'
+                    'const url = URL.createObjectURL(new Blob([' + json.dumps(PDF_DATA) + '], {type:"application/pdf"}));'
+                    'const a = document.createElement("a"); a.href = url; a.download = ' + json.dumps(PDF_NAME) + ';'
+                    'a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);};</script></body>').encode()
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(page))); self.end_headers(); self.wfile.write(page)
+            return
         if self.path not in ('/normal', '/slow'):
             self.send_error(404); return
         page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -194,6 +207,15 @@ def main():
         assert any(v.get('state') == 'INTERRUPTED' and not v.get('uri') for v in recovered), recovered
         assert all(adb('exec-out', 'cat', '/sdcard/Download/' + v['name']) == DATA for v in recovered if v.get('state') == 'COMPLETE' and v['bytes'] == len(DATA))
         print('PASS: interrupted transfers are cleaned up without touching completed files', flush=True)
+        tap_control('Close downloads')
+        command(fixtureNavigate=base + '/blob')
+        report(lambda x: x.get('title') == TOKEN + '/blob' and x.get('pageReady'))
+        tap_download()
+        downloads = wait_items(lambda rows: any(row.get('name') == PDF_NAME and row.get('state') == 'COMPLETE' for row in rows))
+        assert any(row['name'] == PDF_NAME and row['mime'] == 'application/pdf' for row in downloads), downloads
+        assert adb('exec-out', 'cat', '/sdcard/Download/' + PDF_NAME) == PDF_DATA.encode()
+        report(lambda x: x.get('url') == base + '/blob' and x.get('pageReady'))
+        print('PASS: a PDF made by the page saves with its suggested name and leaves the page open', flush=True)
     finally:
         server.shutdown(); server.server_close()
         shell('am', 'force-stop', PACKAGE)

@@ -43,7 +43,9 @@ final class NotebookAiClient {
     NotebookAiClient(Connections connections) { this.connections=connections; }
 
     List<String> models(NotebookAiConfig config,Cancellation cancellation) throws IOException {
-        List<String> ids=new ArrayList<>();for(NotebookAiModel model:catalog(config,cancellation,false))ids.add(model.id);return ids;
+        List<NotebookAiModel> available=catalog(config,cancellation,false);
+        if(available.isEmpty())throw new IOException("No available models were returned for this key");
+        List<String> ids=new ArrayList<>();for(NotebookAiModel model:available)ids.add(model.id);return ids;
     }
     List<NotebookAiModel> catalog(NotebookAiConfig config,Cancellation cancellation)throws IOException{return catalog(config,cancellation,true);}
     private List<NotebookAiModel> catalog(NotebookAiConfig config,Cancellation cancellation,boolean nativeMetadata) throws IOException {
@@ -57,6 +59,7 @@ final class NotebookAiClient {
                 cancellation.attach(connection); connection.setRequestMethod("GET"); connection.setUseCaches(false);
                 connection.setInstanceFollowRedirects(false); connection.setConnectTimeout(20000); connection.setReadTimeout(20000);
                 connection.setRequestProperty("Accept","application/json");
+                connection.setRequestProperty("Cache-Control","no-cache");
                 if (!config.apiKey.isEmpty()) connection.setRequestProperty(gemini?"x-goog-api-key":"Authorization",gemini?config.apiKey:"Bearer "+config.apiKey);
                 if (config.provider==NotebookAiConfig.Provider.ANTHROPIC) connection.setRequestProperty("anthropic-version","2026-10-21");
                 int status=connection.getResponseCode();
@@ -70,10 +73,8 @@ final class NotebookAiClient {
                     result.put(model.id,model);
                     if (result.size()>1000) throw new IOException("Provider lists too many models. Enter a model ID manually.");
                 }
-                if (gemini?response.optString("nextPageToken","").isEmpty():!response.optBoolean("has_more",false)) {
-                    if (result.isEmpty()) throw new IOException("No available models were returned for this key");
+                if (gemini?response.optString("nextPageToken","").isEmpty():!response.optBoolean("has_more",false))
                     return new ArrayList<>(result.values());
-                }
                 String next=gemini?response.getString("nextPageToken"):response.optString("last_id",data.length()==0?"":data.getJSONObject(data.length()-1).getString("id"));
                 if (next.isEmpty()||next.equals(cursor)) throw new IOException("Provider returned an invalid model-list cursor");
                 cursor=next;
