@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.MotionEvent;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -35,6 +37,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final GeckoView surface;
     private final NotebookBrowserPrompts prompts;
     private final NotebookBrowserMedia media;
+    private final BooleanSupplier foreground;
     private final boolean offline;
     private final boolean popup;
     private final NotebookGeckoPage popupParent;
@@ -49,6 +52,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private GeckoSession.SessionState sessionState, pendingState;
     private History history = new History(new ArrayList<>(), -1);
     private boolean closed, ready, back, forward, fresh = true;
+    private boolean startupRetryAvailable = true;
     private Boolean active;
     private int warnings, scrollX, scrollY;
     private String capturedTitle = "", capturedExcerpt = "";
@@ -60,7 +64,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final Runnable flushState;
 
     NotebookGeckoPage(android.app.Activity context, boolean offline, String archive, Listener listener,
-                     NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground) {
+                      NotebookMicrophone microphone, BooleanSupplier foreground) {
         this(context,offline,archive,listener,microphone,foreground,null,false,false);
     }
 
@@ -73,9 +77,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         return new NotebookGeckoPage(context, false, null, listener, null, () -> false, null, false, true);
     }
     private NotebookGeckoPage(android.app.Activity context, boolean offline, String archive, Listener listener,
-                     NotebookMicrophone microphone, java.util.function.BooleanSupplier foreground, NotebookGeckoPage parent,
+                      NotebookMicrophone microphone, BooleanSupplier foreground, NotebookGeckoPage parent,
                      boolean authorizeLater, boolean backgroundCapture) {
         super(context, listener); this.offline = offline; this.archive = archive == null ? "" : NotebookBrowserAddress.withoutFragment(archive);
+        this.foreground = foreground;
         popupParent=parent;popup=parent!=null;popupNeedsAuthorization=authorizeLater;
         WebExtension inherited=popup?parent.extension:null;
         runtime = NotebookBrowserRuntime.get(context);
@@ -204,7 +209,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         }, "scriflow");
     }
     NotebookGeckoPage newPopup(android.app.Activity context, Listener owner, NotebookMicrophone microphone,
-            java.util.function.BooleanSupplier foreground, String target) {
+            BooleanSupplier foreground, String target) {
         if(closed||offline||!ready||extension==null)return null;
         return new NotebookGeckoPage(context,false,"",owner,microphone,foreground,this,!NotebookBrowserAddress.isWebUrl(target),false);
     }
@@ -246,6 +251,9 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             popupParent.authorizePopup(request.uri,allowed->{if(allowed)popupNeedsAuthorization=false;result.complete(allowed&&!closed?AllowOrDeny.ALLOW:AllowOrDeny.DENY);});
             return result;
         }
+        if (main && request.hasUserGesture && !request.isRedirect && !request.isDirectNavigation && NotebookBrowserAddress.isWebUrl(request.uri)
+                && !NotebookBrowserAddress.withoutFragment(request.uri).equals(NotebookBrowserAddress.withoutFragment(url)))
+            startupRetryAvailable = true;
         return GeckoResult.allow();
     }
     private void changed() { if (!closed && url != null) listener.onHistoryChanged(this, url); }
@@ -294,6 +302,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             if (!allowed(source, true) || url == null || !NotebookBrowserAddress.withoutFragment(source).equals(NotebookBrowserAddress.withoutFragment(url))) return;
             if (pagePort != port) { cancelCapture(); notified = false; port.postMessage(json("type", "hello")); }
             pagePort = port; previousDocumentPort = null; previousDocumentUrl = null;
+            if (message.optBoolean("startupModuleFailure") && recoverFailedStartup(source)) return;
             readable = message.optBoolean("readable"); documentReady(); return;
         }
         if (port != pagePort) return;
@@ -389,12 +398,36 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         super.contentSize(value);
     }
 
-    @Override void loadUrl(String value) { if (closed) return; if (ready) session.loadUri(value); else pendingUrl = value; }
-    @Override void reload() { if (!closed && ready) session.reload(); }
+    private boolean recoverFailedStartup(String source) {
+        if (closed || offline || !startupRetryAvailable || !Boolean.TRUE.equals(active)
+                || !foreground.getAsBoolean() || capture != null || !NotebookBrowserAddress.isWebUrl(source)) return false;
+        startupRetryAvailable = false;
+        // Use a fresh GET for the current address and replace its failed history entry.
+        session.load(new GeckoSession.Loader().uri(source)
+            .flags(GeckoSession.LOAD_FLAGS_BYPASS_CACHE | GeckoSession.LOAD_FLAGS_REPLACE_HISTORY));
+        return true;
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+        // Once the reader starts interacting, let them choose whether to refresh.
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) startupRetryAvailable = false;
+        return super.onInterceptTouchEvent(event);
+    }
+
+    @Override void loadUrl(String value) {
+        if (closed) return;
+        startupRetryAvailable = true;
+        if (ready) session.loadUri(value); else pendingUrl = value;
+    }
+    @Override void reload() {
+        if (closed || !ready) return;
+        startupRetryAvailable = false;
+        if (offline) session.reload(); else session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE);
+    }
     @Override boolean canGoBack() { return ready && !fresh && back; }
     @Override boolean canGoForward() { return ready && !fresh && forward; }
-    @Override void goBack() { if (!closed && canGoBack()) session.goBack(); }
-    @Override void goForward() { if (!closed && canGoForward()) session.goForward(); }
+    @Override void goBack() { if (!closed && canGoBack()) { startupRetryAvailable = true; session.goBack(); } }
+    @Override void goForward() { if (!closed && canGoForward()) { startupRetryAvailable = true; session.goForward(); } }
     @Override void clearHistory() { session.purgeHistory(); back = forward = false; }
     @Override History copyBackForwardList() { return history; }
     @Override History restoreState(Bundle saved) {

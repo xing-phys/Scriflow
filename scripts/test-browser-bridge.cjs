@@ -9,6 +9,7 @@ const puppeteer=require(path.join(root,'.tools/markdown-renderer/node_modules/pu
  try{
   server=http.createServer((request,response)=>{
    if(request.url==='/pending.svg'){pending.add(response);return;}
+   if(request.url==='/unavailable-chunk.js'){response.writeHead(404);response.end();return;}
    response.setHeader('content-type','text/html; charset=utf-8');
    response.end('<!doctype html><title>Readable before load</title><h1>Visible quantum notes</h1><p>'+('Physics 🧪 '.repeat(14000))+'</p><img src="/pending.svg">');
   });await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -23,6 +24,13 @@ const puppeteer=require(path.join(root,'.tools/markdown-renderer/node_modules/pu
   await page.goto('http://127.0.0.1:'+server.address().port+'/article',{waitUntil:'domcontentloaded'});
   check(await page.evaluate(()=>document.readyState!=='complete'),'fixture is visibly readable while its load event is blocked');
   check(await page.evaluate(()=>messages.some(m=>m.type==='document'&&m.readable)),'capture bridge reports DOM readiness before load completes');
+  check(await page.evaluate(()=>messages.every(m=>!m.startupModuleFailure)),'ordinary page loading does not request startup recovery');
+  await page.evaluate(async()=> {
+   try{await import('/unavailable-chunk.js');}
+   catch(error){const event=new Event('vite:preloadError',{cancelable:true});event.payload=error;window.dispatchEvent(event);}
+  });
+  check(await page.evaluate(()=>messages.some(m=>m.type==='document'&&m.startupModuleFailure&&m.url===location.href)),
+    'a dynamically imported module that fails at startup is reported on the trusted document port');
   await page.evaluate(()=>command({type:'authorize-popup',id:'popup-fixture',url:'https://example.org/signin'}));
   await page.waitForFunction(()=>messages.some(m=>m.type==='popup-authorized'&&m.id==='popup-fixture'));
   check(await page.evaluate(()=>commands.some(m=>m.type==='authorize-popup'&&m.url==='https://example.org/signin')

@@ -33,7 +33,49 @@ public final class NotebookNoteActionsTest {
             "System.out.println(\"NotebookNoteActions: \"+checks+\" assertions passed (inline expansion, contextual icons, native repair and dispatch).\");}", "}"
         );
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.NoteActionsFixture",fixture);
+        livePaperChoice(activity);
     }
+
+    private static void livePaperChoice(String activity) throws Exception {
+        String fixture = String.join("\n",
+            "package org.eink.inkprobe.notebook;",
+            "import java.util.*; import java.util.function.Consumer; import java.io.IOException;",
+            "public class LivePaperChoiceFixture {",
+            "static class AlertDialog {Consumer<AlertDialog> dismissal;Consumer<NotebookPage.Template> select;",
+            "    void setOnDismissListener(Consumer<AlertDialog> listener){dismissal=listener;}void dismiss(){dismissal.accept(this);}}",
+            "static class NotebookPaperPicker {static AlertDialog create(LivePaperChoiceFixture owner, NotebookPage current,Consumer<NotebookPage.Template> action){",
+            "    AlertDialog dialog=new AlertDialog();dialog.select=action;return dialog;}}",
+            "interface SaveCallback {void complete(NotebookPage page,IOException error);}",
+            "class Session {ArrayDeque<Runnable> saves=new ArrayDeque<>();NotebookPage saved;",
+            "    void setTemplate(int number,NotebookPage.Template value,SaveCallback done){saves.add(()->{saved=pages.get(number).withTemplate(value);done.complete(saved,null);});}}",
+            "final Session session=new Session();final Map<Integer,NotebookPage> pages=new HashMap<>();AlertDialog paperMenu;",
+            "boolean active=true,editing,scrolling;int generation,activePage=1,redraws;IOException shownError;",
+            "NotebookPage.Template displayed=NotebookPage.Template.BLANK;",
+            "LivePaperChoiceFixture(){pages.put(1,NotebookPage.empty().withSize(300,400));}",
+            "boolean canEdit(){return active&&!editing&&shownError==null;}void pauseForEdit(){editing=true;}",
+            "void showStaticDialog(AlertDialog dialog){}void mergeWindow(){pages.put(activePage,session.saved);}",
+            "void installViewport(){displayed=pages.get(activePage).template;redraws++;}",
+            "void finishEdit(int request,NotebookPage page,IOException error){if(error!=null){shownError=error;return;}mergeWindow();editing=false;installViewport();}",
+            method(activity,"private void choosePaper("),
+            "static void check(boolean result,String message){if(!result)throw new AssertionError(message);}",
+            "public static void run(){",
+            "    LivePaperChoiceFixture f=new LivePaperChoiceFixture();f.choosePaper();AlertDialog shown=f.paperMenu;",
+            "    check(f.editing&&shown!=null&&f.session.saves.isEmpty(),\"opening the paper gallery does not change the page\");",
+            "    shown.select.accept(NotebookPage.Template.LINED_RED);",
+            "    check(f.session.saves.size()==1,\"the tap schedules a save while the picker remains open\");",
+            "    f.session.saves.remove().run();",
+            "    check(f.paperMenu==shown&&f.editing&&f.displayed==NotebookPage.Template.LINED_RED,\"saved paper redraws immediately behind the open gallery with writing paused\");",
+            "    shown.select.accept(NotebookPage.Template.LINED_RED);check(f.session.saves.isEmpty(),\"tapping the current paper does not repeat a write\");",
+            "    shown.select.accept(NotebookPage.Template.GRID);shown.select.accept(NotebookPage.Template.DOT_GRID);shown.dismiss();",
+            "    check(f.editing&&f.paperMenu==null,\"dismissing during a save waits for the chosen paper\");",
+            "    f.session.saves.remove().run();check(f.editing,\"an older selection cannot resume the writer\");",
+            "    f.session.saves.remove().run();check(!f.editing&&f.displayed==NotebookPage.Template.DOT_GRID,\"the last selection survives closing the gallery\");",
+            "    f.choosePaper();f.paperMenu.dismiss();check(!f.editing&&f.session.saves.isEmpty(),\"closing without a change resumes the original page\");",
+            "    System.out.println(\"NotebookLivePaperChoice: 8 assertions passed (apply on tap, paused repaint, rapid selections and dismissal).\");",
+            "}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.LivePaperChoiceFixture", fixture);
+    }
+
     private static String source(String name) throws Exception {
         return new String(Files.readAllBytes(Paths.get("app/src/main/java/org/eink/inkprobe/notebook/"+name+".java")),StandardCharsets.UTF_8);
     }

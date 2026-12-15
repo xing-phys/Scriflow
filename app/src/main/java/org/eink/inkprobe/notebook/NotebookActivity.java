@@ -85,7 +85,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private Runnable whenReady;
     private NotebookMarkdownSourceEditor markdownEditor;
     private NotebookMarkdownRenderer markdownResizeRenderer;
-    private AlertDialog markdownFontDialog;
+    private AlertDialog markdownFontDialog, paperMenu;
     private NotebookMarkdownDraft pendingMarkdownDraft;
     private boolean markdownRecoveryChecked, markdownRecovering;
     private final Map<UUID,NotebookPdfReading.Request> cropRequests=new LinkedHashMap<>();
@@ -1057,8 +1057,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void installViewport() {
-        boolean readingPreview = editing && readingMenu != null;
-        if (!active || dragging || flinging || figureNavigationPreview || editing && !readingPreview || changingWorkspace || viewport == null || shownError != null) return;
+        boolean modalPreview = editing && (readingMenu != null || paperMenu != null);
+        if (!active || dragging || flinging || figureNavigationPreview || editing && !modalPreview || changingWorkspace || viewport == null || shownError != null) return;
         if (settleRead) { requestWindow(); return; }
         for (int id : viewport.visiblePages(scrollY)) if (!pages.containsKey(id)) { requestWindow(); return; }
         if (!preparePdfBackgrounds()) return;
@@ -1077,7 +1077,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 firstViewport = false;
             } else if (!ink.updateViewport(composed, this::drawPaper)) {
                 if (shownError != null) return;
-                if (readingPreview) return;
+                if (modalPreview) return;
                 // Retire a rare unsettled private native stroke. Recreate at the same anchor.
                 NotebookPage seed = page;
                 reopenPosition = new NotebookScrollStore.State(viewport.anchorPage(scrollY), viewport.anchorFraction(scrollY));
@@ -1091,7 +1091,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
             scrolling = false; cleanupInk = false;
             updatePageLabel(); updateControls();
-            if (!readingPreview) ink.start();
+            if (!modalPreview) ink.start();
             if (savePosition) { savePosition = false; persistPosition(); }
             scheduleSaveState();
         } catch (Exception error) { showError(new IOException("Could not display the notebook viewport", error)); }
@@ -3184,12 +3184,31 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (shownError != null) return;
         final int request = generation, target = activePage;
         NotebookPage.Template[] selected = {current.template};
-        AlertDialog dialog = NotebookPaperPicker.create(this, current.template, value -> selected[0] = value);
+        int[] saves = {0};
+        AlertDialog dialog = NotebookPaperPicker.create(this, current, value -> {
+            if (!active || request != generation || paperMenu == null || shownError != null || selected[0] == value) return;
+            selected[0] = value;
+            saves[0]++;
+            session.setTemplate(target, value, (updated, error) -> {
+                saves[0]--;
+                if (!active || request != generation || shownError != null) return;
+                if (error != null) {
+                    finishEdit(request, updated, error);
+                    if (paperMenu != null) paperMenu.dismiss();
+                } else if (paperMenu != null) {
+                    mergeWindow();
+                    scrolling = true;
+                    installViewport();
+                } else if (saves[0] == 0) finishEdit(request, updated, null);
+            });
+        });
+        paperMenu = dialog;
         dialog.setOnDismissListener(closed -> {
-            if (!active || request != generation || shownError != null) return;
-            if (selected[0] != current.template)
-                session.setTemplate(target, selected[0], (updated, error) -> finishEdit(request, updated, error));
-            else { editing = false; installViewport(); }
+            if (paperMenu != closed) return;
+            paperMenu = null;
+            if (!active || request != generation || shownError != null || saves[0] != 0) return;
+            editing = false;
+            installViewport();
         });
         showStaticDialog(dialog);
     }
@@ -4376,6 +4395,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         clearSelection(); resetSelectionPreview();
         if (lassoMenu != null) { lassoMenu.dismiss(); lassoMenu = null; }
         if (viewMenu != null) { viewMenu.dismiss(); viewMenu = null; }
+        if (paperMenu != null) { paperMenu.dismiss(); paperMenu = null; }
         if (outlineChild != null) { outlineChild.dismiss(); outlineChild = null; }
         if (outlineMenu != null) { outlineMenu.dismiss(); outlineMenu = null; }
         if (externalLinkMenu != null) { externalLinkMenu.dismiss(); externalLinkMenu = null; }

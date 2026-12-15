@@ -10,7 +10,7 @@ public final class NotebookBrowserUiTest {
     private static int assertions;
 
     public static void main(String[] args) throws Exception {
-        externalNotes(); sharedNotes(); startup(); anchors(); generatedDownloads(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
+        externalNotes(); sharedNotes(); startup(); anchors(); generatedDownloads(); moduleRecovery(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
         System.out.println("NotebookBrowserUi: " + assertions + " assertions passed (shared toolbox, state restoration and offline anchor mapping).");
     }
 
@@ -89,6 +89,41 @@ public final class NotebookBrowserUiTest {
             check(!NotebookBrowserAddress.isSameOriginBlob(target, page), "Download blob must come from the page origin: " + target);
         check(!NotebookBrowserAddress.isWebUrl("blob:https://www.alphaxiv.org/paper-id"),
             "The generated object is still outside the address-bar URL policy");
+    }
+
+    private static void moduleRecovery() throws Exception {
+        String page = source("NotebookGeckoPage");
+        String fixture = String.join("\n",
+            "package org.eink.inkprobe.notebook;",
+            "import java.util.function.BooleanSupplier;",
+            "public class ModuleRecoveryFixture {",
+            "static class GeckoSession {",
+            "  static final int LOAD_FLAGS_BYPASS_CACHE=1, LOAD_FLAGS_REPLACE_HISTORY=2;",
+            "  static class Loader {String uri;int flags;Loader uri(String v){uri=v;return this;}Loader flags(int v){flags=v;return this;}}",
+            "  Loader requested;int loads,reloads,flags;",
+            "  void load(Loader value){requested=value;loads++;}void reload(){reload(0);}void reload(int value){flags=value;reloads++;}",
+            "}",
+            "boolean closed,offline,ready=true,showing=true,startupRetryAvailable=true;Boolean active=true;Object capture;",
+            "final BooleanSupplier foreground=()->showing; final GeckoSession session=new GeckoSession();",
+            method(page, "private boolean recoverFailedStartup("),
+            method(page, "@Override void reload(").replace("@Override ", ""),
+            "static void check(boolean result,String message){if(!result)throw new AssertionError(message);}",
+            "public static void run(){",
+            "  String url=\"https://www.alphaxiv.org/pdf/1706.03762\";",
+            "  ModuleRecoveryFixture f=new ModuleRecoveryFixture();",
+            "  f.showing=false;check(!f.recoverFailedStartup(url),\"a covered browser cannot trigger a reload\");",
+            "  f.showing=true;f.active=false;check(!f.recoverFailedStartup(url),\"a background tab cannot reload itself\");",
+            "  f.active=true;f.offline=true;check(!f.recoverFailedStartup(url),\"no startup recovery in offline copies\");",
+            "  f.offline=false;f.capture=new Object();check(!f.recoverFailedStartup(url),\"an offline save keeps its document\");",
+            "  f.capture=null;check(!f.recoverFailedStartup(\"file:///saved/page.html\"),\"local files cannot trigger an online retry\");",
+            "  check(f.recoverFailedStartup(url)&&f.session.loads==1&&f.session.requested.uri.equals(url)&&f.session.requested.flags==3,\"retry current HTTP(S) address with fresh GET and replace history\");",
+            "  check(!f.recoverFailedStartup(url)&&f.session.loads==1,\"a permanent module failure cannot loop\");",
+            "  f.reload();check(f.session.reloads==1&&f.session.flags==1,\"Reload fetches online resources afresh\");",
+            "  f.offline=true;f.reload();check(f.session.reloads==2&&f.session.flags==0,\"offline reload retains its local behavior\");",
+            "  f.closed=true;f.reload();check(f.session.reloads==2,\"retired tab does not reload\");",
+            "  System.out.println(\"NotebookModuleRecovery: 10 assertions passed (fresh recovery, loop prevention, offline and manual reload).\");",
+            "}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.ModuleRecoveryFixture", fixture);
     }
 
     private static void presentation() throws Exception {

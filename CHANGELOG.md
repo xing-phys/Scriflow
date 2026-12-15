@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.54.5-rc.2 — Browser reload and paper picker (2026-12-15)
+
+- Retry an early website module load failure once with a fresh request. Browser Reload fetches the page and its scripts afresh.
+- Show thumbnails in the note paper picker and apply paper and line color changes as soon as they are selected.
+- Turn the lower stroke of the wordmark’s **f** back up on the right.
+- Android versionCode 179.
+
 ## 0.54.5-rc.1 — PDF downloads, planner controls, and note paper (2026-12-15)
 
 - Download papers directly from alphaXiv in Browser.

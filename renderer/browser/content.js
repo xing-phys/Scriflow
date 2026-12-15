@@ -1,12 +1,14 @@
 import { captureDocument, pageStats } from './capture.js';
 let port = null, active = null, hidden = false, retry = null, heartbeat = null, announcements = 0;
 let retryDelay = 250;
+let startupModuleFailure = false;
 const visible = () => !hidden && document.visibilityState !== 'hidden';
 const acknowledgements = new Map();
 const announce = () => {
   clearTimeout(heartbeat); heartbeat = null;
   if (!visible() || !port) return;
-  try { port?.postMessage({ type: 'document', url: location.href, readable: document.readyState !== 'loading' && !!document.body }); } catch { }
+  try { port?.postMessage({ type: 'document', url: location.href, startupModuleFailure,
+    readable: document.readyState !== 'loading' && !!document.body }); } catch { }
   // A few early announcements bridge native-event ordering without polling a
   // permanently loading page for the rest of the reading session.
   if (document.readyState !== 'complete' && announcements++ < 20) heartbeat = setTimeout(announce, 500);
@@ -39,6 +41,12 @@ function connect() {
   } catch { port = null; reconnectLater(); }
 }
 document.addEventListener('DOMContentLoaded', announce);
+// Vite dispatches this even when a router catches the network error and draws its own error page.
+addEventListener('vite:preloadError', () => {
+  if (performance.now() > 15000 || !/^https?:$/.test(location.protocol)) return;
+  startupModuleFailure = true;
+  announce();
+}, { once: true });
 addEventListener('load', announce);
 addEventListener('hashchange', announce);
 addEventListener('popstate', announce);
