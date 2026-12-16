@@ -39,6 +39,8 @@ final class NotebookBrowserRuntime {
                 + "  app.normandy.enabled: false\n  app.shield.optoutstudies.enabled: false\n"
                 + "  browser.ping-centre.telemetry: false\n  network.prefetch-next: false\n"
                 + "  network.dns.disablePrefetch: true\n  network.predictor.enabled: false\n"
+                // Keep explicit PDF attachments and <a download> saves in Gecko's download delegate.
+                + "  browser.download.open_pdf_attachments_inline: false\n"
                 + "  browser.sessionstore.interval: 15000\n";
             try (FileOutputStream output = new FileOutputStream(config)) { output.write(prefs.getBytes(StandardCharsets.UTF_8)); }
             settings.configFilePath(config.getAbsolutePath());
