@@ -6,17 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
-## 0.54.5-rc.3 — Save PDF downloads from alphaXiv (2026-12-16)
+## 0.54.5-rc.2 — PDF downloads, paper picker, and chalk wordmark (2026-12-16)
 
-- Save explicit PDF downloads to Downloads, including alphaXiv’s Download Paper menu. PDFs served for inline viewing still open in Browser.
+- Save PDFs from alphaXiv’s Download Paper menu, including both annotation options. PDFs served for inline viewing still open in Browser.
+- Retry early website module load failures with a fresh request.
+- Preview note paper templates and apply changes immediately.
+- Use the approved chalk wordmark with the original S aligned across headers.
 - Android versionCode 180.
-
-## 0.54.5-rc.2 — Browser reload and paper picker (2026-12-15)
-
-- Retry an early website module load failure once with a fresh request. Browser Reload fetches the page and its scripts afresh.
-- Show thumbnails in the note paper picker and apply paper and line color changes as soon as they are selected.
-- Turn the lower stroke of the wordmark’s **f** back up on the right.
-- Android versionCode 179.
 
 ## 0.54.5-rc.1 — PDF downloads, planner controls, and note paper (2026-12-15)
 
