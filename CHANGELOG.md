@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.4 — alphaXiv contrast and math (2026-12-18)
+
+- Mark selected controls with black outlines on white and use dark icons and labels throughout alphaXiv.
+- Typeset LaTeX in paper titles, previews, abstracts, extracted text and PDF search snippets with the bundled offline MathJax renderer.
+- Android versionCode 188. Live account and physical tablet checks remain pending.
+
 ## 0.56.0-alpha.3 — alphaXiv Explore (2026-12-18)
 
 - Open directly on For You with AI search above the feed. Switch to Trending or open search options with the filter icon.

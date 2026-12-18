@@ -42,7 +42,10 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
     }
 
     private GradientDrawable pill(boolean chosen) {
-        return surface(chosen ? Color.BLACK : TINT, Color.TRANSPARENT, 28);
+        if (!chosen) return surface(TINT, Color.TRANSPARENT, 28);
+        GradientDrawable outline = surface(Color.WHITE, Color.BLACK, 28);
+        outline.setStroke(dp(2), Color.BLACK);
+        return outline;
     }
 
     View navigation(Icon icon, String name, boolean expanded, boolean selected, Runnable run) {
@@ -51,17 +54,15 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
             TextView item = text(name, 15);
             item.setTypeface(MEDIUM);
             NotebookIconDrawable glyph = symbol(icon, 22);
-            if (selected) glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
             item.setCompoundDrawablesRelative(glyph, null, null, null);
             item.setCompoundDrawablePadding(dp(10));
             item.setPaddingRelative(dp(13), 0, dp(8), 0);
-            item.setTextColor(selected ? Color.WHITE : Color.BLACK);
+            item.setTextColor(Color.BLACK);
             item.setOnClickListener(v -> run.run());
             item.setTooltipText(name);
             control = item;
         } else {
             ImageButton item = action(icon, name, run);
-            if (selected) item.setColorFilter(Color.WHITE);
             control = item;
         }
         control.setSelected(selected);
@@ -84,7 +85,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         view.setTypeface(MEDIUM);
         view.setSelected(selected);
         view.setGravity(Gravity.CENTER);
-        view.setTextColor(selected ? Color.WHITE : Color.BLACK);
+        view.setTextColor(Color.BLACK);
         if (selected) view.setBackground(pill(true));
         view.setPaddingRelative(dp(16), 0, dp(16), 0);
         view.setOnClickListener(v -> run.run());
@@ -109,7 +110,6 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         box.addView(query, new LinearLayout.LayoutParams(0, dp(48), 1));
         ImageButton go = action(Icon.SEARCH, name, submit);
         go.setBackground(pill(true));
-        go.setColorFilter(Color.WHITE);
         box.addView(go);
         return box;
     }

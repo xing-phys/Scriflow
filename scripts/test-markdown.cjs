@@ -55,7 +55,9 @@ Term
     if (!file.startsWith(assets + path.sep)) { res.writeHead(403); res.end(); return; }
     try {
       res.setHeader('Content-Type', ({ '.js':'text/javascript', '.css':'text/css', '.html':'text/html', '.ttf':'font/ttf', '.otf':'font/otf' })[path.extname(file)] || 'application/octet-stream');
-      res.end(fs.readFileSync(file));
+      const source = ['/alphaxiv.html', '/alphaxiv.js'].includes(req.url)
+        ? path.join(root, 'app/src/main/assets/markdown', path.basename(file)) : file;
+      res.end(fs.readFileSync(source));
     } catch { if (!file.endsWith('favicon.ico')) missing.push(req.url); res.writeHead(404); res.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -150,6 +152,18 @@ $$e^{i\pi}+1=0$$`);
     // Width changes use browser reflow without a PDF round-trip; the committed
     // vector keeps the same wrapping and enough height to show its content.
     currentCase='live-markdown-reflow';
+    await page.goto(origin + '/alphaxiv.html', { waitUntil:'networkidle0' });
+    for (const [tex, display] of [[String.raw`\frac{A}{4G_N}+S_{\mathrm{bulk}}`, false],
+        [String.raw`\sum_{j=1}^N \sigma_j^z`, true]]) {
+      const [baseline, image] = await page.evaluate(async (tex, display) => {
+        await window.equation(tex, display, 36, 700);
+        return window.result;
+      }, tex, display);
+      const bytes = Buffer.from(image, 'base64');
+      assert(bytes.toString('ascii', 1, 4) === 'PNG' && bytes.length > 500);
+      assert(baseline > 0 && baseline <= bytes.readUInt32BE(20));
+      assert(bytes.readUInt32BE(16) <= 700);
+    }
     await page.goto(origin + '/preview.html', { waitUntil:'networkidle0' });
     await page.waitForFunction('window.ScriflowMarkdown', { timeout:30000 });
     const paragraph='# Reflow\n\n量子 state $\\psi$: '+('This editable paragraph wraps naturally as the block width changes. '.repeat(12));

@@ -23,6 +23,7 @@ import static org.eink.inkprobe.notebook.NotebookBrowserUi.*;
 final class NotebookAlphaXivSearch {
     static void show(Activity host, NotebookAlphaXivClient client, Callable<NotebookAlphaXiv.Paper> paper,
                      IntConsumer open, Runnable closed) {
+        NotebookAlphaXivMath math = new NotebookAlphaXivMath(host);
         LinearLayout body = column(host);
         int gap = dp(host, 16);
         body.setPadding(gap, gap, gap, gap);
@@ -54,6 +55,7 @@ final class NotebookAlphaXivSearch {
         owner.addOnAttachStateChangeListener(lifecycle);
         dialog.setOnDismissListener(ignored -> {
             owner.removeOnAttachStateChangeListener(lifecycle);
+            math.close();
             worker.shutdownNow();
             client.disconnect();
             if (host.isFinishing() || host.isDestroyed()) return;
@@ -90,6 +92,7 @@ final class NotebookAlphaXivSearch {
                                 TextView preview = label(host, match.text, 15);
                                 preview.setMaxLines(5);
                                 preview.setEllipsize(TextUtils.TruncateAt.END);
+                                math.typeset(preview);
                                 line.addView(preview);
                                 return line;
                             }

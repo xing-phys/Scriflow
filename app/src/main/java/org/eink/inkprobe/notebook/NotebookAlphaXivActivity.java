@@ -51,6 +51,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     private SharedPreferences preferences;
     NotebookAlphaXivUi ui;
     private NotebookAlphaXivPreviews previews;
+    private final NotebookAlphaXivMath math = new NotebookAlphaXivMath(this);
     private LinearLayout body, sidebar, explore, authors;
     private View divider;
     private boolean expanded;
@@ -207,6 +208,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         TextView view = label(this, title, size);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setAccessibilityHeading(true);
+        math.typeset(view);
         return view;
     }
 
@@ -242,8 +244,8 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     NotebookButton primary(String title, Runnable action) {
         NotebookButton button = button(this, title, action);
-        button.setBackground(ui.surface(Color.BLACK, Color.BLACK, 24));
-        button.setTextColor(Color.WHITE);
+        button.setBackground(ui.surface(Color.WHITE, Color.BLACK, 24));
+        button.setTextColor(Color.BLACK);
         return button;
     }
 
@@ -533,6 +535,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             preview.setLineSpacing(0, 1.23f);
             preview.setMaxLines(3);
             preview.setEllipsize(TextUtils.TruncateAt.END);
+            math.typeset(preview);
             entry.addView(preview);
         }
         if (copy != null || !item.thumbnailUrl().isEmpty()) {
@@ -582,7 +585,6 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         if (item.arxiv()) {
             NotebookButton read = primary("Read PDF", () -> openPdf(item, 0));
             NotebookIconDrawable glyph = ui.symbol(downloads.containsKey(item.id) ? Icon.OPEN_EBOOK : Icon.DOWNLOAD, 19);
-            glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
             read.setCompoundDrawablesRelative(glyph, null, null, null);
             read.setCompoundDrawablePadding(ui.dp(8));
             read.setPaddingRelative(ui.dp(18), 0, ui.dp(18), 0);
@@ -602,6 +604,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             space(article, ui.dp(10));
             TextView summary = label(this, item.summary, 17);
             summary.setLineSpacing(0, 1.24f);
+            math.typeset(summary);
             article.addView(summary);
         } else if (item.arxiv()) {
             article.addView(button(this, "Load abstract from arXiv", () -> {
@@ -639,6 +642,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         space(article, ui.dp(16));
         TextView content = label(this, text, 17);
         content.setLineSpacing(0, 1.2f);
+        math.typeset(content);
         article.addView(content);
     }
 
@@ -834,6 +838,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         cancel();
         if (dialog != null) { dialog.setOnDismissListener(null); dialog.dismiss(); }
         if (importing != null) importing.detach();
+        math.close();
         previews.close();
         worker.shutdownNow();
         super.onDestroy();
