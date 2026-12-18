@@ -15,6 +15,10 @@ final class NotebookDesktopLunarCalendar {
             this.solarTerm = solarTerm;
         }
 
+        String fullDate() {
+            return lunarDate.isEmpty() ? "" : yearName + " " + lunarDate;
+        }
+
         String occasions() {
             return solarTerm.equals("清明") ? festival : joinNames(festival, solarTerm);
         }

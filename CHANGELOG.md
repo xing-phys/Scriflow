@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.55.0-alpha.2 — Sleep clock typography (2026-12-18)
+
+- Match the desktop clock and calendar stickers in the sleep display and Settings preview.
+- Show Chinese lunar dates, festivals and solar terms using the separate clock and calendar calligraphy preferences.
+- Android versionCode 183.
+
 ## 0.55.0-alpha.1 — MatePad Paper sleep clock (2026-12-18)
 
 - Preview an analog clock, digital time without seconds and a monthly calendar in Settings → Desktop → Lock screen.

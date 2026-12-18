@@ -1,5 +1,6 @@
 package org.eink.inkprobe.notebook;
 
+import java.text.NumberFormat;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -10,7 +11,32 @@ import java.util.Locale;
 
 /** Minute-resolution, local civil time. No scheduler or device wakeup belongs to the clock. */
 final class NotebookSleepClock {
-    final String time, date, month;
+    final String time, weekday, period;
+    final LocalDate date;
+
+    // Reuse the whole month of annotations across minute ticks.
+    static final class Month {
+        final String[] numbers, lunarDays, occasions;
+        final boolean chalkNumbers;
+        final String lunarDate;
+
+        Month(LocalDate date, Locale locale) {
+            NumberFormat number = NumberFormat.getIntegerInstance(locale);
+            chalkNumbers = number.format(0).equals("0");
+            int length = date.lengthOfMonth();
+            numbers = new String[length];
+            lunarDays = new String[length];
+            occasions = new String[length];
+            for (int i = 0; i < length; i++) {
+                NotebookDesktopLunarCalendar.Day lunar = NotebookDesktopLunarCalendar.forDate(date.withDayOfMonth(i + 1));
+                numbers[i] = number.format(i + 1);
+                lunarDays[i] = lunar.dayLabel;
+                occasions[i] = lunar.occasions();
+            }
+            lunarDate = NotebookDesktopLunarCalendar.forDate(date).fullDate();
+        }
+    }
+
     final String[] weekdays = new String[7];
     final int today, days, firstCell;
     final float hourDegrees, minuteDegrees;
@@ -18,10 +44,9 @@ final class NotebookSleepClock {
     NotebookSleepClock(LocalDateTime now, Locale locale, boolean use24Hour) {
         LocalDate day = now.toLocalDate();
         time = now.format(DateTimeFormatter.ofPattern(use24Hour ? "HH:mm" : "h:mm", locale));
-        String label = day.format(DateTimeFormatter.ofPattern("EEEE  ·  d MMMM", locale));
-        if (!use24Hour) label += "  ·  " + now.format(DateTimeFormatter.ofPattern("a", locale));
-        date = label.toUpperCase(locale);
-        month = day.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale));
+        date = day;
+        weekday = day.getDayOfWeek().getDisplayName(TextStyle.FULL, locale);
+        period = use24Hour ? "" : now.format(DateTimeFormatter.ofPattern("a", locale));
         today = day.getDayOfMonth();
         days = day.lengthOfMonth();
         DayOfWeek start = WeekFields.of(locale).getFirstDayOfWeek();
