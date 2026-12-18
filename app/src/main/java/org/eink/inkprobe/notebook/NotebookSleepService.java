@@ -1,6 +1,8 @@
 package org.eink.inkprobe.notebook;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -9,9 +11,11 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.PowerManager;
+import android.util.Log;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import androidx.core.content.ContextCompat;
 import java.util.Locale;
 
 /** Passive artwork above the MatePad Paper firmware's Doze window. No input or unlock handling. */
@@ -20,10 +24,16 @@ public final class NotebookSleepService extends AccessibilityService implements 
     private PowerManager power;
     private WindowManager windows;
     private NotebookSleepView paper;
+    private AlarmManager alarms;
+    private PendingIntent minute;
+    private NotebookSleepTicker ticker;
     private int rotation;
+    private static final String MINUTE = "org.eink.inkprobe.SLEEP_CLOCK_MINUTE";
     private final BroadcastReceiver changes = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            refresh();
+            boolean alarm = MINUTE.equals(intent.getAction());
+            // A broadcast already in flight when the window closed must not reopen it.
+            if (!alarm || paper != null) refresh(alarm);
         }
     };
 
@@ -38,17 +48,31 @@ public final class NotebookSleepService extends AccessibilityService implements 
         windows = getSystemService(WindowManager.class);
         displays = getSystemService(DisplayManager.class);
         displays.registerDisplayListener(this, null);
-        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        alarms = getSystemService(AlarmManager.class);
+        Intent wake = new Intent(MINUTE).setPackage(getPackageName())
+            .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND);
+        minute = PendingIntent.getBroadcast(this, 0, wake, PendingIntent.FLAG_IMMUTABLE);
+        IntentFilter filter = NotebookSleepView.timeChanges();
+        filter.addAction(MINUTE);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
-        filter.addAction(Intent.ACTION_TIME_TICK);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_DATE_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        registerReceiver(changes, filter);
-        refresh();
+        filter.addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
+        ContextCompat.registerReceiver(this, changes, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        refresh(false);
     }
 
-    private void refresh() {
+    private void schedule(long at) {
+        // TIME_TICK and Handler callbacks cannot wake a suspended CPU. Use one silent
+        // wakeup for the visible clock, without waking the display or holding a wake lock.
+        try {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, minute);
+        } catch (SecurityException denied) {
+            Log.w("ScriflowSleep", "Exact clock alarm unavailable, using inexact delivery", denied);
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, minute);
+        }
+    }
+
+    private void refresh(boolean alarmDelivered) {
         if (displays == null) return;
         Display panel = displays.getDisplay(Display.DEFAULT_DISPLAY);
         if (panel == null) { hide(); return; }
@@ -59,10 +83,11 @@ public final class NotebookSleepService extends AccessibilityService implements 
             hide();
             return;
         }
-        if (paper != null) {
-            paper.update();
-            return;
-        }
+        if (paper == null) show();
+        if (ticker != null) ticker.refresh(System.currentTimeMillis(), alarmDelivered);
+    }
+
+    private void show() {
         WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -74,6 +99,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
         try {
             windows.addView(view, layout);
             paper = view;
+            ticker = new NotebookSleepTicker(view::update, this::schedule, () -> alarms.cancel(minute));
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException | SecurityException unavailable) {
             // A disconnected service or unavailable panel leaves the native sleep screen in place.
         }
@@ -81,13 +107,15 @@ public final class NotebookSleepService extends AccessibilityService implements 
 
     private void hide() {
         if (paper == null) return;
+        ticker.stop();
+        ticker = null;
         try { windows.removeViewImmediate(paper); }
         catch (IllegalArgumentException detached) { /* Window already removed on disconnect. */ }
         paper = null;
     }
 
-    @Override public void onDisplayChanged(int id) { if (id == Display.DEFAULT_DISPLAY) refresh(); }
-    @Override public void onDisplayAdded(int id) { }
+    @Override public void onDisplayChanged(int id) { if (id == Display.DEFAULT_DISPLAY) refresh(false); }
+    @Override public void onDisplayAdded(int id) { if (id == Display.DEFAULT_DISPLAY) refresh(false); }
     @Override public void onDisplayRemoved(int id) { if (id == Display.DEFAULT_DISPLAY) hide(); }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) { }
     @Override public void onInterrupt() { hide(); }
@@ -97,6 +125,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
         if (displays == null) return;
         displays.unregisterDisplayListener(this);
         unregisterReceiver(changes);
+        minute.cancel();
         displays = null;
     }
 

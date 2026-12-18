@@ -1,6 +1,9 @@
 package org.eink.inkprobe.notebook;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -8,7 +11,8 @@ import android.graphics.Picture;
 import android.graphics.Typeface;
 import android.text.format.DateFormat;
 import android.view.View;
-import java.time.LocalDateTime;
+import androidx.core.content.ContextCompat;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.eink.inkprobe.R;
@@ -19,8 +23,6 @@ final class NotebookSleepView extends View {
     private final Typeface digits = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface chalk, clockLunar, calendarLunar, festival;
     private final Picture mark, numerals;
-    private NotebookSleepClock.Month month;
-    private Locale locale;
     private String monthTitle, monthDay;
     private Typeface weekdayFace, monthFace;
     private final int rotation;
@@ -38,15 +40,35 @@ final class NotebookSleepView extends View {
         festival = font == 0 ? Typeface.DEFAULT_BOLD : calendarLunar;
         pen.setTextAlign(Paint.Align.CENTER);
         pen.setStrokeCap(Paint.Cap.ROUND);
-        update();
+        update(System.currentTimeMillis());
     }
 
-    void update() {
-        Locale current = getResources().getConfiguration().getLocales().get(0);
-        NotebookSleepClock next = new NotebookSleepClock(LocalDateTime.now(), current, DateFormat.is24HourFormat(getContext()));
-        if (clock == null || !next.date.equals(clock.date) || !current.equals(locale)) {
-            locale = current;
-            month = new NotebookSleepClock.Month(next.date, locale);
+    static IntentFilter timeChanges() {
+        IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_TICK);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_DATE_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_LOCALE_CHANGED);
+        return filter;
+    }
+
+    // Settings shows a live preview using ordinary broadcasts only.
+    void startPreview(android.app.Dialog dialog) {
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                update(System.currentTimeMillis());
+            }
+        };
+        ContextCompat.registerReceiver(getContext(), receiver, timeChanges(), ContextCompat.RECEIVER_NOT_EXPORTED);
+        dialog.setOnDismissListener(ignored -> getContext().unregisterReceiver(receiver));
+    }
+
+    void update(long now) {
+        Locale locale = getResources().getConfiguration().getLocales().get(0);
+        NotebookSleepClock next = NotebookSleepClock.at(now, ZoneId.systemDefault(), locale,
+            DateFormat.is24HourFormat(getContext()), clock);
+        if (next == clock) return;
+        if (clock == null || next.month != clock.month) {
             boolean english = "en".equals(locale.getLanguage());
             weekdayFace = english ? chalk : Typeface.create("serif", Typeface.BOLD);
             monthFace = english ? chalk : Typeface.DEFAULT_BOLD;
@@ -80,8 +102,8 @@ final class NotebookSleepView extends View {
         text(canvas, clock.weekday, x, baseline + 84, 64, weekdayFace, 740);
         String caption = clock.period.isEmpty() ? monthDay : monthDay + "  ·  " + clock.period;
         text(canvas, caption, x, baseline + 135, 34, Typeface.DEFAULT, 740);
-        String occasions = month.occasions[clock.today - 1];
-        String lunar = month.lunarDate + (occasions.isEmpty() ? "" : "   " + occasions);
+        String occasions = clock.month.occasions[clock.today - 1];
+        String lunar = clock.month.lunarDate + (occasions.isEmpty() ? "" : "   " + occasions);
         text(canvas, lunar, x, baseline + 207, 50, clockLunar, wide ? 780 : 1100);
         if (wide) line(canvas, 901, 185, 901, 1219, 2);
         else line(canvas, 255, 953, 1149, 953, 2);
@@ -125,6 +147,7 @@ final class NotebookSleepView extends View {
     }
 
     private void calendar(Canvas canvas, boolean wide) {
+        NotebookSleepClock.Month month = clock.month;
         int cx = wide ? 1385 : 702, y = wide ? 326 : 1060, dx = wide ? 119 : 144;
         int dy = Math.min(wide ? 145 : 113, (wide ? 762 : 570) / clock.rows());
         text(canvas, monthTitle, cx, y, 78, monthFace, 6.8f * dx);

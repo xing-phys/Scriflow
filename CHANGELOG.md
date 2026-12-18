@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.55.0-alpha.3 — Sleep clock updates (2026-12-18)
+
+- Request a brief CPU wakeup for the next minute while the MatePad sleep clock is visible. Cancel it on wake or dismissal.
+- Refresh the hands, digital time and calendar from the current local time, even after delayed delivery. The Settings preview also follows minute changes.
+- Deep idle can delay alarms. Physical E Ink refresh and battery use remain unverified.
+- Android versionCode 184.
+
 ## 0.55.0-alpha.2 — Sleep clock typography (2026-12-18)
 
 - Match the desktop clock and calendar stickers in the sleep display and Settings preview.

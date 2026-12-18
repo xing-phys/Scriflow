@@ -488,6 +488,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
                 NotebookSleepView sample = new NotebookSleepView(this, getWindowManager().getDefaultDisplay().getRotation());
                 sample.setContentDescription(getString(R.string.sleep_clock_dismiss));
                 sample.setOnClickListener(view -> preview.dismiss());
+                sample.startPreview(preview);
                 preview.setContentView(sample);
                 preview.show();
             })

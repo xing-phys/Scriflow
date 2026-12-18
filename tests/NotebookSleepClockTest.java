@@ -3,6 +3,7 @@ package org.eink.inkprobe.notebook;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.temporal.WeekFields;
 import java.util.Locale;
 
@@ -44,6 +45,63 @@ public final class NotebookSleepClockTest {
                 assert turns >= 0 && turns < 4 && (turns + panel) % 4 == lock;
             }
         }
-        System.out.println("Sleep clock passed minute, calendar, 12/24 hour and rotation checks.");
+        checkSleepUpdates();
+        System.out.println("Sleep clock passed alarm, rollover, late delivery, calendar, 12/24 hour and rotation checks.");
+    }
+
+    private static void checkSleepUpdates() {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        long midnight = LocalDate.of(2026, 2, 17).atStartOfDay(zone).toInstant().toEpochMilli();
+        class Display {
+            NotebookSleepClock clock;
+            int frames, alarms, cancels;
+            long pending;
+
+            void draw(long now) {
+                NotebookSleepClock next = NotebookSleepClock.at(now, zone, Locale.US, true, clock);
+                if (next != clock) frames++;
+                clock = next;
+            }
+            void set(long at) { pending = at; alarms++; }
+            void cancel() { pending = 0; cancels++; }
+        }
+        Display screen = new Display();
+        NotebookSleepTicker ticker = new NotebookSleepTicker(screen::draw, screen::set, screen::cancel);
+        ticker.refresh(midnight - 75000, false);
+        assert screen.pending == midnight - 60000 && screen.clock.time.equals("23:58");
+        assert screen.clock.month.occasions[15].equals("除夕");
+        NotebookSleepClock.Month before = screen.clock.month;
+        // No system ticks while suspended. Only the requested alarms drive these frames.
+        ticker.refresh(screen.pending, true);
+        assert screen.clock.time.equals("23:59") && screen.clock.month == before;
+        assert screen.pending == midnight && screen.frames == 2;
+        ticker.refresh(screen.pending + 37, true);
+        assert screen.clock.time.equals("00:00") && screen.clock.today == 17;
+        assert screen.clock.hourDegrees == 0 && screen.clock.minuteDegrees == 0;
+        assert screen.clock.month.lunarDate.equals("丙午 正月初一");
+        assert screen.clock.month.occasions[screen.clock.today - 1].equals("春节");
+        assert screen.pending == midnight + 60000;
+        ticker.refresh(midnight + 200, false);
+        assert screen.frames == 3 && screen.alarms == 3;
+
+        ticker.refresh(midnight + 9 * 60000 + 3210, true);
+        assert screen.clock.time.equals("00:09") && screen.clock.minuteDegrees == 54;
+        assert screen.pending == midnight + 10 * 60000 && screen.frames == 4;
+        // Changing the wall clock backwards must replace the later alarm.
+        ticker.refresh(midnight - 1, false);
+        assert screen.pending == midnight && screen.clock.time.equals("23:59");
+        ticker.refresh(midnight - 1, true);
+        assert screen.pending == midnight && screen.alarms == 6 && screen.frames == 5;
+        ticker.stop();
+        ticker.stop();
+        ticker.refresh(midnight, true);
+        assert screen.cancels == 1 && screen.pending == 0 && screen.frames == 5 && screen.alarms == 6;
+
+        long newYear = LocalDate.of(2027, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli();
+        NotebookSleepClock east = NotebookSleepClock.at(newYear, zone, Locale.US, true, screen.clock);
+        NotebookSleepClock west = NotebookSleepClock.at(newYear, ZoneId.of("UTC"), Locale.US, true, east);
+        assert east.today == 1 && east.month.occasions[0].equals("元旦");
+        assert west.today == 31 && west.time.equals("16:00") && west.date.getYear() == 2026;
+        assert NotebookSleepClock.at(newYear, zone, Locale.US, false, east).time.equals("12:00");
     }
 }

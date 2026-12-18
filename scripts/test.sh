@@ -19,7 +19,8 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaTime.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookHandwritingCandidates.java tests/NotebookHandwritingCandidatesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookReleaseVersion.java tests/NotebookReleaseVersionTest.java \
-  app/src/main/java/org/eink/inkprobe/notebook/NotebookSleepClock.java tests/NotebookSleepClockTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookSleepClock.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookSleepTicker.java tests/NotebookSleepClockTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookDesktopLunarCalendar.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookDesktopLunarTable.java tests/NotebookDesktopLunarCalendarTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookUpdateSource.java tests/NotebookUpdateSourceTest.java \

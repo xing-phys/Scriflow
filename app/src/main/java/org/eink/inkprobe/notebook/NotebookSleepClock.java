@@ -2,10 +2,13 @@ package org.eink.inkprobe.notebook;
 
 import java.text.NumberFormat;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.WeekFields;
 import java.util.Locale;
 
@@ -13,6 +16,10 @@ import java.util.Locale;
 final class NotebookSleepClock {
     final String time, weekday, period;
     final LocalDate date;
+    final Month month;
+    private final LocalDateTime minute;
+    private final Locale locale;
+    private final boolean use24Hour;
 
     // Reuse the whole month of annotations across minute ticks.
     static final class Month {
@@ -41,8 +48,24 @@ final class NotebookSleepClock {
     final int today, days, firstCell;
     final float hourDegrees, minuteDegrees;
 
+    // The alarm and Android time broadcasts can arrive together. Reuse the
+    // rendered minute and only rebuild the calendar on a date or locale change.
+    static NotebookSleepClock at(long millis, ZoneId zone, Locale locale, boolean use24Hour, NotebookSleepClock old) {
+        LocalDateTime now = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone).truncatedTo(ChronoUnit.MINUTES);
+        if (old != null && now.equals(old.minute) && locale.equals(old.locale) && use24Hour == old.use24Hour) return old;
+        return new NotebookSleepClock(now, locale, use24Hour, old);
+    }
+
     NotebookSleepClock(LocalDateTime now, Locale locale, boolean use24Hour) {
+        this(now, locale, use24Hour, null);
+    }
+
+    private NotebookSleepClock(LocalDateTime now, Locale locale, boolean use24Hour, NotebookSleepClock old) {
+        minute = now.truncatedTo(ChronoUnit.MINUTES);
+        this.locale = locale;
+        this.use24Hour = use24Hour;
         LocalDate day = now.toLocalDate();
+        month = old != null && day.equals(old.date) && locale.equals(old.locale) ? old.month : new Month(day, locale);
         time = now.format(DateTimeFormatter.ofPattern(use24Hour ? "HH:mm" : "h:mm", locale));
         date = day;
         weekday = day.getDayOfWeek().getDisplayName(TextStyle.FULL, locale);

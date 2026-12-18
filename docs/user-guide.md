@@ -11,7 +11,7 @@ do not support. Physical checks of this exact APK remain pending.
 
 ## Sleep clock on MatePad Paper
 
-In 0.55.0-alpha.1, open **Settings → Desktop → Lock screen → Preview** to
+Open **Settings → Desktop → Lock screen → Preview** to
 see the clock and calendar. Tap the preview to close it. The desktop clock
 still shows seconds. The sleep clock uses the tablet’s 12- or 24-hour format,
 omits seconds and highlights today in the monthly calendar.
@@ -22,10 +22,15 @@ service is unnecessary. Turn off the sleep clock in the same place to return
 to the standard Huawei display. The clock does not replace your wallpaper
 or change how you unlock the tablet.
 
-The clock targets the MatePad Paper’s low-power Doze screen. It uses the
-orientation at sleep and listens for Android time changes. It does not wake
-the tablet to refresh the time. Updates may be delayed if the firmware
-suspends the app. A fully powered-off screen cannot receive updates.
+The clock keeps the orientation at sleep. Starting in 0.55.0-alpha.3, while
+the sleep clock is visible, Scriflow asks Android to briefly wake the CPU at
+the next minute boundary. It cancels the request on wake or when the clock
+closes. The Settings preview uses ordinary time broadcasts only.
+
+Minute updates can increase standby battery use. In deep idle, Android or
+Huawei firmware may delay updates for several minutes. The next update reads
+the current local time and date, including the lunar date and festivals. A
+fully powered-off screen cannot receive updates.
 
 ## Agenda and To-do
 
