@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.1 — alphaXiv papers (2026-12-18)
+
+- Replace the New note shortcut on Home with alphaXiv. Use **Notebooks → +** to create a notebook.
+- Connect with an encrypted alphaXiv MCP key to browse For You, Hot and My library. View public arXiv abstracts, read extracted text where available or open the full website.
+- Save public arXiv PDFs as local notebooks. Opening a paper again reuses its annotated copy. The integration makes no changes to your alphaXiv account.
+- Android versionCode 185. Signed-in account and physical MatePad Paper checks are pending.
+
 ## 0.55.0-alpha.3 — Sleep clock updates (2026-12-18)
 
 - Request a brief CPU wakeup for the next minute while the MatePad sleep clock is visible. Cancel it on wake or dismissal.

@@ -5,7 +5,8 @@
     <string name="desktop_home">Home</string>
     <string name="desktop_bookshelf">Notebooks</string>
     <string name="desktop_return_home">Return to Scriflow Home</string>
-    <string name="desktop_new_note">New note</string>
+    <string name="desktop_alphaxiv">alphaXiv</string>
+    <string name="alphaxiv_checking_key">Checking your key…</string>
     <string name="desktop_ebooks">Ebooks</string>
     <string name="desktop_import_ebook">Import ebook</string>
     <string name="desktop_hide_recents">Hide Scriflow in Recent apps</string>
@@ -52,7 +53,6 @@
     <string name="desktop_recent_notes_empty">Open a notebook to see it here.</string>
     <string name="desktop_recent_ebooks_empty">Open an ebook to see it here.</string>
     <string name="desktop_note_unavailable">This notebook is unavailable.</string>
-    <string name="desktop_note_create_failed">Couldn’t create a notebook.</string>
     <string name="desktop_calendar_previous">Previous month</string>
     <string name="desktop_calendar_next">Next month</string>
     <string name="desktop_calendar_today">Today</string>

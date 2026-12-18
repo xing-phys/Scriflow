@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Execute production AI protocol, transport, durable history, and lifecycle code without paid API requests.
+# Exercise AI and alphaXiv transports, credentials and history with the same host-side org.json dependency.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -17,6 +17,10 @@ javac -encoding UTF-8 -source 8 -target 8 -cp "$JSON" -d build/ai-tests \
   tests/ai-support/android/security/keystore/KeyProperties.java tests/ai-support/android/security/keystore/KeyGenParameterSpec.java \
   tests/ai-support/android/util/Base64.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiConfig.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookCredentials.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXiv.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXivClient.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookPdfCopy.java tests/NotebookAlphaXivTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiSettings.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiModel.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiModelLibrary.java \
@@ -34,3 +38,4 @@ java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiModelsT
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiSettingsTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiStreamingTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiUnifiedTest
+java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAlphaXivTest

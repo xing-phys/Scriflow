@@ -2,19 +2,13 @@ package org.eink.inkprobe.notebook;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
-import android.util.Base64;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.*;
+import java.security.GeneralSecurityException;
 import java.util.*;
-import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
 
 /** Credentials stay encrypted with an app-owned Android Keystore key, outside note backups. */
 final class NotebookAiSettings {
-    private static final String ALIAS="scriflow-ai-credentials-v1";
+    private static final NotebookCredentials KEYS = new NotebookCredentials("scriflow-ai-credentials-v1");
     static final class Profile {
         final String id, name;
         final NotebookAiConfig.Provider provider;
@@ -289,10 +283,7 @@ final class NotebookAiSettings {
         if(selected!=null)editor.putString(libraryKey(profile,config.baseUrl),NotebookAiModelLibrary.encode(selected));
         if(catalog!=null)editor.putString("catalog."+libraryKey(profile,config.baseUrl),NotebookAiModelLibrary.encodeCatalog(catalog));
         if (!config.apiKey.isEmpty()) {
-            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE,key());
-            cipher.updateAAD(profile.id.getBytes(StandardCharsets.UTF_8));
-            byte[] encrypted=cipher.doFinal(config.apiKey.getBytes(StandardCharsets.UTF_8));
-            editor.putString(prefix(profile)+".key",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(encrypted,Base64.NO_WRAP));
+            editor.putString(prefix(profile)+".key", KEYS.encrypt(profile.id, config.apiKey));
         }
         if (!editor.commit()) throw new IOException("Could not save AI settings. Try again.");
     }
@@ -305,23 +296,6 @@ final class NotebookAiSettings {
         if (!editor.commit()) throw new IOException("Could not remove the saved API key");
     }
     private static String decrypt(Context context,Profile profile) throws GeneralSecurityException,IOException {
-        String stored=prefs(context).getString(prefix(profile)+".key",""); if (stored.isEmpty()) return "";
-        try {
-            String[] parts=stored.split(":",-1); if (parts.length!=2) throw new GeneralSecurityException("Invalid credential");
-            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)));
-            cipher.updateAAD(profile.id.getBytes(StandardCharsets.UTF_8));
-            return new String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException error) { throw new GeneralSecurityException("Cannot unlock the saved API key",error); }
-    }
-    private static synchronized javax.crypto.SecretKey key() throws GeneralSecurityException,IOException {
-        KeyStore store=KeyStore.getInstance("AndroidKeyStore"); store.load(null);
-        if (!store.containsAlias(ALIAS)) {
-            KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
-            generator.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build());
-            return generator.generateKey();
-        }
-        return (javax.crypto.SecretKey)store.getKey(ALIAS,null);
+        return KEYS.decrypt(profile.id, prefs(context).getString(prefix(profile)+".key",""));
     }
 }

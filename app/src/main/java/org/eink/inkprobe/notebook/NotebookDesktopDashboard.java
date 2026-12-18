@@ -384,7 +384,8 @@ final class NotebookDesktopDashboard extends LinearLayout {
     private View shortcuts() {
         View library = shortcut(R.string.desktop_bookshelf, R.drawable.desktop_notes,
             () -> host.openTool(NotebookLibraryActivity.class));
-        View newNote = shortcut(R.string.desktop_new_note, R.drawable.desktop_new_note, host::newNote);
+        View papers = shortcut(R.string.desktop_alphaxiv, R.drawable.desktop_alphaxiv,
+            () -> host.openTool(NotebookAlphaXivActivity.class));
         View books = shortcut(R.string.desktop_ebooks, R.drawable.desktop_ebooks,
             () -> host.openTool(NotebookEbookLibraryActivity.class));
         View browser = shortcut(R.string.desktop_browser, R.drawable.desktop_browser,
@@ -398,11 +399,11 @@ final class NotebookDesktopDashboard extends LinearLayout {
         chats.setOnLongClickListener(view -> { host.openChatChooser(view); return true; });
         View settings = shortcut(R.string.desktop_app_settings, R.drawable.desktop_settings,
             () -> host.openTool(NotebookSettingsActivity.class));
-        View[] buttons = {library, newNote, books, browser, files, websites, chats, settings};
+        View[] buttons = {library, papers, books, browser, files, websites, chats, settings};
         if (landscape) return columnOfShortcuts(buttons);
         if (singlePortraitShortcutRow) return rowOfShortcuts(buttons);
         LinearLayout strip = ui.column();
-        strip.addView(rowOfShortcuts(library, newNote, books, browser));
+        strip.addView(rowOfShortcuts(library, papers, books, browser));
         LinearLayout.LayoutParams spacing = new LinearLayout.LayoutParams(-1, -2);
         spacing.topMargin = ui.dp(SHORTCUT_GAP);
         strip.addView(rowOfShortcuts(files, websites, chats, settings), spacing);

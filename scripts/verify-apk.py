@@ -31,7 +31,7 @@ PDF_IMPORT = PACKAGE + '.notebook.NotebookPdfImportActivity'
 EBOOK_IMPORT = PACKAGE + '.notebook.NotebookEbookImportActivity'
 NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
     'NotebookLibraryActivity', 'NotebookDesktopActivity', 'NotebookActivity', 'NotebookAiActivity', 'NotebookSettingsActivity',
-    'NotebookBrowserActivity', 'NotebookWebsitesActivity', 'NotebookBrowserBookmarksActivity',
+    'NotebookBrowserActivity', 'NotebookWebsitesActivity', 'NotebookBrowserBookmarksActivity', 'NotebookAlphaXivActivity',
     'NotebookBrowserHistoryActivity', 'NotebookBrowserDataActivity', 'NotebookFilesActivity',
     'NotebookEbookActivity', 'NotebookEbookLibraryActivity', 'NotebookEbookImportActivity',
     'NotebookPdfExportActivity', 'NotebookPdfImportActivity', 'NotebookShareActivity')}

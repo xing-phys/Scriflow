@@ -24,6 +24,14 @@ public final class NotebookAiSettingsTest {
         NotebookAiSettings.save(context,legacy,"OpenAI",legacy.provider.baseUrl,oldModel.id,"legacy-secret",Collections.singletonList(oldModel),null);
         check(NotebookAiSettings.apiKey(context,legacy).equals("legacy-secret"),"legacy provider credentials remain readable");
         check(!context.preferences.values.toString().contains("legacy-secret"),"preferences do not contain the plaintext credential");
+        NotebookCredentials papers = new NotebookCredentials("scriflow-alphaxiv-v1");
+        String encrypted = papers.encrypt("mcp", "alpha-secret");
+        check(!encrypted.contains("alpha-secret") && papers.decrypt("mcp", encrypted).equals("alpha-secret"),
+            "alphaXiv key is encrypted and can be reopened");
+        try {
+            new NotebookCredentials("scriflow-ai-credentials-v1").decrypt("mcp", encrypted);
+            throw new AssertionError("credential moved between services");
+        } catch (GeneralSecurityException expected) { /* separate Keystore aliases */ }
         NotebookAiSettings.Profile one=NotebookAiSettings.addProfile(context,NotebookAiConfig.Provider.CUSTOM,"Institute A");
         NotebookAiSettings.Profile two=NotebookAiSettings.addProfile(context,NotebookAiConfig.Provider.CUSTOM,"Institute B");
         String url="https://ai.example/v1";NotebookAiModel modelA=new NotebookAiModel("model-a"),modelB=new NotebookAiModel("model-b");

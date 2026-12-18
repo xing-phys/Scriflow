@@ -178,12 +178,14 @@ final class NotebookSession {
             (page, error) -> callback.complete(selected[0], error));
     }
     void list(Callback callback) { submit(() -> { prepareInitialPaper(); document.loadCatalog(); }, callback, false); }
-    void openNotebook(int id, Callback callback) { openNotebook(id, true, callback); }
-    private void openNotebook(int id, boolean record, Callback callback) {
+    void openNotebook(int id, Callback callback) { openNotebook(id, 0, callback); }
+    void openNotebook(int id, long expectedGeneration, Callback callback) {
         submit(() -> {
+            if (expectedGeneration != 0 && notebookGeneration(id) != expectedGeneration)
+                throw new NotebookLibrary.NotebookUnavailableException("That copy is no longer on the bookshelf.");
             // Preserve the disk consistency barrier even when the same book reopens.
             document.openNotebook(id);
-            if (record) markOpened(id);
+            markOpened(id);
             if (navigationBook != id) {
                 windowIds = Collections.emptyList();
                 navigationBook = 0;
@@ -481,15 +483,27 @@ final class NotebookSession {
     }
 
     void importBackup(NotebookBackup.Restored restored, TransferCallback callback) {
+        importBackup(restored, (id, identity, error) -> callback.complete(error));
+    }
+
+    interface ImportedCallback { void complete(int id, long identity, IOException error); }
+
+    void importBackup(NotebookBackup.Restored restored, ImportedCallback callback) {
+        // Snapshot the imported book on the writer. Another task can change the current book
+        // or reuse a deleted slot before the completion runs on the UI thread.
+        int[] imported = new int[1];
+        long[] identity = new long[1];
         submit(() -> {
             try {
                 document.loadCatalog(); reserveNotebookGeneration(document.availableNotebookId()); document.importNotebook(restored); document.load();
+                imported[0] = document.notebookId();
+                identity[0] = notebookGeneration(imported[0]);
                 windowIds = Collections.emptyList(); navigationBook = 0;
             } catch (OutOfMemoryError error) {
                 // A restore intent/directory may already have been published. Preserve it for normal library recovery.
                 throw new IOException("Import ran out of memory. Check the library before trying the file again.", error);
             }
-        }, (page, error) -> callback.complete(error));
+        }, (page, error) -> callback.complete(imported[0], identity[0], error));
     }
 
     /** Immutable source handoff; neither native replay nor PDF compression holds the writer. */

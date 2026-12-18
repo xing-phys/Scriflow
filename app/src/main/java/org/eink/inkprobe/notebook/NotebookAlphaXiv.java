@@ -1,0 +1,190 @@
+package org.eink.inkprobe.notebook;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import javax.xml.parsers.SAXParserFactory;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.xml.sax.Attributes;
+import org.xml.sax.helpers.DefaultHandler;
+
+/** Typed views of alphaXiv's read-only feed and library results. Never follow links supplied by a tool. */
+final class NotebookAlphaXiv {
+    enum Tab {
+        FOR_YOU("For You", "get_for_you_feed"), HOT("Hot", "get_hot_feed"), LIBRARY("My library", "list_library");
+        final String title, tool;
+        Tab(String title, String tool) { this.title = title; this.tool = tool; }
+    }
+
+    static final String SITE = "https://www.alphaxiv.org";
+    private static final Pattern ARXIV = Pattern.compile(
+        "(?:[0-9]{4}\\.[0-9]{4,5}|[a-zA-Z][a-zA-Z.-]{0,30}/[0-9]{7})(?:v[1-9][0-9]*)?");
+    private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199}(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,199})*");
+
+    static final class Paper {
+        final String id;
+        final boolean upload;
+        String title, date, authors = "", summary = "";
+
+        Paper(JSONObject item, boolean privateFolder) throws JSONException {
+            id = field(item, "universal_paper_id", "paper_id", "id");
+            if (id.length() > 512 || !ID.matcher(id).matches()) throw new JSONException("Invalid paper ID");
+            title = field(item, "title");
+            date = field(item, "publication_date", "published_at", "published").split("T", 2)[0];
+            String kind = field(item, "type", "paper_type", "source");
+            upload = privateFolder || item.optBoolean("is_private") || item.optBoolean("is_upload")
+                || item.optBoolean("is_uploaded") || item.optBoolean("is_user_uploaded") || !item.optBoolean("is_public", true)
+                || "private".equalsIgnoreCase(kind) || "upload".equalsIgnoreCase(kind);
+        }
+
+        Paper(Paper source) {
+            id = source.id;
+            upload = source.upload;
+            copyDetails(source);
+        }
+
+        void copyDetails(Paper source) {
+            title = source.title;
+            date = source.date;
+            authors = source.authors;
+            summary = source.summary;
+        }
+
+        boolean arxiv() { return !upload && ARXIV.matcher(id).matches(); }
+        String label() { return title.isEmpty() ? id : title; }
+        String url() { return SITE + "/abs/" + id; }
+        String reference() {
+            return (upload ? "Private upload" : arxiv() ? "arXiv " + id : "alphaXiv")
+                + (date.isEmpty() ? "" : "  ·  " + date);
+        }
+    }
+
+    static final class Folder {
+        final String name;
+        final List<Paper> papers;
+        final int total;
+        final boolean truncated;
+
+        Folder(JSONObject item) throws JSONException {
+            name = item.getString("name");
+            String type = field(item, "type", "folder_type");
+            papers = papers(item.getJSONArray("papers"),
+                type.equalsIgnoreCase("private_papers") || type.equalsIgnoreCase("private-papers"));
+            total = item.optInt("paper_count", papers.size());
+            truncated = item.optBoolean("papers_truncated") || total > papers.size();
+        }
+    }
+
+    static final class Page {
+        final List<Folder> folders = new ArrayList<>();
+        final List<Paper> papers = new ArrayList<>();
+        int skipped;
+        boolean incomplete;
+
+        Page(Tab tab, Object data) throws JSONException {
+            if (tab == Tab.LIBRARY) {
+                JSONArray items = data instanceof JSONArray ? (JSONArray) data : ((JSONObject) data).getJSONArray("folders");
+                for (int i = 0; i < items.length(); i++) {
+                    try {
+                        JSONObject item = items.getJSONObject(i);
+                        Folder folder = new Folder(item);
+                        folders.add(folder);
+                        skipped += item.getJSONArray("papers").length() - folder.papers.size();
+                    } catch (JSONException malformed) { skipped++; }
+                }
+                if (items.length() > 0 && folders.isEmpty()) throw new JSONException("No readable folders");
+            } else {
+                JSONArray items = ((JSONObject) data).getJSONArray("papers");
+                papers.addAll(papers(items, false));
+                skipped = items.length() - papers.size();
+            }
+        }
+    }
+
+    private static List<Paper> papers(JSONArray items, boolean privateFolder) throws JSONException {
+        List<Paper> papers = new ArrayList<>();
+        for (int i = 0; i < items.length(); i++) {
+            try { papers.add(new Paper(items.getJSONObject(i), privateFolder)); }
+            catch (JSONException invalid) { /* Keep the other papers and report the skipped count. */ }
+        }
+        if (items.length() > 0 && papers.isEmpty()) throw new JSONException("No readable paper IDs");
+        return papers;
+    }
+
+    private static String field(JSONObject object, String... names) {
+        for (String name : names) {
+            Object value = object.opt(name);
+            if (value instanceof String && !((String) value).trim().isEmpty()) return ((String) value).trim();
+        }
+        return "";
+    }
+
+    /** Query only the public arXiv identifiers in this feed, once and in a single batch. */
+    static String metadataUrl(List<Paper> papers) {
+        List<String> ids = new ArrayList<>();
+        for (Paper paper : papers) if (paper.arxiv()) ids.add(paper.id);
+        if (ids.isEmpty()) return "";
+        return "https://export.arxiv.org/api/query?id_list=" + String.join(",", ids) + "&max_results=" + ids.size();
+    }
+
+    /** The Atom feed may be reordered and normally adds a version suffix to unversioned IDs. */
+    static void metadata(String xml, List<Paper> papers) throws IOException {
+        if (xml.contains("<!DOCTYPE")) throw new IOException("Unexpected document type");
+        Map<String, Paper> requested = new LinkedHashMap<>();
+        for (Paper paper : papers) if (paper.arxiv()) requested.put(paper.id, paper);
+        try {
+            SAXParserFactory factory = SAXParserFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.newSAXParser().parse(new org.xml.sax.InputSource(new StringReader(xml)), new DefaultHandler() {
+                final StringBuilder text = new StringBuilder();
+                String id, title, published, summary;
+                final List<String> authors = new ArrayList<>();
+                boolean author;
+
+                @Override public void startElement(String ns, String name, String tag, Attributes attrs) {
+                    text.setLength(0);
+                    if ("entry".equals(name)) {
+                        id = title = published = summary = "";
+                        authors.clear();
+                    } else if ("author".equals(name)) author = true;
+                }
+
+                @Override public void characters(char[] chars, int start, int length) { text.append(chars, start, length); }
+
+                @Override public void endElement(String ns, String name, String tag) {
+                    if (id == null) return;
+                    String value = text.toString().trim().replaceAll("\\s+", " ");
+                    switch (name) {
+                        case "id": id = value.replaceFirst("^https?://arxiv\\.org/abs/", ""); break;
+                        case "title": title = value; break;
+                        case "summary": summary = value; break;
+                        case "published": published = value.split("T", 2)[0]; break;
+                        case "name": if (author) authors.add(value); break;
+                        case "author": author = false; break;
+                        case "entry":
+                            Paper paper = requested.get(id);
+                            if (paper == null) paper = requested.get(id.replaceFirst("v[0-9]+$", ""));
+                            if (paper != null) {
+                                if (!title.isEmpty()) paper.title = title;
+                                paper.authors = String.join(", ", authors);
+                                paper.date = published;
+                                paper.summary = summary;
+                            }
+                            id = null;
+                            break;
+                    }
+                }
+            });
+        } catch (org.xml.sax.SAXException | javax.xml.parsers.ParserConfigurationException error) {
+            throw new IOException("Cannot read arXiv metadata", error);
+        }
+    }
+
+    private NotebookAlphaXiv() { }
+}

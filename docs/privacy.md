@@ -9,6 +9,21 @@ Markdown rendering do not make network requests. The optional
 Optional [Screen cast](screen-cast.md) serves the visible Scriflow screen to
 password-authorized browsers on the connected Wi-Fi while casting is on.
 
+## alphaXiv
+
+Connecting is optional. Scriflow encrypts your API key using a separate Android Keystore key and
+sends it only to [alphaXiv’s MCP endpoint](https://www.alphaxiv.org/docs/mcp) over HTTPS.
+Scriflow requests feeds, library folders and paper text. It never writes to your account or uploads
+your notebooks or annotations. The key itself may authorize additional operations. To disconnect,
+use **alphaXiv → Connection settings → Remove key**. Revoke the key in alphaXiv settings to invalidate it.
+
+Opening the connected screen loads For You. Scriflow sends public arXiv IDs from the feeds to
+the [arXiv API](https://info.arxiv.org/help/api/user-manual.html) to retrieve titles, authors and abstracts.
+Library papers are looked up on arXiv only when you request an abstract or a public PDF.
+Lists and extracted text are held in memory. Downloaded PDFs become local notebooks,
+with a local association between the notebook and the arXiv ID for reopening.
+Opening website links uses the normal browser history, cookies and sign-in session.
+
 ## Wi-Fi Sharing
 
 Wi-Fi Sharing starts from its own panel and listens on the tablet’s connected

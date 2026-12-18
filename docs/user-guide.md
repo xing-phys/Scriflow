@@ -9,6 +9,26 @@ This guide follows alpha prerelease **0.43.0-alpha.2**; the published stable rel
 individually sized Markdown uses format 9. Older APKs cannot read formats they
 do not support. Physical checks of this exact APK remain pending.
 
+## Reading alphaXiv papers
+
+Starting in **0.56.0-alpha.1**, tap **alphaXiv** on Scriflow Home. This replaces the New note
+shortcut. You can still make a note with **Notebooks → +**.
+
+1. Tap **Open alphaXiv settings**. Sign in, go to **Settings → MCP/API** and create a key for Scriflow.
+2. Copy the key, return to Scriflow and tap **Enter API key**. Paste just the key and tap **Connect**.
+3. Browse your first 30 **For You** recommendations or the **Hot** feed. Tap **My library** to open a folder.
+   The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) returns the 50 most recently published papers per folder.
+   Tap **Full library** for older entries. Browser pages may require a separate sign-in.
+4. Tap a paper to read the abstract when available. **Read PDF** imports a public arXiv PDF into **Notebooks**.
+   Reopen it there offline, or choose **Read PDF** again to return to the same local copy.
+   If you moved it to Trash, restore it to recover your annotations. To return to the paper list from the reader, press Back twice.
+5. **Read text** requests extracted text from alphaXiv. Availability depends on the paper and account quota.
+   For a private upload, blog or other entry without a public arXiv PDF, you can also use **Open on alphaXiv**.
+
+Tap the refresh icon to reload the selected tab. If a title could not be retrieved, its paper ID still opens
+the details. The gear opens **Connection settings** to replace or remove the key.
+Removing the key leaves local notebooks in place. See [privacy and local storage](privacy.md#alphaxiv).
+
 ## Sleep clock on MatePad Paper
 
 Open **Settings → Desktop → Lock screen → Preview** to

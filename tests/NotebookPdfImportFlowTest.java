@@ -102,14 +102,19 @@ public final class NotebookPdfImportFlowTest {
             "package org.eink.inkprobe.notebook;import java.io.*;import java.util.*;",
             "public class PdfImportPublicationFixture {",
             "interface Operation {void run()throws IOException;}interface Callback {void complete(Object page,IOException error);}interface TransferCallback {void complete(IOException error);}",
-            "static class Document {boolean recovery=true;boolean fatal;int availableNotebookId(){return 1;}void loadCatalog(){}void importNotebook(NotebookBackup.Restored restored){if(fatal)throw new LinkageError();throw new OutOfMemoryError(\"publication allocation\");}void load(){}}",
-            "void reserveNotebookGeneration(int id){}",
+            "static class Document {boolean recovery=true;boolean fatal,success;int current=1;int availableNotebookId(){return 1;}int notebookId(){return current;}void loadCatalog(){}void importNotebook(NotebookBackup.Restored restored){if(fatal)throw new LinkageError();if(!success)throw new OutOfMemoryError(\"publication allocation\");}void load(){}}",
+            "long generation=7;void reserveNotebookGeneration(int id){}long notebookGeneration(int id){return generation;}",
             "final Document document=new Document();List<Integer> windowIds=Arrays.asList(1);int navigationBook=1;",
-            "void submit(Operation operation,Callback callback){try{operation.run();callback.complete(null,null);}catch(IOException error){callback.complete(null,error);}}",
-            method(source,"void importBackup("),
-            "public static void run(){PdfImportPublicationFixture f=new PdfImportPublicationFixture();IOException[] result={null};f.importBackup(null,error->result[0]=error);if(result[0]==null||!(result[0].getCause() instanceof OutOfMemoryError)||!f.document.recovery)throw new AssertionError(\"publication OOM must return error and preserve recovery ownership\");f.document.fatal=true;boolean propagated=false;try{f.importBackup(null,error->{});}catch(LinkageError expected){propagated=true;}if(!propagated)throw new AssertionError(\"non-memory fatal publication failure swallowed\");}","}");
+            "void submit(Operation operation,Callback callback){try{operation.run();document.current=2;generation++;callback.complete(null,null);}catch(IOException error){callback.complete(null,error);}}",
+            method(source,"interface ImportedCallback"),
+            method(source,"void importBackup(NotebookBackup.Restored restored, TransferCallback"),
+            method(source,"void importBackup(NotebookBackup.Restored restored, ImportedCallback"),
+            "static void importedIdentity(){PdfImportPublicationFixture f=new PdfImportPublicationFixture();f.document.success=true;boolean[] called={false};",
+            "f.importBackup(null,(id,identity,error)->{called[0]=true;if(error!=null||id!=1||identity!=7)throw new AssertionError(\"import must keep the writer's original notebook and generation after the selected notebook changes\");});",
+            "if(!called[0])throw new AssertionError(\"missing import callback\");}",
+            "public static void run(){importedIdentity();PdfImportPublicationFixture f=new PdfImportPublicationFixture();IOException[] result={null};f.importBackup(null,error->result[0]=error);if(result[0]==null||!(result[0].getCause() instanceof OutOfMemoryError)||!f.document.recovery)throw new AssertionError(\"publication OOM must return error and preserve recovery ownership\");f.document.fatal=true;boolean propagated=false;try{f.importBackup(null,error->{});}catch(LinkageError expected){propagated=true;}if(!propagated)throw new AssertionError(\"non-memory fatal publication failure swallowed\");}","}");
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.PdfImportPublicationFixture",fixture);
-        assertions += 2;
+        assertions += 3;
     }
     private static String read(String name)throws Exception{return new String(Files.readAllBytes(new File("app/src/main/java/org/eink/inkprobe/notebook/"+name+".java").toPath()),StandardCharsets.UTF_8);}
     private static String method(String source,String signature){return NotebookWorkspaceActivationTest.method(source,signature).replace("android.content.ActivityNotFoundException", "PickerUnavailable");}

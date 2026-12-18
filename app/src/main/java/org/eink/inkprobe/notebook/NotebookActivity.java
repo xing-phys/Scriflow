@@ -4538,7 +4538,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (selectionOutline != null && canEdit()) {
             pauseForEdit(); clearSelection(); editing = false; installViewport(); return;
         }
-        if (!independentAi) NotebookDesktopTasks.backToShelf(this, NotebookLibraryActivity.class);
+        if (!isTaskRoot() && NotebookAlphaXivActivity.class.getName().equals(getIntent().getStringExtra(NotebookDesktopTasks.SHELF_PARENT))) {
+            finish(); overridePendingTransition(0, 0);
+        } else if (!independentAi) NotebookDesktopTasks.backToShelf(this, NotebookLibraryActivity.class);
         else { super.onBackPressed(); overridePendingTransition(0, 0); }
     }
 }

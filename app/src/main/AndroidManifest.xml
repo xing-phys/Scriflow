@@ -49,6 +49,9 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind"
             android:taskAffinity="${applicationId}.ai" />
+        <activity android:name=".notebook.NotebookAlphaXivActivity" android:exported="false" android:screenOrientation="behind"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:taskAffinity="${applicationId}.alphaxiv" />
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->
         <activity android:name=".notebook.NotebookBrowserActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:taskAffinity="${applicationId}.browser" />

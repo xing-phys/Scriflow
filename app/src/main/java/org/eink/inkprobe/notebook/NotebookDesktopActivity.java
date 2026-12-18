@@ -25,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.Consumer;
 import org.eink.inkprobe.R;
 
 /** The system Home task. Scriflow tools open in the regular app task. */
@@ -263,24 +262,15 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     }
 
     void openRecentNote(int id) {
-        openNote(callback -> NotebookSession.get(this).openNotebook(id, callback), R.string.desktop_note_unavailable);
-    }
-
-    void newNote() {
-        openNote(callback -> NotebookSession.get(this).createNotebook(NotebookDefaultName.now(), callback),
-            R.string.desktop_note_create_failed);
-    }
-
-    private void openNote(Consumer<NotebookSession.Callback> requestNote, int failureMessage) {
         if (!foreground || page != Page.HOME || openingNote) return;
         openingNote = true;
         int request = ++noteRequest;
-        requestNote.accept((note, error) -> {
+        NotebookSession.get(this).openNotebook(id, (note, error) -> {
             if (request != noteRequest) return;
             openingNote = false;
             if (error == null) openTool(NotebookActivity.class);
             else {
-                Toast.makeText(this, failureMessage, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, R.string.desktop_note_unavailable, Toast.LENGTH_SHORT).show();
                 dashboard.refreshRecentNotes();
             }
         });

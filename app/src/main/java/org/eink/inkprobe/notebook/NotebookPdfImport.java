@@ -23,6 +23,7 @@ final class NotebookPdfImport {
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable listener;
     final NotebookPdfImportFlow flow = new NotebookPdfImportFlow();
+    long notebookGeneration;
     volatile String message = "Opening PDF picker…";
 
     NotebookPdfImport(Context context) {
@@ -39,7 +40,7 @@ final class NotebookPdfImport {
         catch (RuntimeException | OutOfMemoryError error) { failed(error); }
     }
 
-    /** Own a complete PDF generated privately by the DjVu converter. */
+    /** Take ownership of a complete private PDF from the DjVu converter or paper reader. */
     void importGeneratedPdf(File generated, String name) {
         if (!flow.beginImport()) { generated.delete(); return; }
         message = "Preparing fixed pages…"; changed();
@@ -54,7 +55,7 @@ final class NotebookPdfImport {
             if (!staging.mkdir()) throw new IOException("Cannot create PDF import staging directory");
             File original = new File(staging, "source.pdf");
             if (generated == null) copyPdf(uri, original);
-            else if (!generated.renameTo(original)) throw new IOException("Could not stage the converted pages.");
+            else if (!generated.renameTo(original)) throw new IOException("Could not stage the PDF.");
             preparePdf(uri, label, staging, original);
         } catch (IOException | RuntimeException | OutOfMemoryError error) {
             discardStaging(staging); failed(error);
@@ -95,10 +96,11 @@ final class NotebookPdfImport {
         String name = uri == null ? normalizedName(label) : displayName(uri, asset.title);
         NotebookBackup.Restored prepared = new NotebookBackup.Restored(staging, name, pages.size());
         message = "Adding PDF notebook…"; changed();
-        session.importBackup(prepared, error -> {
+        session.importBackup(prepared, (id, identity, error) -> {
             discardStaging(staging);
             if (error != null) { failed(error); return; }
-            flow.imported(session.notebookId()); message = "Opening “" + name + "”…"; changed();
+            notebookGeneration = identity;
+            flow.imported(id); message = "Opening “" + name + "”…"; changed();
         });
     }
 
