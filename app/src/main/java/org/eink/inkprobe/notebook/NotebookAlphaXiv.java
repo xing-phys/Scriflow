@@ -17,8 +17,8 @@ import org.xml.sax.helpers.DefaultHandler;
 /** Typed views of alphaXiv's feed and library results. Never follow links supplied by a tool. */
 final class NotebookAlphaXiv {
     enum Tab {
-        FOR_YOU("For You", "get_for_you_feed"), HOT("Hot", "get_hot_feed"), LIBRARY("My library", "list_library"),
-        RECENT("Recent", null), DISCOVER("Discover", null);
+        FOR_YOU("For You", "get_for_you_feed"), HOT("Trending", "get_hot_feed"), LIBRARY("My library", "list_library"),
+        RECENT("Recent", null), RESEARCHERS("Researchers", null), DISCOVER("Search results", null);
         final String title, tool;
         Tab(String title, String tool) { this.title = title; this.tool = tool; }
     }
@@ -32,6 +32,7 @@ final class NotebookAlphaXiv {
         final String id;
         final boolean upload;
         String title, date, authors = "", summary = "";
+        private String thumbnailId;
 
         Paper(JSONObject item, boolean privateFolder) throws JSONException {
             id = field(item, "universal_paper_id", "paper_id", "id");
@@ -63,9 +64,16 @@ final class NotebookAlphaXiv {
             date = source.date;
             authors = source.authors;
             summary = source.summary;
+            thumbnailId = source.thumbnailId;
         }
 
         boolean arxiv() { return !upload && ARXIV.matcher(id).matches(); }
+        // Only versioned public identifiers resolved by the feed's Atom lookup may load artwork.
+        String thumbnailUrl() {
+            if (!arxiv() || thumbnailId == null || !ARXIV.matcher(thumbnailId).matches()) return "";
+            return "https://thumbnails.assets.alphaxiv.org/" + thumbnailId + ".png";
+        }
+
         String label() { return title.isEmpty() ? id : title; }
         String url() { return SITE + "/abs/" + id; }
         String reference() {
@@ -205,6 +213,7 @@ final class NotebookAlphaXiv {
                                 paper.authors = String.join(", ", authors);
                                 paper.date = published;
                                 paper.summary = summary;
+                                if (id.matches(".+v[1-9][0-9]*")) paper.thumbnailId = id;
                             }
                             id = null;
                             break;

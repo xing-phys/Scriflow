@@ -15,13 +15,18 @@ Tap the **alphaXiv** mark on Home. To create a regular notebook, use **Notebooks
 Tap **Open alphaXiv settings**, sign in and go to **Settings → MCP/API**. Create a key,
 copy it and return to Scriflow. Tap **Enter API key**, paste just the key and tap **Connect**.
 
+Once connected, **Explore** opens on **For You**. The left sidebar has icons for Explore,
+My library, Researchers, Recent and Settings. Tap the top sidebar icon to show or hide
+labels. Hold an icon to see its name.
+
 ### Read and annotate offline
 
-- **For You** and **Hot** show up to 30 papers each. Tap a title and choose **Read PDF**.
+- **For You** and **Trending** show up to 30 papers each. Tap a title and choose **Read PDF**,
+  or tap the download icon on a card. The book icon reopens a saved PDF.
   Scriflow downloads the public arXiv original once and opens the notebook reader. You can
   write on it, add pages, edit the outline, crop the view and export an annotated PDF.
-- **Recent** lists downloaded papers by last opening time, newest first. It opens by default
-  when downloads exist. Tap a title to resume offline or tap its information icon for search
+- **Recent** lists downloaded papers by last opening time, newest first. Tap the clock
+  in the sidebar to open it, even if the feed cannot load. Tap a title to resume offline or its information icon for search
   and account actions. Press Back in the reader to return to alphaXiv.
 - The bin in **Recent** permanently deletes the local PDF, annotations and position after confirmation.
   Your cloud library stays intact. **Read PDF** will download a fresh copy next time.
@@ -32,11 +37,12 @@ copy it and return to Scriflow. Tap **Enter API key**, paste just the key and ta
 
 ### Discover and search
 
-- **Discover → Papers** accepts an English question and optional comma-separated keywords.
-  Choose the ranking and tap **Find papers**. Tap a result to read or save it.
-- Under **Discover → Researchers**, search by name or select **Topic**. Confirm **Follow** to
-  add an author to your account. Use **Following** to review the list or unfollow someone.
-- Tap **Search PDF with AI** in paper details, or the search icon in **This page** in the
+- Enter an English question in the **Explore** search bar. The sliders icon opens optional
+  keywords and ranking preferences. Tap the magnifying glass to submit. Back returns to the feed.
+- In **Researchers**, search by name or use the filter to choose **Topic**. On wide screens,
+  Explore also lists authors from this feed. Tap a name to look up that researcher.
+  Confirm **Follow** to add someone to your account. Use **Following** to review or unfollow.
+- Tap the magnifying glass on a paper card or in its details, or use the search icon in **This page** in the
   alphaXiv reader. Enter one question per line. Tap a match to open the corresponding source
   page, even after local page insertions. A different indexed paper version may have different
   pagination. For papers without a downloadable PDF, tap a match to see its text.
@@ -46,8 +52,8 @@ These searches use alphaXiv's service and may count against your account quota.
 ### Manage your account
 
 Open **My library** to create folders and subfolders, rename custom folders or delete them with
-their nested folders and memberships. Use **Save to folder** on a paper to add it to another
-folder. Open it from a folder to **Move** it or **Remove** that membership. Cloud changes leave
+their nested folders and memberships. Tap the bookmark icon on a paper to save it to another folder.
+Open it from a folder to move it or remove that membership with the minus bookmark. Cloud changes leave
 downloads alone. The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) lists the 50 most
 recently published papers in each folder. **Full library** opens the website for older entries.
 

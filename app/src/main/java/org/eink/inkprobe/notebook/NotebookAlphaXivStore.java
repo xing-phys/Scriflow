@@ -16,8 +16,10 @@ final class NotebookAlphaXivStore {
         final int book;
         final long generation, opened;
         final NotebookAlphaXiv.Paper paper;
+        final File pdf;
 
-        Copy(int book, long generation, long opened, NotebookAlphaXiv.Paper paper) {
+        Copy(int book, long generation, long opened, NotebookAlphaXiv.Paper paper, File pdf) {
+            this.pdf = pdf;
             this.book = book;
             this.generation = generation;
             this.opened = opened;
@@ -39,7 +41,7 @@ final class NotebookAlphaXivStore {
 
     static Copy read(File directory, int book, long generation, long opened) throws IOException {
         File metadata = new File(directory, METADATA);
-        return new Copy(book, generation, Math.max(opened, metadata.lastModified()), readPaper(directory));
+        return new Copy(book, generation, Math.max(opened, metadata.lastModified()), readPaper(directory), new File(directory, "source.pdf"));
     }
 
     static NotebookAlphaXiv.Paper readPaper(File directory) throws IOException {

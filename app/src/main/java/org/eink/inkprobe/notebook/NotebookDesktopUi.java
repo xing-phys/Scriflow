@@ -10,7 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Paper, typography and controls shared by the launcher surfaces. */
-final class NotebookDesktopUi {
+class NotebookDesktopUi {
     static final int PAPER = Color.WHITE;
     static final int RULE = Color.BLACK;
     static final int MUTED = 0xff505050;

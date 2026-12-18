@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.3 — alphaXiv Explore (2026-12-18)
+
+- Open directly on For You with AI search above the feed. Switch to Trending or open search options with the filter icon.
+- Browse title-first paper cards with first-page previews and shortcuts for reading, saving and searching PDFs.
+- Expand the icon sidebar for labels. On wide screens, find researchers from the current feed.
+- Android versionCode 187. Live account and MatePad Paper testing are pending.
+
 ## 0.56.0-alpha.2 — alphaXiv reader and library (2026-12-18)
 
 - Use the official alphaXiv mark on Home. Read and annotate downloaded arXiv PDFs in a dedicated catalog.

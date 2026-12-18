@@ -1,0 +1,142 @@
+package org.eink.inkprobe.notebook;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
+
+/** Monochrome controls with stable touch targets. Icon labels also appear on long press. */
+final class NotebookAlphaXivUi extends NotebookDesktopUi {
+    static final int BORDER = 0xffb8b8b8, TINT = 0xffededed;
+    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
+    NotebookAlphaXivUi(Context context) { super(context); }
+
+    ImageButton action(Icon icon, String name, Runnable run) {
+        ImageButton view = new ImageButton(context);
+        view.setImageDrawable(new NotebookIconDrawable(icon));
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setBackground(null);
+        view.setPadding(dp(13), dp(13), dp(13), dp(13));
+        view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        view.setContentDescription(name);
+        view.setTooltipText(name);
+        view.setOnClickListener(v -> run.run());
+        return view;
+    }
+
+    ImageButton round(Icon icon, String name, Runnable run) {
+        ImageButton item = action(icon, name, run);
+        item.setBackground(new android.graphics.drawable.InsetDrawable(pill(false), dp(4)));
+        item.setPadding(dp(13), dp(13), dp(13), dp(13));
+        return item;
+    }
+
+    private GradientDrawable pill(boolean chosen) {
+        return surface(chosen ? Color.BLACK : TINT, Color.TRANSPARENT, 28);
+    }
+
+    View navigation(Icon icon, String name, boolean expanded, boolean selected, Runnable run) {
+        View control;
+        if (expanded) {
+            TextView item = text(name, 15);
+            item.setTypeface(MEDIUM);
+            NotebookIconDrawable glyph = symbol(icon, 22);
+            if (selected) glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
+            item.setCompoundDrawablesRelative(glyph, null, null, null);
+            item.setCompoundDrawablePadding(dp(10));
+            item.setPaddingRelative(dp(13), 0, dp(8), 0);
+            item.setTextColor(selected ? Color.WHITE : Color.BLACK);
+            item.setOnClickListener(v -> run.run());
+            item.setTooltipText(name);
+            control = item;
+        } else {
+            ImageButton item = action(icon, name, run);
+            if (selected) item.setColorFilter(Color.WHITE);
+            control = item;
+        }
+        control.setSelected(selected);
+        if (selected) control.setBackground(pill(true));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(48));
+        size.bottomMargin = dp(7);
+        control.setLayoutParams(size);
+        return control;
+    }
+
+    LinearLayout switcher() {
+        LinearLayout group = row();
+        group.setBackground(pill(false));
+        group.setPadding(dp(3), dp(3), dp(3), dp(3));
+        return group;
+    }
+
+    void option(LinearLayout group, String title, boolean selected, Runnable run) {
+        TextView view = text(title, 14);
+        view.setTypeface(MEDIUM);
+        view.setSelected(selected);
+        view.setGravity(Gravity.CENTER);
+        view.setTextColor(selected ? Color.WHITE : Color.BLACK);
+        if (selected) view.setBackground(pill(true));
+        view.setPaddingRelative(dp(16), 0, dp(16), 0);
+        view.setOnClickListener(v -> run.run());
+        group.addView(view, new LinearLayout.LayoutParams(-2, dp(38)));
+    }
+
+    LinearLayout searchBox(EditText query, String name, Runnable submit) {
+        LinearLayout box = row();
+        box.setBackground(surface(Color.WHITE, 0xff888888, 32));
+        box.setPaddingRelative(dp(17), dp(4), dp(5), dp(4));
+        query.setBackground(null);
+        query.setSaveEnabled(false);
+        query.setPadding(0, 0, dp(6), 0);
+        query.setHintTextColor(0xff585858);
+        query.setTextSize(16);
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        query.setOnEditorActionListener((editor, id, event) -> {
+            if (event == null || event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                submit.run();
+            return true;
+        });
+        box.addView(query, new LinearLayout.LayoutParams(0, dp(48), 1));
+        ImageButton go = action(Icon.SEARCH, name, submit);
+        go.setBackground(pill(true));
+        go.setColorFilter(Color.WHITE);
+        box.addView(go);
+        return box;
+    }
+
+    void hideKeyboard(EditText input) {
+        NotebookFloatingKeyboard.hide(input);
+        android.view.inputmethod.InputMethodManager keyboard = context.getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        input.clearFocus();
+    }
+
+    TextView muted(String text) {
+        TextView label = text(text, 14);
+        label.setTextColor(MUTED);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        return label;
+    }
+
+    @Override LinearLayout card() {
+        LinearLayout card = column();
+        card.setBackground(surface(Color.WHITE, BORDER, 13));
+        card.setPadding(dp(17), dp(15), dp(17), dp(9));
+        return card;
+    }
+
+    void grow(LinearLayout parent) {
+        parent.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
+    }
+}

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import static org.eink.inkprobe.notebook.NotebookAlphaXiv.*;
 import static org.eink.inkprobe.notebook.NotebookBrowserUi.*;
+import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
 
 /** Cloud actions only. Local paper storage is never touched by these operations. */
 final class NotebookAlphaXivLibrary {
@@ -23,14 +24,14 @@ final class NotebookAlphaXivLibrary {
 
     void buttons(LinearLayout row, Folder folder, Page page) {
         if (folder == null) {
-            row.addView(button(host, "New folder", () -> name(null, false)), beside(host, -2, 42));
+            row.addView(host.ui.action(Icon.NEW_FOLDER, "New folder", () -> name(null, false)));
         } else if (editable(folder)) {
-            row.addView(button(host, "Subfolder", () -> name(folder, false)), beside(host, -2, 42));
+            row.addView(host.ui.action(Icon.NEW_FOLDER, "New subfolder", () -> name(folder, false)));
             if ("custom".equalsIgnoreCase(folder.type)) {
-                row.addView(button(host, "Rename", () -> name(folder, true)), beside(host, -2, 42));
-                row.addView(button(host, "Delete", () -> host.confirm("Delete folder on alphaXiv?",
+                row.addView(host.ui.action(Icon.PEN, "Rename folder", () -> name(folder, true)));
+                row.addView(host.ui.action(Icon.DELETE, "Delete folder", () -> host.confirm("Delete folder on alphaXiv?",
                     "“" + page.path(folder) + "”, its subfolders and their memberships will be deleted from your account. Papers and downloads will stay intact.",
-                    "Delete folder", () -> host.write((api, key) -> api.deleteFolder(key, folder), host::libraryChanged))), beside(host, -2, 42));
+                    "Delete folder", () -> host.write((api, key) -> api.deleteFolder(key, folder), host::libraryChanged))));
             }
         }
     }
@@ -60,15 +61,17 @@ final class NotebookAlphaXivLibrary {
         NotebookUi.show(dialog);
     }
 
+    void save(Paper paper, Page library) {
+        if (library != null) choose(paper, null, library);
+        else host.query("Loading folders…", (api, key) -> api.load(key, Tab.LIBRARY),
+            page -> choose(paper, null, page));
+    }
+
     void paperActions(LinearLayout row, Paper paper, Folder folder, Page library) {
-        row.addView(button(host, "Save to folder", () -> {
-            if (library != null) choose(paper, null, library);
-            else host.query("Loading folders…", (api, key) -> api.load(key, Tab.LIBRARY),
-                page -> choose(paper, null, page));
-        }), host.cell(true));
+        row.addView(host.ui.round(Icon.RIBBON, "Save to folder", () -> save(paper, library)));
         if (editable(folder)) {
-            row.addView(button(host, "Move", () -> choose(paper, folder, library)), host.cell(true));
-            row.addView(button(host, "Remove", () -> change(paper, folder, null, library)), host.cell(true));
+            row.addView(host.ui.round(Icon.MOVE_PAGE, "Move to folder", () -> choose(paper, folder, library)));
+            row.addView(host.ui.round(Icon.REMOVE_RIBBON, "Remove from folder", () -> change(paper, folder, null, library)));
         }
     }
 

@@ -35,8 +35,9 @@ final class NotebookAlphaXivSearch {
         LinearLayout bar = row(host);
         TextView status = label(host, "alphaXiv searches its indexed PDF. Only the paper ID and questions are sent.", 14);
         bar.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        NotebookButton search = button(host, "Search", () -> {});
-        bar.addView(search, beside(host, -2, 46));
+        NotebookAlphaXivUi ui = new NotebookAlphaXivUi(host);
+        android.widget.ImageButton search = ui.round(NotebookIconDrawable.Icon.SEARCH, "Search", () -> {});
+        bar.addView(search);
         body.addView(bar);
         space(body, gap);
         ListView results = new ListView(host);
@@ -62,7 +63,7 @@ final class NotebookAlphaXivSearch {
         search.setOnClickListener(v -> {
             String question = input.getText().toString().trim();
             if (question.isEmpty()) { input.setError("Enter a question first"); return; }
-            NotebookFloatingKeyboard.hide(input);
+            ui.hideKeyboard(input);
             search.setEnabled(false);
             results.setAdapter(null);
             status.setText(R.string.alphaxiv_pdf_searching);

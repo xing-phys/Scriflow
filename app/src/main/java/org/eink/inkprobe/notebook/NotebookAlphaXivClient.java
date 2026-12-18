@@ -226,6 +226,20 @@ final class NotebookAlphaXivClient {
         }
     }
 
+    /** Optional public cover image, without credentials or redirect handling. */
+    byte[] thumbnail(Paper paper) throws IOException {
+        String url = paper.thumbnailUrl();
+        if (url.isEmpty()) throw new IOException("No public preview.");
+        HttpURLConnection c = open(url);
+        try {
+            c.setReadTimeout(8000);
+            requireOk(c, "alphaXiv");
+            try (InputStream input = c.getInputStream()) {
+                return bytes(input, 1024 * 1024).toByteArray();
+            }
+        } finally { close(c); }
+    }
+
     void download(Paper paper, File file, NotebookPdfCopy.Progress progress) throws IOException {
         if (!paper.arxiv()) throw new IOException("No public arXiv PDF.");
         HttpURLConnection c = open("https://arxiv.org/pdf/" + paper.id);
@@ -280,15 +294,19 @@ final class NotebookAlphaXivClient {
     }
 
     private static String body(InputStream input) throws IOException {
+        return bytes(input, MAX_RESPONSE).toString("UTF-8");
+    }
+
+    private static ByteArrayOutputStream bytes(InputStream input, int limit) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int size;
         while ((size = input.read(buffer)) != -1) {
             check();
-            if (bytes.size() + size > MAX_RESPONSE) throw new IOException("Response too large. Open the website to continue.");
+            if (bytes.size() + size > limit) throw new IOException("Response too large. Open the website to continue.");
             bytes.write(buffer, 0, size);
         }
-        return bytes.toString("UTF-8");
+        return bytes;
     }
 
     private static void check() throws InterruptedIOException {

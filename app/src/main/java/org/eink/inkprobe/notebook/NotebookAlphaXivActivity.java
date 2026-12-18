@@ -49,9 +49,12 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     private NotebookAlphaXivClient client;
     private NotebookSession session;
     private SharedPreferences preferences;
-    private NotebookDesktopUi ui;
-    private LinearLayout body, tabs;
-    private View refresh, settings;
+    NotebookAlphaXivUi ui;
+    private NotebookAlphaXivPreviews previews;
+    private LinearLayout body, sidebar, explore, authors;
+    private View divider;
+    private boolean expanded;
+    private Tab feed = Tab.FOR_YOU;
     private TextView status;
     private AlertDialog dialog;
     private Tab tab = Tab.FOR_YOU;
@@ -70,28 +73,40 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setWindowAnimations(0);
-        ui = new NotebookDesktopUi(this);
+        ui = new NotebookAlphaXivUi(this);
         preferences = getSharedPreferences("alphaXiv", MODE_PRIVATE);
+        expanded = preferences.getBoolean("expanded", false);
         session = NotebookSession.papers(this);
-        client = new NotebookAlphaXivClient(NotebookUpdates.get(this).currentVersion());
+        String version = NotebookUpdates.get(this).currentVersion();
+        client = new NotebookAlphaXivClient(version);
+        previews = new NotebookAlphaXivPreviews(version);
         LinearLayout root = column(this);
-        LinearLayout header = desktopHeader(this, desktopTitle(this, "alphaXiv"), () -> NotebookDesktopTasks.returnHome(this));
-        refresh = icon(this, Icon.RETRY, "Refresh papers", () -> select(tab, true));
-        settings = icon(this, Icon.SETTINGS, "Connection settings", this::connection);
-        header.addView(refresh);
-        header.addView(settings);
+        TextView brand = desktopTitle(this, "");
+        brand.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.alphaxiv_wordmark, 0, 0, 0);
+        brand.setContentDescription("alphaXiv");
+        brand.setOnClickListener(v -> select(Tab.FOR_YOU, false));
+        LinearLayout header = desktopHeader(this, brand, () -> NotebookDesktopTasks.returnHome(this));
         addDesktopStatus(header);
         root.addView(header);
+
+        LinearLayout workspace = row(this);
+        root.addView(workspace, new LinearLayout.LayoutParams(-1, 0, 1));
+        sidebar = column(this);
+        sidebar.setPadding(ui.dp(10), ui.dp(7), ui.dp(10), ui.dp(12));
+        workspace.addView(sidebar, new LinearLayout.LayoutParams(ui.dp(68), -1));
+        divider = new View(this);
+        divider.setBackgroundColor(NotebookAlphaXivUi.BORDER);
+        workspace.addView(divider, new LinearLayout.LayoutParams(ui.dp(1), -1));
         LinearLayout content = column(this);
-        content.setPadding(ui.dp(20), ui.dp(14), ui.dp(20), ui.dp(10));
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
-        tabs = row(this);
-        for (Tab item : Tab.values()) {
-            NotebookButton button = button(this, item.title, () -> select(item, false));
-            button.setTextSize(15);
-            tabs.addView(button, cell(item != Tab.FOR_YOU));
-        }
-        content.addView(tabs);
+        int margin = ui.dp(compact(this) ? 10 : 20);
+        content.setPadding(margin, ui.dp(8), margin, 0);
+        workspace.addView(content, new LinearLayout.LayoutParams(0, -1, 1));
+        authors = column(this);
+        authors.setVisibility(View.GONE);
+        authors.setPadding(0, ui.dp(8), ui.dp(18), 0);
+        workspace.addView(authors, new LinearLayout.LayoutParams(ui.dp(256), -1));
+        explore = column(this);
+        content.addView(explore);
         status = label(this, "", 14);
         status.setPadding(0, ui.dp(12), 0, ui.dp(12));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -99,11 +114,71 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         body = column(this);
         content.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
-        loadDownloads(() -> {
-            if (!downloads.isEmpty() || pages.get(Tab.RECENT).skipped > 0) select(Tab.RECENT, false);
-            else if (connected()) select(tab, false);
-            else welcome();
-        });
+        loadDownloads(this::startPage);
+    }
+
+    private void startPage() {
+        Page recent = pages.get(Tab.RECENT);
+        if (connected()) select(Tab.FOR_YOU, false);
+        else if (!downloads.isEmpty() || recent != null && recent.skipped > 0) select(Tab.RECENT, false);
+        else welcome();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (NotebookDesktopTasks.fromHome(this) && !locked() && dialog == null) startPage();
+    }
+
+    private boolean isFeed() {
+        return tab == Tab.FOR_YOU || tab == Tab.HOT || tab == Tab.DISCOVER;
+    }
+
+    private void navigation() {
+        boolean wide = expanded && !compact(this);
+        sidebar.setVisibility(View.VISIBLE);
+        divider.setVisibility(View.VISIBLE);
+        sidebar.removeAllViews();
+        sidebar.getLayoutParams().width = ui.dp(wide ? 192 : 68);
+        if (!compact(this)) {
+            View toggle = ui.action(Icon.SIDEBAR, wide ? "Collapse sidebar" : "Expand sidebar", () -> {
+                expanded = !expanded;
+                preferences.edit().putBoolean("expanded", expanded).apply();
+                navigation();
+            });
+            toggle.setScaleX(wide ? 1 : -1);
+            sidebar.addView(toggle);
+            space(sidebar, ui.dp(12));
+        }
+        sidebar.addView(ui.navigation(Icon.COMPASS, "Explore", wide, isFeed(), () -> select(Tab.FOR_YOU, false)));
+        sidebar.addView(ui.navigation(Icon.RIBBON, "My library", wide, tab == Tab.LIBRARY, () -> select(Tab.LIBRARY, false)));
+        sidebar.addView(ui.navigation(Icon.PEOPLE, "Researchers", wide, tab == Tab.RESEARCHERS, () -> select(Tab.RESEARCHERS, false)));
+        sidebar.addView(ui.navigation(Icon.HISTORY, "Recent", wide, tab == Tab.RECENT, () -> select(Tab.RECENT, true)));
+        sidebar.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+        sidebar.addView(ui.navigation(Icon.SETTINGS, "Settings", wide, false, this::connection));
+        updateAuthors();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        if (sidebar != null && sidebar.getVisibility() == View.VISIBLE) navigation();
+    }
+
+    private void updateAuthors() {
+        authors.removeAllViews();
+        int available = getResources().getConfiguration().screenWidthDp - (expanded ? 192 : 68);
+        if (available >= 825 && paper == null && (tab == Tab.FOR_YOU || tab == Tab.HOT) && pages.containsKey(tab))
+            discovery.authors(authors, pages.get(tab));
+        authors.setVisibility(authors.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void feedHeader() {
+        explore.setVisibility(isFeed() ? View.VISIBLE : View.GONE);
+        if (isFeed() && explore.getTag() != tab) {
+            explore.removeAllViews();
+            discovery.explore(explore, tab);
+            space(explore, ui.dp(12));
+            explore.setTag(tab);
+        }
     }
 
     LinearLayout.LayoutParams cell(boolean gap) {
@@ -130,37 +205,35 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     TextView heading(String title, int size) {
         TextView view = label(this, title, size);
-        view.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setAccessibilityHeading(true);
         return view;
     }
 
     private void welcome() {
         pages.clear();
+        explore.setTag(null);
         discovery.reset();
         paper = null;
         folder = null;
-        refresh.setVisibility(View.GONE);
-        settings.setVisibility(View.GONE);
-        tabs.setVisibility(downloads.isEmpty() ? View.GONE : View.VISIBLE);
+        sidebar.setVisibility(View.GONE);
+        authors.setVisibility(View.GONE);
+        divider.setVisibility(View.GONE);
+        explore.setVisibility(View.GONE);
         status("");
         LinearLayout intro = scroll();
-        space(intro, ui.dp(28));
-        TextView title = heading("Read papers from alphaXiv", 25);
-        title.setCompoundDrawablesWithIntrinsicBounds(R.drawable.desktop_alphaxiv, 0, 0, 0);
-        title.setCompoundDrawablePadding(ui.dp(12));
+        space(intro, ui.dp(58));
+        TextView title = heading("Connect to alphaXiv", 26);
         intro.addView(title);
-        space(intro, ui.dp(18));
-        intro.addView(label(this, "Discover papers, follow researchers and manage your library. Read and annotate downloaded PDFs offline in Recent.", 17));
+        space(intro, ui.dp(12));
+        intro.addView(label(this, "Get your recommendations, search papers with AI and read offline.", 17));
         space(intro, ui.dp(28));
-        intro.addView(ui.rule());
-        space(intro, ui.dp(22));
-        intro.addView(heading("Connect your account", 20));
-        space(intro, ui.dp(10));
-        intro.addView(label(this, "1. Sign in to alphaXiv and open Settings → MCP/API.\n2. Create a key and copy it.\n3. Tap Enter API key and paste it here.", 16));
+        intro.addView(label(this, "Sign in to alphaXiv, open Settings → MCP/API and create a key. Copy it and return here.", 16));
         space(intro, ui.dp(20));
         LinearLayout actions = row(this);
-        actions.addView(button(this, "Open alphaXiv settings", () -> browse(SITE + "/settings")), cell(false));
+        NotebookButton website = button(this, "Open alphaXiv settings", () -> browse(SITE + "/settings"));
+        website.setBackground(ui.surface(Color.WHITE, Color.BLACK, 24));
+        actions.addView(website, cell(false));
         actions.addView(primary("Enter API key", this::connection), cell(true));
         intro.addView(actions);
         space(intro, ui.dp(14));
@@ -169,7 +242,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     NotebookButton primary(String title, Runnable action) {
         NotebookButton button = button(this, title, action);
-        button.setBackground(ui.surface(Color.BLACK, Color.BLACK, 7));
+        button.setBackground(ui.surface(Color.BLACK, Color.BLACK, 24));
         button.setTextColor(Color.WHITE);
         return button;
     }
@@ -197,6 +270,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             cancel();
             preferences.edit().remove("key").apply();
             pages.clear();
+            explore.setTag(null);
             discovery.reset();
             if (downloads.isEmpty()) welcome();
             else select(Tab.RECENT, false);
@@ -221,6 +295,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             }, encrypted -> {
                 preferences.edit().putString("key", encrypted).apply();
                 pages.clear();
+                explore.setTag(null);
                 discovery.reset();
                 tab = Tab.FOR_YOU;
                 alert.dismiss();
@@ -286,38 +361,31 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     void discover(Page result) {
         pages.put(Tab.DISCOVER, result);
-        listPosition = 0;
-        showList();
+        explore.setTag(null);
+        select(Tab.DISCOVER, false);
     }
 
-    private void select(Tab next, boolean reload) {
+    void select(Tab next, boolean reload) {
         if (locked()) return;
         if (next != Tab.RECENT && !connected()) { connection(); return; }
+        NotebookFloatingKeyboard.dismiss(this);
         cancel();
         readingText = false;
         tab = next;
+        if (next == Tab.FOR_YOU || next == Tab.HOT) feed = next;
         folder = null;
         paper = null;
         folderPosition = listPosition = 0;
-        refresh.setVisibility(View.VISIBLE);
-        settings.setVisibility(View.VISIBLE);
-        tabs.setVisibility(View.VISIBLE);
-        for (int i = 0; i < tabs.getChildCount(); i++) {
-            TextView button = (TextView) tabs.getChildAt(i);
-            boolean selected = i == tab.ordinal();
-            button.setSelected(selected);
-            button.setTextColor(selected ? Color.WHITE : Color.BLACK);
-            button.setBackground(ui.surface(selected ? Color.BLACK : Color.WHITE, Color.BLACK, 7));
+        if (reload) previews.retryUnavailable();
+        navigation();
+        feedHeader();
+        if (tab == Tab.RESEARCHERS || tab == Tab.DISCOVER) {
+            showList();
+            return;
         }
         if (tab == Tab.RECENT) {
             if (reload || !pages.containsKey(tab)) loadDownloads(this::showList);
             else showList();
-            return;
-        }
-        if (tab == Tab.DISCOVER) {
-            refresh.setVisibility(View.GONE);
-            pages.putIfAbsent(tab, new Page());
-            showList();
             return;
         }
         if (pages.containsKey(tab)) showList();
@@ -340,152 +408,200 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     private void showList() {
         body.removeAllViews();
+        updateAuthors();
+        feedHeader();
+        status("");
+        if (tab == Tab.RESEARCHERS) { discovery.researchers(body); return; }
         Page page = pages.get(tab);
-        if (tab == Tab.DISCOVER && discovery.header(body)) return;
         boolean folders = tab == Tab.LIBRARY && folder == null;
         List<Paper> papers = folder == null ? page.papers : folder.papers;
         int count = folders ? page.folders.size() : papers.size();
-        String note;
-        if (folders) note = count == 0 ? "No folders in your library." : count + (count == 1 ? " folder" : " folders");
-        else if (folder != null && folder.truncated) note = "Showing the newest " + count + " of " + folder.total + " papers.";
-        else note = count == 0 ? "No papers here yet." : count + (count == 1 ? " paper" : " papers");
-        if (tab == Tab.RECENT) note = count == 0 ? "No downloads yet. Tap Read PDF on a paper to save it here."
-            : count + (count == 1 ? " downloaded PDF" : " downloaded PDFs") + "  ·  Most recently opened first  ·  Tap a title to read offline";
-        if (tab == Tab.DISCOVER && count == 0) note = page.message.isEmpty() ? "Search the literature or find researchers on alphaXiv." : page.message;
-        if (page.incomplete) note += "  ·  Some arXiv details are unavailable. Refresh to retry.";
-        if (page.skipped > 0) note += "  ·  " + page.skipped + (tab == Tab.RECENT ? " unreadable downloads" : " unsupported entries");
-        status(note);
-        if (tab == Tab.LIBRARY) {
+        String note = "";
+        if (count == 0) {
+            if (folders) note = "No folders in your library.";
+            else if (tab == Tab.RECENT) note = "Download a PDF in Explore to read it here offline.";
+            else if (tab == Tab.DISCOVER) note = page.message.isEmpty() ? "No matching papers." : page.message;
+            else note = "No papers here yet.";
+        }
+        if (folder != null && folder.truncated) note = "Showing the newest " + count + " of " + folder.total + " papers.";
+        if (page.incomplete) note += " Some arXiv details are unavailable. Refresh to retry.";
+        if (page.skipped > 0) note += " " + page.skipped + (tab == Tab.RECENT ? " unreadable downloads" : " unsupported entries");
+        status(note.trim());
+        if (tab == Tab.LIBRARY || tab == Tab.RECENT) {
             LinearLayout bar = row(this);
-            if (folder != null) bar.addView(icon(this, Icon.PREVIOUS, "All folders", this::onBackPressed));
-            TextView path = heading(folder == null ? "Folders" : page.path(folder), 18);
+            if (folder != null) bar.addView(ui.action(Icon.PREVIOUS, "All folders", this::onBackPressed));
+            TextView path = heading(folder == null ? tab.title : page.path(folder), 21);
             path.setSingleLine(true);
             path.setEllipsize(TextUtils.TruncateAt.END);
-            bar.addView(path, cell(folder != null));
-            library.buttons(bar, folder, page);
-            bar.addView(button(this, "Full library ↗", () -> browse(SITE + "/bookmarks")), beside(this, -2, 42));
+            bar.addView(path, new LinearLayout.LayoutParams(0, -2, 1));
+            if (tab == Tab.LIBRARY) {
+                library.buttons(bar, folder, page);
+                bar.addView(ui.action(Icon.OPEN_FILE, "Full library", () -> browse(SITE + "/bookmarks")));
+            } else if (count > 0) bar.addView(ui.muted(count + (count == 1 ? " download" : " downloads")));
+            if (folder == null) bar.addView(ui.action(Icon.RETRY, "Refresh", () -> select(tab, true)));
             body.addView(bar);
-            space(body, ui.dp(10));
+            space(body, ui.dp(12));
         }
         ListView list = new ListView(this);
-        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        list.setDivider(new android.graphics.drawable.ColorDrawable(0xff888888));
-        list.setDividerHeight(ui.dp(1));
+        NotebookBrowserUi.list(list);
+        list.setDividerHeight(ui.dp(15));
+        list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {
+                if (state != SCROLL_STATE_IDLE || !view.isAttachedToWindow()) return;
+                if (folders) folderPosition = view.getFirstVisiblePosition();
+                else listPosition = view.getFirstVisiblePosition();
+            }
+            @Override public void onScroll(android.widget.AbsListView view, int first, int count, int total) {}
+        });
         list.setAdapter(new BaseAdapter() {
             public int getCount() { return count; }
             public Object getItem(int at) { return folders ? page.folders.get(at) : papers.get(at); }
             public long getItemId(int at) { return at; }
             public View getView(int at, View recycled, ViewGroup parent) {
                 if (folders) {
-                    Folder f = page.folders.get(at);
-                    LinearLayout line = row(NotebookAlphaXivActivity.this);
-                    TextView name = ui.text(page.path(f), 17);
+                    Folder target = page.folders.get(at);
+                    LinearLayout line = ui.row();
+                    line.setBackground(ui.surface(Color.WHITE, NotebookAlphaXivUi.BORDER, 12));
+                    line.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
+                    TextView name = ui.text(page.path(target), 17);
+                    name.setTypeface(NotebookAlphaXivUi.MEDIUM);
                     name.setCompoundDrawablesRelative(ui.symbol(Icon.FOLDER, 22), null, null, null);
                     name.setCompoundDrawablePadding(ui.dp(12));
                     line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-                    line.addView(ui.text("  " + f.total + "   ›", 16));
-                    line.setMinimumHeight(ui.dp(62));
+                    TextView size = ui.muted(Integer.toString(target.total));
+                    size.setCompoundDrawablesRelative(null, null, ui.symbol(Icon.NEXT, 18), null);
+                    size.setCompoundDrawablePadding(ui.dp(12));
+                    line.addView(size);
+                    line.setMinimumHeight(ui.dp(66));
+                    line.setOnClickListener(v -> {
+                        if (locked()) return;
+                        cancel();
+                        folderPosition = list.getFirstVisiblePosition();
+                        folder = target;
+                        listPosition = 0;
+                        showList();
+                    });
                     return line;
                 }
                 Paper item = papers.get(at);
-                if (tab == Tab.RECENT) return recentRow(item);
-                return paperRow(item);
-            }
-        });
-        list.setOnItemClickListener((parent, view, at, id) -> {
-            if (locked()) return;
-            cancel();
-            if (folders) {
-                folderPosition = list.getFirstVisiblePosition();
-                folder = page.folders.get(at);
-                listPosition = 0;
-                showList();
-            } else {
-                listPosition = list.getFirstVisiblePosition();
-                if (tab == Tab.RECENT) openPdf(papers.get(at), 0);
-                else showPaper(papers.get(at));
+                View row = tab == Tab.RECENT ? recentRow(item) : paperRow(item);
+                row.setOnClickListener(v -> {
+                    if (locked()) return;
+                    cancel();
+                    listPosition = list.getFirstVisiblePosition();
+                    if (tab == Tab.RECENT) openPdf(item, 0);
+                    else showPaper(item);
+                });
+                return row;
             }
         });
         body.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setSelection(folders ? folderPosition : listPosition);
     }
 
+    private View cover(Paper item, Copy copy) {
+        View cover = previews.new Cover(this, item, copy);
+        int inset = ui.dp(1);
+        cover.setPadding(inset, inset, inset, inset);
+        cover.setBackground(ui.surface(Color.WHITE, Color.TRANSPARENT, 9));
+        cover.setForeground(ui.surface(Color.TRANSPARENT, NotebookAlphaXivUi.BORDER, 9));
+        cover.setClipToOutline(true);
+        return cover;
+    }
+
+    private void byline(LinearLayout parent, Paper item, int lines) {
+        if (item.authors.isEmpty()) return;
+        space(parent, ui.dp(10));
+        TextView authors = label(this, item.authors, 15);
+        authors.setTextColor(0xff333333);
+        authors.setTypeface(NotebookAlphaXivUi.MEDIUM);
+        authors.setMaxLines(lines);
+        authors.setEllipsize(TextUtils.TruncateAt.END);
+        parent.addView(authors);
+    }
+
     private View paperRow(Paper item) {
-        LinearLayout entry = column(this);
-        entry.setPadding(ui.dp(4), ui.dp(14), ui.dp(4), ui.dp(14));
-        entry.addView(heading(item.label(), 18));
+        LinearLayout entry = ui.card();
         Copy copy = item.arxiv() ? downloads.get(item.id) : null;
-        String prefix = copy == null ? "" : tab == Tab.RECENT
-            ? java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-                .format(new java.util.Date(copy.opened)) + "  ·  " : "Downloaded  ·  ";
-        TextView subtitle = label(this, prefix + item.reference() + (item.authors.isEmpty() ? "" : "  ·  " + item.authors), 14);
-        subtitle.setSingleLine(true);
-        subtitle.setEllipsize(TextUtils.TruncateAt.END);
-        subtitle.setTextColor(NotebookDesktopUi.MUTED);
-        entry.addView(subtitle);
+        TextView title = heading(item.label(), 21);
+        title.setLineSpacing(0, 1.09f);
+        entry.addView(title);
+        byline(entry, item, 1);
         if (!item.summary.isEmpty()) {
-            space(entry, ui.dp(6));
+            space(entry, ui.dp(12));
             TextView preview = label(this, item.summary, 15);
-            preview.setMaxLines(2);
+            preview.setLineSpacing(0, 1.23f);
+            preview.setMaxLines(3);
             preview.setEllipsize(TextUtils.TruncateAt.END);
             entry.addView(preview);
         }
+        if (copy != null || !item.thumbnailUrl().isEmpty()) {
+            space(entry, ui.dp(16));
+            entry.addView(cover(item, copy), new LinearLayout.LayoutParams(-1, -2));
+        }
+        space(entry, ui.dp(10));
+        LinearLayout actions = ui.row();
+        if (item.arxiv()) actions.addView(ui.round(copy == null ? Icon.DOWNLOAD : Icon.OPEN_EBOOK,
+            copy == null ? "Download and read PDF" : "Read downloaded PDF", () -> openPdf(item, 0)));
+        actions.addView(ui.round(Icon.RIBBON, "Save to folder", () -> library.save(item, pages.get(Tab.LIBRARY))));
+        actions.addView(ui.round(Icon.SEARCH, "Search PDF with AI", () -> searchPdf(item)));
+        TextView ref = ui.muted(copy != null ? "Downloaded" : item.date.isEmpty() ? item.reference() : item.date);
+        ref.setPaddingRelative(ui.dp(10), 0, ui.dp(4), 0);
+        actions.addView(ref, new LinearLayout.LayoutParams(0, -2, 1));
+        actions.addView(ui.action(Icon.MORE_VERTICAL, "Paper details and actions", () -> {
+            if (!locked()) { cancel(); showPaper(item); }
+        }));
+        entry.addView(actions);
         return entry;
+    }
+
+    private void searchPdf(Paper item) {
+        if (locked()) return;
+        if (!connected()) { connection(); return; }
+        cancel();
+        NotebookAlphaXivSearch.show(this, client, () -> item, item.arxiv() ? page -> openPdf(item, page) : null, () -> {});
     }
 
     private void showPaper(Paper item) {
         paper = item;
+        authors.setVisibility(View.GONE);
         readingText = false;
+        explore.setVisibility(View.GONE);
         status("");
         LinearLayout article = scroll();
         LinearLayout line = row(this);
-        line.addView(icon(this, Icon.PREVIOUS, "Back to papers", this::onBackPressed));
-        line.addView(label(this, item.reference(), 14), cell(true));
+        line.addView(ui.action(Icon.PREVIOUS, "Back to papers", this::onBackPressed));
+        line.addView(ui.muted(item.reference()), new LinearLayout.LayoutParams(0, -2, 1));
+        line.addView(ui.action(Icon.OPEN_FILE, "Open on alphaXiv", () -> browse(item.url())));
         article.addView(line);
         space(article, ui.dp(12));
-        article.addView(heading(item.label(), 23));
-        space(article, ui.dp(16));
-        LinearLayout actions = row(this);
-        if (item.arxiv()) actions.addView(primary("Read PDF", () -> {
-            if (locked()) return;
-            cancel();
-            openPdf(item, 0);
-        }), cell(false));
-        Runnable read = () -> {
-            if (locked()) return;
-            cancel();
-            if (!connected()) { connection(); return; }
-            status("Requesting full text…");
-            run(() -> client.read(key(), item), text -> showText(item, text), this::status);
-        };
-        actions.addView(item.arxiv() ? button(this, "Read text", read) : primary("Read text", read), cell(item.arxiv()));
-        actions.addView(button(this, "Open on alphaXiv ↗", () -> browse(item.url())), cell(true));
-        article.addView(actions);
-        space(article, ui.dp(10));
-        LinearLayout more = row(this);
-        more.addView(button(this, "Search PDF with AI", () -> {
-            if (locked()) return;
-            if (!connected()) { connection(); return; }
-            cancel();
-            NotebookAlphaXivSearch.show(this, client, () -> item, item.arxiv() ? page -> openPdf(item, page) : null, () -> {});
-        }), cell(false));
-        library.paperActions(more, item, folder, pages.get(Tab.LIBRARY));
-        article.addView(more);
-        space(article, ui.dp(12));
-        article.addView(label(this, item.arxiv() ? downloads.containsKey(item.id)
-            ? "Downloaded  ·  Reopen your annotated PDF here or in Recent."
-            : "Read PDF saves a private copy in alphaXiv → Recent for offline reading and annotation."
-            : "Read extracted text when available, or sign in on the website for the original.", 14));
+        article.addView(heading(item.label(), 25));
+        byline(article, item, Integer.MAX_VALUE);
         space(article, ui.dp(18));
-        article.addView(ui.rule());
-        space(article, ui.dp(16));
+        LinearLayout actions = ui.row();
+        if (item.arxiv()) {
+            NotebookButton read = primary("Read PDF", () -> openPdf(item, 0));
+            NotebookIconDrawable glyph = ui.symbol(downloads.containsKey(item.id) ? Icon.OPEN_EBOOK : Icon.DOWNLOAD, 19);
+            glyph.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE, android.graphics.PorterDuff.Mode.SRC_IN));
+            read.setCompoundDrawablesRelative(glyph, null, null, null);
+            read.setCompoundDrawablePadding(ui.dp(8));
+            read.setPaddingRelative(ui.dp(18), 0, ui.dp(18), 0);
+            actions.addView(read, new LinearLayout.LayoutParams(-2, ui.dp(44)));
+        }
+        actions.addView(ui.round(Icon.PAPER_LINED, "Read text", () ->
+            query("Requesting full text…", (api, key) -> api.read(key, item), text -> showText(item, text))));
+        actions.addView(ui.round(Icon.SEARCH, "Search PDF with AI", () -> searchPdf(item)));
+        library.paperActions(actions, item, folder, pages.get(Tab.LIBRARY));
+        android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(this);
+        tools.setHorizontalScrollBarEnabled(false);
+        tools.addView(actions);
+        article.addView(tools);
+        space(article, ui.dp(20));
         if (!item.summary.isEmpty()) {
-            article.addView(label(this, item.authors, 15));
-            space(article, ui.dp(18));
-            article.addView(heading("Abstract", 18));
-            space(article, ui.dp(8));
+            article.addView(heading("Abstract", 19));
+            space(article, ui.dp(10));
             TextView summary = label(this, item.summary, 17);
-            summary.setLineSpacing(0, 1.2f);
+            summary.setLineSpacing(0, 1.24f);
             article.addView(summary);
         } else if (item.arxiv()) {
             article.addView(button(this, "Load abstract from arXiv", () -> {
@@ -504,13 +620,22 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
                 }, this::status);
             }), new LinearLayout.LayoutParams(-1, ui.dp(46)));
         }
+        Copy saved = item.arxiv() ? downloads.get(item.id) : null;
+        if (saved != null || !item.thumbnailUrl().isEmpty()) {
+            space(article, ui.dp(18));
+            View page = cover(item, saved);
+            page.setOnClickListener(v -> openPdf(item, 0));
+            page.setContentDescription("Read PDF");
+            page.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            article.addView(page, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private void showText(Paper item, String text) {
         readingText = true;
         status("Extracted text from alphaXiv");
         LinearLayout article = scroll();
-        article.addView(button(this, "Back to paper", () -> showPaper(item)), new LinearLayout.LayoutParams(-1, ui.dp(44)));
+        article.addView(ui.action(Icon.PREVIOUS, "Back to paper", () -> showPaper(item)));
         space(article, ui.dp(16));
         TextView content = label(this, text, 17);
         content.setLineSpacing(0, 1.2f);
@@ -524,27 +649,33 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     }
 
     private View recentRow(Paper item) {
-        LinearLayout line = row(this);
-        View title = paperRow(item);
-        title.setOnClickListener(v -> openPdf(item, 0));
+        Copy copy = downloads.get(item.id);
+        LinearLayout line = ui.row();
+        line.setBackground(ui.surface(Color.WHITE, NotebookAlphaXivUi.BORDER, 12));
+        line.setPadding(ui.dp(14), ui.dp(14), ui.dp(8), ui.dp(14));
+        if (!compact(this)) line.addView(cover(item, copy), new LinearLayout.LayoutParams(ui.dp(80), ui.dp(104)));
+        LinearLayout title = ui.column();
+        title.setPaddingRelative(ui.dp(16), 0, ui.dp(6), 0);
+        title.addView(heading(item.label(), 18));
+        space(title, ui.dp(9));
+        title.addView(ui.muted(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
+            java.text.DateFormat.SHORT).format(new java.util.Date(copy.opened))));
         line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        line.addView(icon(this, Icon.INFORMATION, "Paper details and search", () -> {
+        line.addView(ui.action(Icon.INFORMATION, "Paper details and search", () -> {
             if (!locked()) { cancel(); showPaper(item); }
-        }), beside(this, 48, 48));
-        line.addView(icon(this, Icon.DELETE, "Delete local PDF", () -> {
-            Copy copy = downloads.get(item.id);
-            if (copy != null) confirm("Delete this download?", "“" + item.label()
+        }));
+        line.addView(ui.action(Icon.DELETE, "Delete local PDF", () ->
+            confirm("Delete this download?", "“" + item.label()
                 + "” and all its local annotations will be permanently deleted from this device. Your alphaXiv library will stay unchanged.",
                 "Delete locally", () -> {
                     opening = true;
                     status("Deleting local PDF…");
                     session.deleteDownload(copy, (page, error) -> {
                         opening = false;
-                        if (error == null) select(Tab.RECENT, true);
+                        if (error == null) { previews.forget(copy); select(Tab.RECENT, true); }
                         else status("Couldn’t delete the download. Refresh Recent to check.");
                     });
-                });
-        }), beside(this, 48, 48));
+                })));
         return line;
     }
 
@@ -695,6 +826,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         if (readingText) showPaper(paper);
         else if (paper != null) { paper = null; showList(); }
         else if (folder != null) { folder = null; showList(); }
+        else if (tab == Tab.DISCOVER) select(feed, false);
         else super.onBackPressed();
     }
 
@@ -702,6 +834,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         cancel();
         if (dialog != null) { dialog.setOnDismissListener(null); dialog.dismiss(); }
         if (importing != null) importing.detach();
+        previews.close();
         worker.shutdownNow();
         super.onDestroy();
     }

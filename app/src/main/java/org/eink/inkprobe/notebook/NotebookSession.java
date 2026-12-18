@@ -152,7 +152,7 @@ final class NotebookSession {
                 } catch (IOException unreadable) {
                     // A damaged identity must not make the other downloads inaccessible.
                     copies.add(new NotebookAlphaXivStore.Copy(entry.id, notebookGeneration(entry.id),
-                        lastOpened(entry.id), null));
+                        lastOpened(entry.id), null, null));
                 }
             }
             copies.sort((a, b) -> Long.compare(b.opened, a.opened));

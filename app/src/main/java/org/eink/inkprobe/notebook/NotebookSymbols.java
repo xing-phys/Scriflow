@@ -76,6 +76,46 @@ public final class NotebookSymbols {
                 line(out, 3, 16, 3, 21, 8, 21); line(out, 16, 21, 21, 21, 21, 16);
                 line(out, 12, 7, 12, 12, 16, 15);
                 break;
+            case "SPARKLES":
+                out.begin(); out.moveTo(10, 5);
+                out.quadTo(11, 12, 18, 13); out.quadTo(11, 14, 10, 21);
+                out.quadTo(9, 14, 2, 13); out.quadTo(9, 12, 10, 5); out.end(false);
+                line(out, 18, 2, 18, 8); line(out, 15, 5, 21, 5);
+                line(out, 20, 17, 20, 21); line(out, 18, 19, 22, 19);
+                break;
+            case "COMPASS":
+                circle(out, 12, 12, 9.5f, false);
+                polygon(out, false, 16.5f, 7.5f, 14, 14, 7.5f, 16.5f, 10, 10);
+                break;
+            case "SIDEBAR":
+                polygon(out, false, 3, 4, 21, 4, 21, 20, 3, 20);
+                line(out, 9, 4, 9, 20); line(out, 16, 9, 13, 12, 16, 15);
+                break;
+            case "PEOPLE":
+            case "FOLLOW":
+            case "FOLLOWING":
+                circle(out, 9, 7, 3.6f, false);
+                out.begin(); out.moveTo(2, 20); out.quadTo(2, 14, 9, 14);
+                out.quadTo(16, 14, 16, 20); out.end(false);
+                if (icon.equals("PEOPLE")) {
+                    out.begin(); out.moveTo(16, 4); out.cubicTo(20, 5, 20, 10, 16, 11); out.end(false);
+                    out.begin(); out.moveTo(18, 14.5f); out.quadTo(22, 16, 22, 20); out.end(false);
+                } else if (icon.equals("FOLLOW")) {
+                    line(out, 16, 10, 22, 10); line(out, 19, 7, 19, 13);
+                } else line(out, 15, 10, 18, 13, 22, 8);
+                break;
+            case "RIBBON":
+            case "REMOVE_RIBBON":
+                out.begin(); out.moveTo(5, 21); out.lineTo(5, 5); out.quadTo(5, 3, 7, 3);
+                out.lineTo(17, 3); out.quadTo(19, 3, 19, 5);
+                out.lineTo(19, 21); out.lineTo(12, 16); out.close(); out.end(false);
+                if (icon.equals("REMOVE_RIBBON")) line(out, 9, 10, 15, 10);
+                break;
+            case "FILTERS":
+                line(out, 3, 6, 6, 6); circle(out, 8, 6, 2, false); line(out, 10, 6, 21, 6);
+                line(out, 3, 12, 14, 12); circle(out, 16, 12, 2, false); line(out, 18, 12, 21, 12);
+                line(out, 3, 18, 8, 18); circle(out, 10, 18, 2, false); line(out, 12, 18, 21, 18);
+                break;
             case "SEARCH":
                 circle(out, 10, 10, 7, false); line(out, 15, 15, 22, 22);
                 break;

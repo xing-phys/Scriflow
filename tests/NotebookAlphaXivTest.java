@@ -47,7 +47,8 @@ public final class NotebookAlphaXivTest {
                 assert getRequestProperty("Accept").contains("text/event-stream");
                 assert "POST".equals(getRequestMethod());
             } else {
-                assert url.getHost().equals("arxiv.org") || url.getHost().equals("export.arxiv.org");
+                assert url.getHost().equals("arxiv.org") || url.getHost().equals("export.arxiv.org")
+                    || url.getHost().equals("thumbnails.assets.alphaxiv.org");
                 assert getRequestProperty("Authorization") == null;
                 assert request.size() == 0;
             }
@@ -208,6 +209,17 @@ public final class NotebookAlphaXivTest {
         assert paper.date.startsWith("1997-") && !paper.summary.isEmpty();
         assert page.papers.get(1).title.equals("Attention Is All You Need") && !page.papers.get(1).authors.isEmpty();
         assert !page.papers.get(2).arxiv();
+        assert paper.thumbnailUrl().equals("https://thumbnails.assets.alphaxiv.org/quant-ph/9705052v1.png");
+        assert page.papers.get(1).thumbnailUrl().equals("https://thumbnails.assets.alphaxiv.org/1706.03762v7.png");
+        assert page.papers.get(2).thumbnailUrl().isEmpty();
+        Reply preview = queue(new Reply(new byte[]{1, 2, 3}));
+        assert client.thumbnail(paper).length == 3 && preview.closed;
+        assert preview.getURL().toString().equals(paper.thumbnailUrl());
+        Reply redirect = queue(new Reply("")); redirect.code = 302;
+        reject(() -> client.thumbnail(paper));
+        assert redirect.closed;
+        queue(new Reply(new byte[1024 * 1024 + 1]));
+        reject(() -> client.thumbnail(paper));
         reject(() -> metadata("<!DOCTYPE test><feed/>", page.papers));
         Paper copy = new Paper(paper);
         copy.title = "Cancelled request";
@@ -228,6 +240,11 @@ public final class NotebookAlphaXivTest {
         assert partial.skipped == 1 && partial.folders.get(0).papers.isEmpty();
         Paper upload = saved.folders.get(1).papers.get(0);
         assert !upload.arxiv() && metadataUrl(Collections.singletonList(upload)).isEmpty();
+        Paper flagged = new Paper(new JSONObject("{\"id\":\"1706.03762\"}"), true);
+        flagged.copyDetails(page.papers.get(1));
+        assert flagged.thumbnailUrl().isEmpty();
+        reject(() -> client.thumbnail(flagged));
+        assert reading.papers.get(0).thumbnailUrl().isEmpty();
         Reply text = event(8, "Extracted paper");
         assert client.read("fake-key", upload).equals("Extracted paper");
         assert text.params().getString("name").equals("get_paper_content");

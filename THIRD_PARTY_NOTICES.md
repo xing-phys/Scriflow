@@ -5,10 +5,11 @@ Scriflow icon and derived branding are excluded from MIT and have a separate
 [rights notice](LICENSE-ICON.md). The third-party files below retain their
 upstream licenses and notices.
 
-## alphaXiv symbol
+## alphaXiv branding
 
-The alphaXiv shortcut uses the [official black mark](https://www.alphaxiv.org/assets/brand/alphaxiv-mark-black.svg)
-from [alphaXiv's brand resources](https://www.alphaxiv.org/brand), converted to an Android vector drawable.
+The Home shortcut and paper browser use the [official black mark](https://www.alphaxiv.org/assets/brand/alphaxiv-mark-black.svg)
+and [wordmark](https://www.alphaxiv.org/assets/brand/alphaxiv-logo-black.svg)
+from [alphaXiv's brand resources](https://www.alphaxiv.org/brand), converted to Android vector drawables.
 
 ## Offline Pinyin dictionary
 
