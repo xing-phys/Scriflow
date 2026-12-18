@@ -85,6 +85,50 @@ final class NotebookEbookStore {
         if (!supported("book." + p.getProperty("format", ""))) throw new IOException("Unknown book format.");
         return new Book(id, p, source(id).length());
     }
+    // A single immutable shelf snapshot shared by Home and the ebook library.
+    // Actual opens and mutations always read the underlying book, never this list.
+    private static volatile Shelf shelf;
+    static final class Shelf {
+        final File root;
+        final long revision;
+        final List<Book> books;
+        final List<NotebookCatalog.Folder> folders;
+        final IOException folderError;
+
+        private Shelf(File root, long revision, List<Book> books, List<NotebookCatalog.Folder> folders, IOException error) {
+            this.root = root;
+            this.revision = revision;
+            this.books = books;
+            this.folders = folders;
+            this.folderError = error;
+        }
+    }
+
+    private Shelf snapshot() throws IOException {
+        long revision = libraryRevision();
+        Shelf current = shelf;
+        if (current != null && current.revision == revision && root.equals(current.root)) return current;
+        Shelf loaded = new Shelf(root, revision, Collections.unmodifiableList(list()), null, null);
+        if (revision == libraryRevision()) shelf = loaded;
+        return loaded;
+    }
+
+    List<Book> shelfBooks() throws IOException { return snapshot().books; }
+
+    Shelf readShelf() throws IOException {
+        Shelf current = snapshot();
+        if (current.folders != null) return current;
+        // Keep legacy folder migration on the library worker and out of Home.
+        try {
+            List<NotebookCatalog.Folder> folders = Collections.unmodifiableList(folders(current.books));
+            Shelf loaded = new Shelf(root, current.revision, current.books, folders, null);
+            if (current.revision == libraryRevision()) shelf = loaded;
+            return loaded;
+        } catch (IOException error) {
+            return new Shelf(root, current.revision, current.books, null, error);
+        }
+    }
+
     List<Book> list() throws IOException {
         List<Book> books = new ArrayList<>(); File[] entries = root.listFiles();
         if (entries == null) { if (root.exists()) throw new IOException("Cannot read the book library."); return books; }

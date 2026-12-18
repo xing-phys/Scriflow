@@ -45,6 +45,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     private TextView path;
     private NotebookButton trashButton, folderButton;
     private int currentFolder, thumbnailHeight, shelfRevision;
+    private java.text.DateFormat openedFormat;
     private boolean inTrash, thumbnails;
     private final List<Object> items = new ArrayList<>();
     private final ShelfAdapter adapter = new ShelfAdapter();
@@ -152,7 +153,19 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         status = label(ebooksOnly ? "Opening ebooks…" : "Opening notebooks…", 12);
         location.addView(status, new LinearLayout.LayoutParams(0, dp(26), 1));
         root.addView(location);
-        rows = new GridView(this); rows.setBackgroundColor(Color.WHITE);
+        rows = new GridView(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                // The weighted row gets an exact height. Size thumbnails before
+                // GridView binds its first children, avoiding a second grid layout.
+                if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) {
+                    int count = NotebookSettings.bookshelfRows(NotebookLibraryActivity.this,
+                        NotebookSettings.landscape(NotebookLibraryActivity.this));
+                    thumbnailHeight = Math.max(1, (MeasureSpec.getSize(heightSpec) - dp(4) * (count - 1)) / count);
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
+        rows.setBackgroundColor(Color.WHITE);
         rows.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         rows.setSelector(new ColorDrawable(Color.TRANSPARENT)); rows.setDrawSelectorOnTop(false);
         rows.setHorizontalSpacing(dp(6)); rows.setVerticalSpacing(dp(2));
@@ -169,15 +182,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
             @Override public void onScrollStateChanged(AbsListView view, int state) { schedulePreviews(); }
             @Override public void onScroll(AbsListView view, int first, int visible, int total) { schedulePreviews(); }
         });
-        rows.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            int height = Math.max(1, (rows.getHeight() - dp(4) * (NotebookSettings.bookshelfRows(this, NotebookSettings.landscape(this)) - 1))
-                / NotebookSettings.bookshelfRows(this, NotebookSettings.landscape(this)));
-            if (height != thumbnailHeight) {
-                thumbnailHeight = height;
-                if (thumbnails) adapter.notifyDataSetChanged();
-            }
-            schedulePreviews();
-        });
+        rows.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> schedulePreviews());
         rows.setAdapter(adapter);
         root.addView(rows, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(screen);
@@ -186,6 +191,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
     @Override protected void onResume() {
         super.onResume();
         active = true;
+        openedFormat = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
         refresh();
         if (transfer != null) { transfer.observe(this::transferChanged); transferChanged(); }
     }
@@ -226,23 +232,30 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         busy = true;
         final int request = ++generation;
         if (ebooksOnly) {
-            NotebookEbookTasks.run(ebookStore::list, (books, error) -> {
+            NotebookEbookTasks.run(ebookStore::readShelf, (shelf, error) -> {
                 if (!active || request != generation) return;
-                if (error != null) { busy = false; render(); showProblem(error); return; }
-                ebooks.clear(); ebooks.addAll(books);
-                NotebookEbookTasks.run(() -> ebookStore.folders(books), (folders, folderError) -> {
-                    if (!active || request != generation) return;
-                    if (folderError == null) ebookFolders = folders;
-                    busy = false; render();
-                    if (folderError == null) restoreDialogDraft(); else showProblem(folderError);
-                });
+                busy = false;
+                if (error == null) {
+                    ebooks.clear(); ebooks.addAll(shelf.books);
+                    if (shelf.folderError == null) ebookFolders = shelf.folders;
+                    error = shelf.folderError;
+                }
+                render();
+                if (error == null) restoreDialogDraft(); else showProblem(error);
             });
             return;
         }
+        // Home already loaded the catalog. Paint it in the first frame, keeping
+        // actions gated until the writer confirms the snapshot and any recovery.
+        List<NotebookCatalog.Entry> cached = session.entries();
+        List<NotebookCatalog.Folder> cachedFolders = session.folders();
+        boolean showCached = !selection.active() && !session.isSaving() && session.error() == null && !cached.isEmpty();
+        if (showCached) render();
         session.list((page, error) -> {
             if (!active || request != generation) return;
             busy = false;
-            render();
+            if (!showCached || session.entries() != cached || session.folders() != cachedFolders) render();
+            else schedulePreviews();
             if (error == null) restoreDialogDraft(); else showProblem(error);
         });
     }
@@ -671,7 +684,7 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
                 opened.setVisibility(folder ? View.GONE : View.VISIBLE);
                 if (!folder) {
                     long when = book ? ((NotebookEbookStore.Book)item).opened : session.lastOpened(((NotebookCatalog.Entry)item).id);
-                    String date = when > 0 ? java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(new java.util.Date(when)) : "—";
+                    String date = when > 0 ? openedFormat.format(new java.util.Date(when)) : "—";
                     opened.setText(date);
                     opened.setContentDescription((selection.active()
                         ? (selection.contains(item) ? "Selected " : "Not selected ")

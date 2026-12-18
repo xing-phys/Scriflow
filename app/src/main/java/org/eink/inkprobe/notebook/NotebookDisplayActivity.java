@@ -42,7 +42,9 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
         super.onCreate(state);
         if (!(this instanceof NotebookDesktopActivity)) {
             NotebookUpdates.get(this); // Recover interrupted downloads when opening the tools.
-            if (isTaskRoot() && NotebookSettings.hideFromRecents(this)) NotebookDesktopTasks.updateRecents(this, false);
+            if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS) == 0
+                    && isTaskRoot() && NotebookSettings.hideFromRecents(this))
+                NotebookDesktopTasks.updateRecents(this, false);
         }
         Display display = getWindowManager().getDefaultDisplay();
         int displayRotation = display.getRotation();
@@ -98,9 +100,14 @@ public abstract class NotebookDisplayActivity extends Activity implements Notebo
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) NotebookImages.clearCache();
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clearOptionalImages();
     }
-    @Override public void onLowMemory() { super.onLowMemory(); NotebookImages.clearCache(); }
+    @Override public void onLowMemory() { super.onLowMemory(); clearOptionalImages(); }
+
+    private static void clearOptionalImages() {
+        NotebookImages.clearCache();
+        NotebookPdfBackgrounds.forgetVisible();
+    }
 
     @Override protected void onDestroy() {
         if (displayState != null) displayState.detach(this);

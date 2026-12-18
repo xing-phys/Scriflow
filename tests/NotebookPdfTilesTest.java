@@ -1,5 +1,10 @@
 package org.eink.inkprobe.notebook;
 
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -8,8 +13,35 @@ import java.util.Set;
 public final class NotebookPdfTilesTest {
     private static int assertions;
     public static void main(String[] args) {
-        visibleCoverage(); resolutionKeys(); hugePagesStayBounded(); pageEdgesAndMargins(); invalidGeometry();
+        resume(); visibleCoverage(); resolutionKeys(); hugePagesStayBounded(); pageEdgesAndMargins(); invalidGeometry();
         System.out.println("NotebookPdfTiles: " + assertions + " assertions passed (screen-resolution tile geometry).");
+    }
+
+    private static void resume() {
+        File source = new File("source.pdf");
+        List<String> released = new ArrayList<>();
+        NotebookPdfTiles.Resume<String> resume = new NotebookPdfTiles.Resume<>(released::add);
+        Map<NotebookPdfTiles.Tile, String> cache = new HashMap<>();
+        List<NotebookPdfTiles.Tile> tiles = NotebookPdfTiles.visible(1, 1024, 512, 0, 0, 1024, 512);
+        Set<NotebookPdfTiles.Tile> visible = new LinkedHashSet<>(tiles);
+        cache.put(tiles.get(0), "left");
+        cache.put(tiles.get(1), "right");
+        resume.save(source, 1, visible, cache, 512 * 512);
+        check(cache.size() == 1 && cache.containsKey(tiles.get(1)), "transfer stays within the pixel budget");
+        resume.take(source, 1, visible, cache);
+        check(cache.size() == 2 && released.isEmpty(), "matching view takes ownership without recycling");
+        resume.save(source, 1, visible, cache, 1024 * 512);
+        resume.take(new File("source.pdf"), 1, visible, cache);
+        check(cache.isEmpty() && released.size() == 2, "a reused notebook path cannot display previous pixels");
+        cache.put(tiles.get(0), "original");
+        resume.save(source, 1, visible, cache, 1024 * 512);
+        resume.take(source, 2, visible, cache);
+        check(cache.isEmpty() && released.contains("original"), "contrast change discards previous pixels");
+        cache.put(tiles.get(0), "sharp");
+        resume.save(source, 1, visible, cache, 1024 * 512);
+        resume.clear(); resume.clear();
+        resume.take(source, 1, visible, cache);
+        check(cache.isEmpty() && released.size() == 4, "memory pressure releases saved pixels exactly once");
     }
 
     private static void visibleCoverage() {

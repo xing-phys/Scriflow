@@ -25,6 +25,17 @@ final class NotebookPdfBackgrounds {
         void changed();
         void failed(IOException error);
     }
+    // At most one full MatePad screen plus tile edges (about 16 MB at four bytes per pixel).
+    private static final long RESUME_PIXELS = 4_000_000L;
+    private static final NotebookPdfTiles.Resume<Bitmap> lastPage = new NotebookPdfTiles.Resume<>(Bitmap::recycle);
+
+    void rememberVisible() {
+        if (!closed && !failed && source != null && !cache.isEmpty())
+            lastPage.save(source, contrast, wanted, cache, Math.min(cachePixelLimit, RESUME_PIXELS));
+    }
+
+    static void forgetVisible() { lastPage.clear(); }
+
     private long cachePixelLimit = NotebookCacheBudget.PDF_PIXELS;
     private final Context context;
     private final boolean loadLinks;
@@ -60,6 +71,7 @@ final class NotebookPdfBackgrounds {
         }
         if (visible.isEmpty() && visiblePages.isEmpty()) { clear(); return true; }
         wanted = new LinkedHashSet<>(visible); pages = new LinkedHashSet<>(visiblePages);
+        if (loadLinks && source != null && !wanted.isEmpty()) lastPage.take(source, contrast, wanted, cache);
         trim(); schedule();
         for (NotebookPdfTiles.Tile tile : wanted) if (!cache.containsKey(tile)) return false;
         return true;

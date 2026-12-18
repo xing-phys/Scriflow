@@ -17,6 +17,8 @@ public final class NotebookBook {
     private static final int PAGE_HISTORY_LIMIT = 50;
     private interface Operation { void run() throws IOException; }
     private final File directory;
+    // One identity per open notebook. A newly imported PDF may reuse a deleted path.
+    private final File pdf;
     private final NotebookIndex index;
     private List<NotebookOutline.Entry> outline = java.util.Collections.emptyList();
     private NotebookScrollStore scroll;
@@ -70,6 +72,7 @@ public final class NotebookBook {
     public NotebookBook(File directory) {
         if (directory == null) throw new IllegalArgumentException("Missing notebook directory");
         this.directory = directory;
+        pdf = new File(directory, "source.pdf");
         index = new NotebookIndex(directory);
         scroll = new NotebookScrollStore(directory);
     }
@@ -83,7 +86,7 @@ public final class NotebookBook {
     public NotebookScrollStore.State scrollPosition() { return position; }
     public boolean canUndoPageChange() { return !pageUndo.isEmpty(); }
     public boolean canRedoPageChange() { return !pageRedo.isEmpty(); }
-    public File sourcePdf() { File source = new File(directory, "source.pdf"); return source.isFile() ? source : null; }
+    public File sourcePdf() { return pdf.isFile() ? pdf : null; }
     public List<NotebookOutline.Entry> outline() { return outline; }
 
     /** One compact cache read on cold open; no scan of every page's handwriting. */

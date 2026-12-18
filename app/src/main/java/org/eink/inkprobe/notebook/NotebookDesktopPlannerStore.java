@@ -39,6 +39,8 @@ final class NotebookDesktopPlannerStore {
     private final Context context;
     private final SharedPreferences legacy;
     private final File metadata;
+    private long cachedRevision = -1;
+    private List<Item> cachedItems;
 
     static final class Item {
         final String id, title, inkId, timeInkId;
@@ -91,7 +93,14 @@ final class NotebookDesktopPlannerStore {
 
     List<Item> items() {
         synchronized (LOCK) {
-            try { return cleanCompleted(read()); }
+            // Still run retention checks on each minute and after queued editor
+            // writes. Reuse the immutable rows until a successful write changes them.
+            try {
+                if (cachedRevision != revision) cachedItems = read();
+                cachedItems = cleanCompleted(cachedItems);
+                cachedRevision = revision;
+                return cachedItems;
+            }
             catch (IOException unreadable) { return Collections.emptyList(); }
         }
     }
@@ -152,22 +161,26 @@ final class NotebookDesktopPlannerStore {
         if (days == 0) return items;
         long now = System.currentTimeMillis();
         long cutoff = now - TimeUnit.DAYS.toMillis(days);
+        boolean due = false;
+        for (Item item : items) {
+            if (item.day == null && item.done && (item.completedAt == 0 || item.completedAt <= cutoff)) {
+                due = true;
+                break;
+            }
+        }
+        if (!due) return items;
         List<Item> kept = new ArrayList<>(items.size());
         List<String> expiredInk = new ArrayList<>();
-        boolean changed = false;
         for (Item item : items) {
             if (item.day != null || !item.done) {
                 kept.add(item);
             } else if (item.completedAt == 0) {
                 // Legacy checkmarks have no date, so give them the full retention period.
                 kept.add(withDone(item, true, now));
-                changed = true;
             } else if (item.completedAt <= cutoff) {
                 if (item.hasInk) expiredInk.add(item.inkId);
-                changed = true;
             } else kept.add(item);
         }
-        if (!changed) return items;
         try { write(kept); }
         catch (IOException failure) {
             Log.w("NotebookPlannerStore", "Could not update completed tasks", failure);

@@ -18,12 +18,19 @@ public final class NotebookEbookStoreTest {
             check(Arrays.equals(source,Files.readAllBytes(store.source(id).toPath())),"A complete independent original is published");
             check(store.book(id).title.equals("Physics 中文")&&store.book(id).format.equals("epub"),"Unicode display names and format are retained");
             check(store.importBook(new ByteArrayInputStream(source),"A renamed file.epub",bytes->{}).equals(id)&&store.list().size()==1,"Reimporting identical bytes under another filename deduplicates the book");
+            List<NotebookEbookStore.Book> shelf = store.shelfBooks();
+            check(new NotebookEbookStore(directory).shelfBooks() == shelf, "Home and library reuse unchanged metadata");
+            check(new NotebookEbookStore(new File(directory, "another")).shelfBooks().isEmpty(), "Separate libraries never share books");
+            shelf = store.shelfBooks();
             String html=store.importBook(new ByteArrayInputStream(source),"Same bytes.html",bytes->{});
+            check(store.shelfBooks() != shelf && store.shelfBooks().size() == 2, "Import invalidates the cached shelf");
+            shelf = store.shelfBooks();
             check(!html.equals(id),"Intentional text-versus-HTML interpretations have separate state");
             check(store.state(id).equals("{}"),"A new book has clean reading state");
             String first="{\"version\":1,\"location\":\"epubcfi(/6/2!/4/2:12)\",\"note\":\"中文\"}";
             String second="{\"version\":1,\"settings\":{\"size\":34},\"notebook\":19}";
             store.state(id,first);store.state(id,second);
+            check(store.shelfBooks() == shelf, "Reading position writes do not invalidate book metadata");
             check(store.state(id).equals(second),"Typography and text anchors round-trip without a page format migration");
             File saved=new File(directory,"ebooks/"+id+"/state"),backup=new File(saved+".bak");
             Files.write(saved.toPath(),new byte[]{1,2,3});
@@ -50,10 +57,17 @@ public final class NotebookEbookStoreTest {
             check(Arrays.equals(font,Files.readAllBytes(store.font(html).toPath())),"Rejected font imports keep the previous font");
             store.metadata(html,"Updated title","Test author");check(store.book(html).title.equals("Updated title")&&store.book(html).author.equals("Test author"),"Parsed metadata updates the shelf independently of the original bytes");
             store.createFolder("Reading", 0);
-            int readingFolder = store.folders(store.list()).get(0).id;
+            NotebookEbookStore.Shelf full = store.readShelf();
+            check(full.folderError == null && full.folders.size() == 1 && full == store.readShelf(),
+                "The shelf reuses the book and folder lists together");
+            int readingFolder = full.folders.get(0).id;
+            store.renameFolder(readingFolder, "Reading now");
+            check(store.readShelf().folders.get(0).name.equals("Reading now"), "Folder changes invalidate the shelf");
             store.rename(html,"Personal reading name");store.move(html,readingFolder);store.trash(html,true);
             NotebookEbookStore reopened=new NotebookEbookStore(directory);
             check(reopened.book(html).title.equals("Personal reading name")&&reopened.book(html).folderId==readingFolder&&reopened.book(html).trashed,"Ebook name, folder and Trash survive restart");
+            check(reopened.readShelf().books.stream().anyMatch(book -> book.id.equals(html) && book.trashed
+                && book.folderId == readingFolder && book.title.equals("Personal reading name")), "Shelf refreshes after move, rename and Trash");
             reopened.metadata(html,"Publisher metadata","Author");
             check(reopened.book(html).title.equals("Personal reading name")&&reopened.book(html).documentTitle.equals("Publisher metadata"),"Reopening a book cannot replace the owner's shelf name with publisher metadata");
             check(reopened.state(html).equals(first)&&Arrays.equals(source,Files.readAllBytes(reopened.source(html).toPath())),"Shelf changes preserve the original bytes and reading annotations");

@@ -4404,6 +4404,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (overview != null) { overview.dismiss(); overview = null; }
         if (widthPopup != null) { widthPopup.dismiss(); widthPopup = null; }
         main.removeCallbacks(updateSaveState);
+        if (!independentAi && !isFinishing() && shownError == null) pdfBackgrounds.rememberVisible();
         disposeCanvas();
         if (!saveViewport) { viewport = null; restoreCenter = false; }
         if (saveViewport) persistPosition();

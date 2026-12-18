@@ -67,7 +67,7 @@ final class NotebookDesktopPlanner {
     private Map<LocalDate, Integer> shownCounts = Collections.emptyMap();
     private final Set<String> pendingChecks = new HashSet<>();
     private long revision = -1;
-    private boolean visible, loading;
+    private boolean visible, loading, shown24Hour;
 
     NotebookDesktopPlanner(NotebookDesktopActivity host, NotebookDesktopUi ui, Bundle saved, boolean compact) {
         this.host = host;
@@ -181,7 +181,9 @@ final class NotebookDesktopPlanner {
         boolean selectedChanged = !selected.equals(shownDay), todayChanged = !today.equals(shownToday);
         NotebookSettings.LunarCalligraphy lunarStyle = NotebookSettings.calendarLunarCalligraphy(ui.context);
         boolean lunarStyleChanged = lunarStyle != shownLunarStyle;
-        if (!selectedChanged && !todayChanged && !lunarStyleChanged && items == shownItems) return;
+        boolean use24Hour = DateFormat.is24HourFormat(ui.context);
+        if (!selectedChanged && !todayChanged && !lunarStyleChanged && items == shownItems && shown24Hour == use24Hour) return;
+        shown24Hour = use24Hour;
         if (lunarStyleChanged) {
             calendarLunarFont = lunarStyle.font == 0 ? null : ui.context.getResources().getFont(lunarStyle.font);
             shownLunarStyle = lunarStyle;

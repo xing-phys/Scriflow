@@ -1,9 +1,14 @@
 package org.eink.inkprobe.notebook;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
 
 /** Screen-resolution PDF tiles. Work and memory depend on the visible screen, never the zoomed page area. */
 public final class NotebookPdfTiles {
@@ -29,6 +34,48 @@ public final class NotebookPdfTiles {
                 && left == tile.left && top == tile.top;
         }
         @Override public int hashCode() { return Objects.hash(page, fullWidth, fullHeight, left, top); }
+    }
+
+    /** Main-thread handoff of just the last visible PDF background. Never holds ink or an Activity. */
+    static final class Resume<T> {
+        private final Map<Tile, T> saved = new LinkedHashMap<>();
+        private final Consumer<T> release;
+        private File source;
+        private float contrast;
+
+        Resume(Consumer<T> release) { this.release = release; }
+
+        void save(File file, float tone, Set<Tile> visible, Map<Tile, T> cache, long limit) {
+            clear();
+            source = file;
+            contrast = tone;
+            for (Tile tile : visible) {
+                if (tile.pixels() > limit) break;
+                T image = cache.remove(tile);
+                if (image == null) continue;
+                saved.put(tile, image);
+                limit -= tile.pixels();
+            }
+        }
+
+        void take(File file, float tone, Set<Tile> visible, Map<Tile, T> cache) {
+            if (saved.isEmpty()) return;
+            // Reference identity is intentional: NotebookBook owns one File for its immutable PDF.
+            if (file == source && tone == contrast) {
+                for (Tile tile : visible) {
+                    if (cache.containsKey(tile)) continue;
+                    T image = saved.remove(tile);
+                    if (image != null) cache.put(tile, image);
+                }
+            }
+            clear();
+        }
+
+        void clear() {
+            for (T image : saved.values()) release.accept(image);
+            saved.clear();
+            source = null;
+        }
     }
 
     public static List<Tile> visible(int page, double renderedWidth, double renderedHeight,

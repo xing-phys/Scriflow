@@ -10,6 +10,7 @@ import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -38,6 +39,8 @@ final class NotebookDesktopClock extends LinearLayout {
     private NotebookSettings.LunarCalligraphy lunarCalligraphy;
     private LocalDate shownDate;
     private boolean use24Hour;
+    private long shownMinute = Long.MIN_VALUE;
+    private final String[] secondsText = new String[60];
 
     NotebookDesktopClock(NotebookDesktopUi ui, Locale locale, boolean landscape) {
         super(ui.context);
@@ -50,6 +53,7 @@ final class NotebookDesktopClock extends LinearLayout {
         digits.setGroupingUsed(false);
         unpaddedHour = (NumberFormat) digits.clone();
         digits.setMinimumIntegerDigits(2);
+        for (int i = 0; i < secondsText.length; i++) secondsText[i] = ":" + digits.format(i);
 
         setOrientation(landscape ? VERTICAL : HORIZONTAL);
         setGravity(landscape ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
@@ -123,6 +127,7 @@ final class NotebookDesktopClock extends LinearLayout {
     }
 
     void refreshTimePreference() {
+        shownMinute = Long.MIN_VALUE;
         time.setTimeZone(TimeZone.getDefault());
         use24Hour = DateFormat.is24HourFormat(getContext());
         period.setVisibility(use24Hour ? GONE : VISIBLE);
@@ -138,6 +143,12 @@ final class NotebookDesktopClock extends LinearLayout {
     }
 
     void setTime(long millis) {
+        // Only the small seconds view changes on an ordinary tick. Use wall time
+        // directly so a delayed callback never has to catch up missed seconds.
+        readout.setSeconds(secondsText[(int) (Math.floorMod(millis, 60000L) / 1000)]);
+        long minuteKey = Math.floorDiv(millis, 60000L);
+        if (minuteKey == shownMinute) return;
+        shownMinute = minuteKey;
         time.setTimeInMillis(millis);
         int hour = time.get(Calendar.HOUR);
         int minute = time.get(Calendar.MINUTE);
@@ -146,7 +157,7 @@ final class NotebookDesktopClock extends LinearLayout {
         if (!TextUtils.equals(marker, period.getText())) period.setText(marker);
         String hours = use24Hour ? digits.format(time.get(Calendar.HOUR_OF_DAY))
             : unpaddedHour.format(hour == 0 ? 12 : hour);
-        readout.setReading(hours + ":" + digits.format(minute), ":" + digits.format(time.get(Calendar.SECOND)), marker);
+        readout.setReading(hours + ":" + digits.format(minute), marker);
     }
 
     void setDate(LocalDate date) {
@@ -162,13 +173,15 @@ final class NotebookDesktopClock extends LinearLayout {
         lunarOccasions.setVisibility(occasions.isEmpty() ? GONE : VISIBLE);
     }
 
-    private final class Readout extends View {
+    private final class Readout extends ViewGroup {
         private static final float SECONDS_SCALE = .60f;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String sampleDigits = digits.format(88);
         private final float preferredSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 32,
             getResources().getDisplayMetrics());
-        private float mainSize, baseline, secondsWidth;
+        private final Paint small = new Paint();
+        private final View secondDigits;
+        private float baseline, startX, secondsWidth, secondsOffset;
         private String hoursMinutes = "", seconds = "", marker = "";
 
         Readout() {
@@ -176,39 +189,62 @@ final class NotebookDesktopClock extends LinearLayout {
             paint.setColor(Color.BLACK);
             paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             paint.setFontFeatureSettings("tnum");
+            small.set(paint);
+            setWillNotDraw(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+            secondDigits = new View(ui.context) {
+                @Override protected void onDraw(Canvas canvas) {
+                    canvas.drawText(seconds, secondsOffset, baseline, small);
+                }
+            };
+            secondDigits.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(secondDigits);
         }
 
-        void setReading(String hoursMinutes, String seconds, String marker) {
-            if (hoursMinutes.equals(this.hoursMinutes) && seconds.equals(this.seconds) && marker.equals(this.marker)) return;
+        void setSeconds(String value) {
+            if (value.equals(seconds)) return;
+            seconds = value;
+            secondDigits.invalidate();
+        }
+
+        void setReading(String hoursMinutes, String marker) {
+            if (hoursMinutes.equals(this.hoursMinutes) && marker.equals(this.marker)) return;
+            if (paint.measureText(this.hoursMinutes) != paint.measureText(hoursMinutes)) requestLayout();
             this.hoursMinutes = hoursMinutes;
-            this.seconds = seconds;
             this.marker = marker;
             invalidate();
         }
 
-        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
-            paint.setTextSize(preferredSize * SECONDS_SCALE);
-            float smallRun = paint.measureText(":" + sampleDigits);
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            int width = getMeasuredWidth(), height = getMeasuredHeight();
+            small.setTextSize(preferredSize * SECONDS_SCALE);
             paint.setTextSize(preferredSize);
-            float fullWidth = paint.measureText(sampleDigits + ":" + sampleDigits) + smallRun;
+            float fullWidth = paint.measureText(sampleDigits + ":" + sampleDigits) + small.measureText(":" + sampleDigits);
             float fullHeight = paint.descent() - paint.ascent();
-            mainSize = preferredSize * Math.min(1f, Math.min(width / fullWidth, height / fullHeight));
+            float mainSize = preferredSize * Math.min(1f, Math.min(width / fullWidth, height / fullHeight));
             paint.setTextSize(mainSize);
             baseline = (height - paint.ascent() - paint.descent()) / 2;
-            paint.setTextSize(mainSize * SECONDS_SCALE);
-            secondsWidth = paint.measureText(":" + sampleDigits);
+            small.setTextSize(mainSize * SECONDS_SCALE);
+            secondsWidth = small.measureText(":" + sampleDigits);
+            secondDigits.measure(MeasureSpec.makeMeasureSpec((int) Math.ceil(secondsWidth) + 1, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            float mainWidth = paint.measureText(hoursMinutes);
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            startX = landscape ? (getWidth() - mainWidth - secondsWidth) / 2
+                : rtl ? getWidth() - mainWidth - secondsWidth : 0;
+            float x = startX + mainWidth;
+            int start = (int) x;
+            secondsOffset = x - start;
+            secondDigits.layout(start, 0, start + secondDigits.getMeasuredWidth(), getHeight());
+            secondDigits.invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            paint.setTextSize(mainSize);
-            float mainWidth = paint.measureText(hoursMinutes);
-            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-            float x = landscape ? (getWidth() - mainWidth - secondsWidth) / 2
-                : rtl ? getWidth() - mainWidth - secondsWidth : 0;
-            canvas.drawText(hoursMinutes, x, baseline, paint);
-            paint.setTextSize(mainSize * SECONDS_SCALE);
-            canvas.drawText(seconds, x + mainWidth, baseline, paint);
+            canvas.drawText(hoursMinutes, startX, baseline, paint);
         }
 
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {

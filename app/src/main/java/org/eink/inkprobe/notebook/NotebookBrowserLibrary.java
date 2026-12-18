@@ -36,6 +36,22 @@ final class NotebookBrowserLibrary {
     }
     NotebookBrowserLibrary(File files) throws IOException { file=new File(files.getCanonicalFile(), "browser-library.nbr"); }
     Snapshot read() throws IOException { synchronized(LOCK) { return load(); } }
+    // The start page needs at most 32 pins. Do not retain history or reparse it
+    // when Android recreates the browser task with an unchanged library.
+    private static File pinnedFile;
+    private static List<Link> pins;
+    List<Link> pinnedLinks() throws IOException {
+        synchronized (LOCK) {
+            if (!file.equals(pinnedFile)) {
+                List<Link> loaded = new ArrayList<>();
+                for (Link link : initialize().links) if (link.pinned) loaded.add(link);
+                pins = Collections.unmodifiableList(loaded);
+                pinnedFile = file;
+            }
+            return pins;
+        }
+    }
+
     Snapshot initialize() throws IOException {
         synchronized(LOCK) {
             Snapshot state=load();
@@ -148,6 +164,8 @@ final class NotebookBrowserLibrary {
         // A damaged primary is never copied over a good recovery generation.
         if(file.exists()) { try { parse(file); Files.copy(file.toPath(),backup.toPath(),StandardCopyOption.REPLACE_EXISTING); try(FileOutputStream sync=new FileOutputStream(backup,true)){sync.getFD().sync();} } catch(IOException error) { if(!backup.isFile())throw error; } }
         Files.move(temporary.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        pinnedFile = null;
+        pins = null;
     }
     private static void checked(File file) throws IOException { if(Files.isSymbolicLink(file.toPath())||!file.equals(file.getCanonicalFile()))throw new IOException("Invalid browser data path."); }
     private static int count(DataInputStream input,int maximum) throws IOException { int count=input.readInt(); if(count<0||count>maximum)throw new IOException("Invalid browser data count."); return count; }

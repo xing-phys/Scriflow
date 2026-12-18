@@ -137,6 +137,7 @@ final class NotebookEbookPage extends FrameLayout {
             .put("englishFile", folderFont(false)).put("chineseFile", folderFont(true));
     }
     void refreshTypography() {
+        if (pendingConfig == null || closed) return; // The initial open reads these defaults itself.
         NotebookEbookTasks.run(this::typography, (value, error) -> {
             if (closed || error != null || pendingConfig == null) return;
             try {

@@ -268,9 +268,11 @@ final class NotebookDesktopDashboard extends LinearLayout {
     }
 
     private void renderRecentNotes() {
+        // Take one snapshot instead of looking up preferences for every comparison.
+        java.util.function.ToLongFunction<NotebookCatalog.Entry> lastOpened = session.recentTimes();
         List<NotebookCatalog.Entry> recent = session.entries().stream()
-            .filter(entry -> entry.status == NotebookCatalog.ACTIVE && session.lastOpened(entry.id) > 0)
-            .sorted(Comparator.comparingLong((NotebookCatalog.Entry entry) -> session.lastOpened(entry.id)).reversed())
+            .filter(entry -> entry.status == NotebookCatalog.ACTIVE && lastOpened.applyAsLong(entry) > 0)
+            .sorted(Comparator.comparingLong(lastOpened).reversed())
             .limit(recentLimit).collect(Collectors.toList());
         if (recent.equals(shownNotes)) return;
         shownNotes = recent;
@@ -284,7 +286,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         long revision = NotebookEbookStore.libraryRevision();
         if (revision == ebookRevision) return;
         int request = generation;
-        NotebookEbookTasks.run(ebooks::list, (books, error) -> {
+        NotebookEbookTasks.run(ebooks::shelfBooks, (books, error) -> {
             if (request != generation || error != null || books == null) return;
             ebookRevision = revision;
             ebookRows.removeAllViews();

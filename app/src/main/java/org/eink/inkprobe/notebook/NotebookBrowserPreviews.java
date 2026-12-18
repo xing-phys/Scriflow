@@ -37,7 +37,12 @@ final class NotebookBrowserPreviews {
         if (!NotebookBrowserAddress.isWebUrl(url)) return null;
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(NotebookBrowserAddress.withoutFragment(url).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            StringBuilder name = new StringBuilder(); for (byte value : hash) name.append(String.format(java.util.Locale.ROOT, "%02x", value & 255)); return name.toString();
+            char[] name = new char[hash.length * 2];
+            for (int i = 0; i < hash.length; i++) {
+                name[2 * i] = Character.forDigit((hash[i] & 255) >>> 4, 16);
+                name[2 * i + 1] = Character.forDigit(hash[i] & 15, 16);
+            }
+            return new String(name);
         } catch (java.security.NoSuchAlgorithmException error) { throw new IllegalStateException(error); }
     }
 

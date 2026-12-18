@@ -787,7 +787,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
 
     private int searchEngine() { return getSharedPreferences("browser-data", MODE_PRIVATE).getInt("search", 0); }
     private void refreshHome() {
-        if (startPage == null) return;
+        if (!resumed || startPage == null) return;
         startPage.showTabs(tabs.items, tabs.current().id);
         startPage.refresh(() -> !isDestroyed(), error -> message("Browser start page", error));
     }

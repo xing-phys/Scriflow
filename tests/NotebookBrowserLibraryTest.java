@@ -16,6 +16,12 @@ public final class NotebookBrowserLibraryTest {
     private static void bookmarks()throws Exception{
         File root=root();NotebookBrowserLibrary library=new NotebookBrowserLibrary(root);check(library.read().links.isEmpty(),"read makes no default links");
         NotebookBrowserLibrary.Snapshot first=library.initialize();check(first.links.size()==2&&first.links.stream().allMatch(link->link.pinned),"a new home page has useful offline-listed shortcuts");
+        List<NotebookBrowserLibrary.Link> pins = library.pinnedLinks();
+        check(pins.size() == 2 && new NotebookBrowserLibrary(root).pinnedLinks() == pins, "New browser screen reuses pinned links");
+        library.pin(pins.get(0).id, false);
+        check(library.pinnedLinks().size() == 1, "Unpin refreshes the start page");
+        library.pin(pins.get(0).id, true);
+        check(library.pinnedLinks().size() == 2, "Pin refreshes the start page");
         check(library.initialize().links.size()==2,"initialization is idempotent");library.folder(null,"Quantum information");NotebookBrowserLibrary.Folder folder=library.read().folders.get(0);
         library.put(null,"物理 · Math","https://example.org/math",folder.id,true);NotebookBrowserLibrary.Link link=library.read().find("https://example.org/math");
         check(link!=null&&link.pinned&&link.folder.equals(folder.id),"bookmark carries its folder and pin state");

@@ -88,6 +88,13 @@ final class NotebookSession {
         if (!context.getSharedPreferences("notebook-generations", Context.MODE_PRIVATE).edit().putLong(Integer.toString(id), next).commit())
             throw new IOException("Could not reserve the new notebook's identity.");
     }
+    java.util.function.ToLongFunction<NotebookCatalog.Entry> recentTimes() {
+        Map<String, ?> opened = openedTimes().getAll();
+        return entry -> {
+            Object value = opened.get(Integer.toString(entry.id));
+            return value instanceof Long ? (Long) value : 0;
+        };
+    }
     long lastOpened(int id) { return openedTimes().getLong(Integer.toString(id), 0); }
     void markOpened(int id) { if (id > 0) openedTimes().edit().putLong(Integer.toString(id), System.currentTimeMillis()).apply(); }
     private void forgetOpened(List<Integer> ids) {
@@ -173,7 +180,15 @@ final class NotebookSession {
     void list(Callback callback) { submit(() -> { prepareInitialPaper(); document.loadCatalog(); }, callback, false); }
     void openNotebook(int id, Callback callback) { openNotebook(id, true, callback); }
     private void openNotebook(int id, boolean record, Callback callback) {
-        submit(() -> { document.openNotebook(id); if (record) markOpened(id); windowIds = Collections.emptyList(); navigationBook = 0; }, callback);
+        submit(() -> {
+            // Preserve the disk consistency barrier even when the same book reopens.
+            document.openNotebook(id);
+            if (record) markOpened(id);
+            if (navigationBook != id) {
+                windowIds = Collections.emptyList();
+                navigationBook = 0;
+            }
+        }, callback);
     }
     void createNotebook(String name, Callback callback) {
         createNotebook(name, NotebookPaperSize.A5, callback);

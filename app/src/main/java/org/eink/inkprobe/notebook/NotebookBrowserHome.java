@@ -26,9 +26,10 @@ final class NotebookBrowserHome extends ScrollView {
     private final LinearLayout tabsHeading;
     private final TextView tabsCount;
     private final NotebookBrowserIconButton pinsPresentation, tabsPresentation;
-    private NotebookBrowserLibrary.Snapshot snapshot;
+    private List<NotebookBrowserLibrary.Link> pins;
     private List<NotebookBrowserTabs.Tab> openTabs = new ArrayList<>();
     private String selectedTab;
+    private int bodyWidth;
     private boolean pinThumbnails, tabThumbnails;
 
     NotebookBrowserHome(Context context, boolean companion, Actions actions) {
@@ -60,7 +61,7 @@ final class NotebookBrowserHome extends ScrollView {
         LinearLayout pinHeading = row(context); TextView pins = label(context, "Pinned websites", 18); pins.setTypeface(null, Typeface.BOLD);
         pinHeading.addView(pins, new LinearLayout.LayoutParams(0, dp(context, 44), 1));
         pinsPresentation = icon(context, NotebookIconDrawable.Icon.OVERVIEW, "Show thumbnails", () -> {
-            pinThumbnails = !pinThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("pinsThumbnails", pinThumbnails).apply(); render();
+            pinThumbnails = !pinThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("pinsThumbnails", pinThumbnails).apply(); renderPins();
         }); pinHeading.addView(pinsPresentation, beside(context, 44, 44)); body.addView(pinHeading);
         body.addView(label(context, "Hold a shortcut to edit, unpin or reorder it.", 12));
         pinsGrid = column(context); body.addView(pinsGrid);
@@ -70,19 +71,18 @@ final class NotebookBrowserHome extends ScrollView {
         tabsHeading.addView(titleTabs, new LinearLayout.LayoutParams(0, dp(context, 44), 1));
         tabsCount = label(context, "", 12); tabsHeading.addView(tabsCount);
         tabsPresentation = icon(context, NotebookIconDrawable.Icon.OVERVIEW, "Show tab thumbnails", () -> {
-            tabThumbnails = !tabThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("homeTabsThumbnails", tabThumbnails).apply(); render();
+            tabThumbnails = !tabThumbnails; context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE).edit().putBoolean("homeTabsThumbnails", tabThumbnails).apply(); renderTabs();
         }); tabsHeading.addView(tabsPresentation, beside(context, 44, 44)); body.addView(tabsHeading);
         tabsGrid = column(context); body.addView(tabsGrid);
         savedGrid = column(context); body.addView(savedGrid);
-        renderShortcuts();
     }
 
     void refresh(BooleanSupplier alive, Consumer<String> failure) {
         Context context = getContext();
-        NotebookWebsiteTasks.run(() -> new NotebookBrowserLibrary(context.getFilesDir()).initialize(), (value, error) -> {
+        NotebookWebsiteTasks.run(() -> new NotebookBrowserLibrary(context.getFilesDir()).pinnedLinks(), (value, error) -> {
             if (!alive.getAsBoolean()) return;
             if (error != null) failure.accept(error.getMessage());
-            else { snapshot = value; render(); }
+            else { pins = value; renderPins(); }
         });
         NotebookWebsiteTasks.run(() -> new NotebookWebsites(context.getFilesDir()).list(), (value, error) -> {
             if (!alive.getAsBoolean()) return;
@@ -122,7 +122,7 @@ final class NotebookBrowserHome extends ScrollView {
         }
     }
 
-    void showTabs(List<NotebookBrowserTabs.Tab> value, String selected) { openTabs = new ArrayList<>(value); selectedTab = selected; render(); }
+    void showTabs(List<NotebookBrowserTabs.Tab> value, String selected) { openTabs = new ArrayList<>(value); selectedTab = selected; renderTabs(); }
 
     void focusTabs() {
         android.graphics.Rect target = new android.graphics.Rect();
@@ -131,16 +131,21 @@ final class NotebookBrowserHome extends ScrollView {
         smoothScrollTo(0, target.top);
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        if (w != oldw) {
-            FrameLayout.LayoutParams size = (FrameLayout.LayoutParams) body.getLayoutParams();
-            size.width = Math.min(w, dp(getContext(), 960)); body.setLayoutParams(size);
-            post(() -> { renderShortcuts(); render(); });
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = Math.min(MeasureSpec.getSize(widthSpec), dp(getContext(), 960));
+        if (width > 0 && bodyWidth != width) {
+            bodyWidth = width;
+            body.getLayoutParams().width = width;
+            renderShortcuts();
+            renderPins();
+            renderTabs();
         }
+        super.onMeasure(widthSpec, heightSpec);
     }
 
-    private int contentWidth() { return Math.max(dp(getContext(), 120), Math.min(getWidth(), dp(getContext(), 960)) - body.getPaddingLeft() - body.getPaddingRight()); }
+    private int contentWidth() {
+        return Math.max(dp(getContext(), 120), bodyWidth - body.getPaddingLeft() - body.getPaddingRight());
+    }
 
     private void renderShortcuts() {
         Context c = getContext(); shortcuts.removeAllViews();
@@ -157,13 +162,11 @@ final class NotebookBrowserHome extends ScrollView {
         if (line != null && symbols.length % columns != 0) for (int i = symbols.length % columns; i < columns; i++) line.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
     }
 
-    private void render() {
-        Context c = getContext(); pinsGrid.removeAllViews(); tabsGrid.removeAllViews();
+    private void renderPins() {
+        if (bodyWidth == 0) return;
+        Context c = getContext(); pinsGrid.removeAllViews();
         pinsPresentation.setSymbol(pinThumbnails ? NotebookIconDrawable.Icon.OUTLINE : NotebookIconDrawable.Icon.OVERVIEW, pinThumbnails ? "Show pinned websites as list" : "Show pinned website thumbnails");
-        tabsPresentation.setSymbol(tabThumbnails ? NotebookIconDrawable.Icon.OUTLINE : NotebookIconDrawable.Icon.OVERVIEW, tabThumbnails ? "Show open tabs as list" : "Show open tab thumbnails");
-        tabsCount.setText(openTabs.size() + " open");
-        if (snapshot != null) {
-            List<NotebookBrowserLibrary.Link> pins = new ArrayList<>(); for (NotebookBrowserLibrary.Link link : snapshot.links) if (link.pinned) pins.add(link);
+        if (pins != null) {
             int columns = columns(pinThumbnails), count = 0; LinearLayout line = null;
             for (int i = 0; i <= pins.size(); i++) {
                 if (count % columns == 0) { line = row(c); line.setGravity(Gravity.TOP); pinsGrid.addView(line); }
@@ -179,6 +182,13 @@ final class NotebookBrowserHome extends ScrollView {
             }
             fill(line, count, columns);
         }
+    }
+
+    private void renderTabs() {
+        if (bodyWidth == 0) return;
+        Context c = getContext(); tabsGrid.removeAllViews();
+        tabsPresentation.setSymbol(tabThumbnails ? NotebookIconDrawable.Icon.OUTLINE : NotebookIconDrawable.Icon.OVERVIEW, tabThumbnails ? "Show open tabs as list" : "Show open tab thumbnails");
+        tabsCount.setText(openTabs.size() + " open");
         int columns = columns(tabThumbnails), count = 0; LinearLayout line = null;
         for (NotebookBrowserTabs.Tab tab : openTabs) {
             if (count % columns == 0) { line = row(c); line.setGravity(Gravity.TOP); tabsGrid.addView(line); }
