@@ -78,4 +78,11 @@
     <string name="desktop_uncheck_task">Mark %1$s incomplete</string>
     <string name="desktop_sticky_notes">Saved desktop stickers</string>
     <string name="ink_diagnostics_title">%1$s · Ink diagnostics</string>
+    <string name="sleep_clock_title">Scriflow sleep clock</string>
+    <string name="sleep_clock_description">Show a clock and calendar while MatePad Paper sleeps. This display cannot read window content and does not handle touches or unlocking.</string>
+    <string name="sleep_clock_option">Lock screen</string>
+    <string name="sleep_clock_preview">Preview</string>
+    <string name="sleep_clock_dismiss">Close sleep clock preview</string>
+    <string name="sleep_clock_accessibility">Accessibility</string>
+    <string name="sleep_clock_setup">To turn the clock and calendar on or off, open Accessibility → Installed services → Scriflow sleep clock. The system still manages sleep and unlocking. Tap anywhere to close the preview.</string>
 </resources>

@@ -245,6 +245,14 @@ scheme. Eudic handles its own permissions, storage and any network use. Text
 extraction stays on the tablet; Scriflow does not upload PDFs or run cloud OCR.
 The clipboard changes only when you explicitly tap Copy.
 
+The optional **Scriflow sleep clock** uses a separate Android Accessibility
+service to display a clock and calendar during MatePad Paper sleep. It requests
+no accessibility events, window contents or gesture capabilities. Its window
+accepts neither touches nor keyboard focus. The clock uses local time, date,
+language and display rotation. It shows no notes, agenda entries or notifications.
+Android retains control of locking and authentication. Disable this service in
+**Accessibility → Installed services → Scriflow sleep clock**.
+
 On MatePad Paper, floating apps can use the optional **Scriflow floating app
 controls** Accessibility service. You enable it in Android Accessibility
 settings. Scriflow checks the focused app's package and locates its native

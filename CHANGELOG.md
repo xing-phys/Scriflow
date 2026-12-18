@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.55.0-alpha.1 — MatePad Paper sleep clock (2026-12-18)
+
+- Preview an analog clock, digital time without seconds and a monthly calendar in Settings → Desktop → Lock screen.
+- Add an optional display-only accessibility service for the MatePad Paper sleep screen. Keep the orientation at lock and leave authentication and sleep timing to the system.
+- Android versionCode 182.
+
 ## 0.54.5-rc.3 — Desktop efficiency and faster reopening (2026-12-18)
 
 - Keep seconds visible on Home and redraw just the seconds digits on ordinary ticks. The existing Keep screen on and Recent apps preferences are unchanged.

@@ -444,6 +444,9 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         desktopOption(card, getString(R.string.desktop_default_home), NotebookIconDrawable.Icon.HOME,
             () -> NotebookDesktopActivity.chooseHome(this));
+        if (NotebookSleepService.supported())
+            desktopOption(card, getString(R.string.sleep_clock_option), NotebookIconDrawable.Icon.HISTORY,
+                this::sleepClockSettings);
         lunarCalligraphyChoice = desktopOption(card, lunarCalligraphyLabel(false), NotebookIconDrawable.Icon.FONT_SIZE,
             () -> showLunarCalligraphy(false));
         calendarLunarChoice = desktopOption(card, lunarCalligraphyLabel(true), NotebookIconDrawable.Icon.FONT_SIZE,
@@ -468,6 +471,28 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         if (!stickers.contains("today") && !stickers.contains("ideas")) return;
         desktopOption(card, getString(R.string.desktop_sticky_notes), NotebookIconDrawable.Icon.NOTES,
             () -> openSavedStickers(stickers));
+    }
+
+    private void sleepClockSettings() {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.sleep_clock_title)
+            .setMessage(R.string.sleep_clock_setup)
+            .setPositiveButton(R.string.sleep_clock_accessibility, (ignored, which) -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                catch (ActivityNotFoundException unavailable) {
+                    Toast.makeText(this, R.string.sleep_clock_setup, Toast.LENGTH_LONG).show();
+                }
+            })
+            .setNeutralButton(R.string.sleep_clock_preview, (ignored, which) -> {
+                android.app.Dialog preview = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+                NotebookSleepView sample = new NotebookSleepView(this, getWindowManager().getDefaultDisplay().getRotation());
+                sample.setContentDescription(getString(R.string.sleep_clock_dismiss));
+                sample.setOnClickListener(view -> preview.dismiss());
+                preview.setContentView(sample);
+                preview.show();
+            })
+            .setNegativeButton(android.R.string.cancel, null).create();
+        NotebookUi.show(dialog);
     }
 
     private NotebookButton desktopOption(LinearLayout card, String label, NotebookIconDrawable.Icon icon, Runnable action) {
