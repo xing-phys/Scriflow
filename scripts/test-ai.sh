@@ -19,6 +19,8 @@ javac -encoding UTF-8 -source 8 -target 8 -cp "$JSON" -d build/ai-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiConfig.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookCredentials.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXiv.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXivStore.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXivResults.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXivClient.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPdfCopy.java tests/NotebookAlphaXivTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiSettings.java \

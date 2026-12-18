@@ -7,6 +7,10 @@
     <string name="desktop_return_home">Return to Scriflow Home</string>
     <string name="desktop_alphaxiv">alphaXiv</string>
     <string name="alphaxiv_checking_key">Checking your key…</string>
+    <string name="alphaxiv_pdf_searching">Searching the PDF…</string>
+    <string name="alphaxiv_pdf_empty">No relevant pages found.</string>
+    <string name="alphaxiv_pdf_open_text">Tap a result to read the page text.</string>
+    <string name="alphaxiv_pdf_open_page">Tap a result to open that PDF page.</string>
     <string name="desktop_ebooks">Ebooks</string>
     <string name="desktop_import_ebook">Import ebook</string>
     <string name="desktop_hide_recents">Hide Scriflow in Recent apps</string>

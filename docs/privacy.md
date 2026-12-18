@@ -13,15 +13,21 @@ password-authorized browsers on the connected Wi-Fi while casting is on.
 
 Connecting is optional. Scriflow encrypts your API key using a separate Android Keystore key and
 sends it only to [alphaXiv’s MCP endpoint](https://www.alphaxiv.org/docs/mcp) over HTTPS.
-Scriflow requests feeds, library folders and paper text. It never writes to your account or uploads
-your notebooks or annotations. The key itself may authorize additional operations. To disconnect,
-use **alphaXiv → Connection settings → Remove key**. Revoke the key in alphaXiv settings to invalidate it.
+The feeds, cloud folders, following list and extracted text are fetched on request. Literature
+and researcher searches send your query and selected options to alphaXiv. PDF search sends the paper ID
+and questions. No local PDF or annotation data is sent by these searches. Folder and following
+actions change your connected account after confirmation. If a connection fails during a change,
+check your account before trying again.
 
-Opening the connected screen loads For You. Scriflow sends public arXiv IDs from the feeds to
-the [arXiv API](https://info.arxiv.org/help/api/user-manual.html) to retrieve titles, authors and abstracts.
-Library papers are looked up on arXiv only when you request an abstract or a public PDF.
-Lists and extracted text are held in memory. Downloaded PDFs become local notebooks,
-with a local association between the notebook and the arXiv ID for reopening.
+Scriflow sends public arXiv IDs from the feeds to the [arXiv API](https://info.arxiv.org/help/api/user-manual.html)
+for titles, authors and abstracts. Scriflow requests library entries from arXiv only when you ask for a
+public PDF or abstract. Lists and extracted text are held in memory. Downloaded papers, their IDs,
+reading positions and annotations live in a separate app-private catalog on the tablet. **Recent**
+opens locally and remains available if you replace or remove the key, including when you switch accounts.
+Delete a download in **Recent** to remove the PDF and its local annotations. This leaves cloud folders intact.
+Use **alphaXiv → Connection settings → Remove key** to disconnect. Revoke the key in alphaXiv settings
+to invalidate it.
+
 Opening website links uses the normal browser history, cookies and sign-in session.
 
 ## Wi-Fi Sharing

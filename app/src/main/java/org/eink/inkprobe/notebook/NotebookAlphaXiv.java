@@ -14,10 +14,11 @@ import org.json.JSONObject;
 import org.xml.sax.Attributes;
 import org.xml.sax.helpers.DefaultHandler;
 
-/** Typed views of alphaXiv's read-only feed and library results. Never follow links supplied by a tool. */
+/** Typed views of alphaXiv's feed and library results. Never follow links supplied by a tool. */
 final class NotebookAlphaXiv {
     enum Tab {
-        FOR_YOU("For You", "get_for_you_feed"), HOT("Hot", "get_hot_feed"), LIBRARY("My library", "list_library");
+        FOR_YOU("For You", "get_for_you_feed"), HOT("Hot", "get_hot_feed"), LIBRARY("My library", "list_library"),
+        RECENT("Recent", null), DISCOVER("Discover", null);
         final String title, tool;
         Tab(String title, String tool) { this.title = title; this.tool = tool; }
     }
@@ -43,6 +44,14 @@ final class NotebookAlphaXiv {
                 || "private".equalsIgnoreCase(kind) || "upload".equalsIgnoreCase(kind);
         }
 
+        Paper(String id, String title) throws IOException {
+            if (id.length() > 512 || !ID.matcher(id).matches()) throw new IOException("Invalid paper ID");
+            this.id = id;
+            this.title = title;
+            upload = false;
+            date = "";
+        }
+
         Paper(Paper source) {
             id = source.id;
             upload = source.upload;
@@ -66,14 +75,16 @@ final class NotebookAlphaXiv {
     }
 
     static final class Folder {
-        final String name;
+        final String id, parent, name, type;
         final List<Paper> papers;
         final int total;
         final boolean truncated;
 
         Folder(JSONObject item) throws JSONException {
             name = item.getString("name");
-            String type = field(item, "type", "folder_type");
+            id = field(item, "folder_id", "id");
+            parent = field(item, "parent_id", "parent_folder_id");
+            type = field(item, "type", "folder_type");
             papers = papers(item.getJSONArray("papers"),
                 type.equalsIgnoreCase("private_papers") || type.equalsIgnoreCase("private-papers"));
             total = item.optInt("paper_count", papers.size());
@@ -86,6 +97,25 @@ final class NotebookAlphaXiv {
         final List<Paper> papers = new ArrayList<>();
         int skipped;
         boolean incomplete;
+        String message = "";
+
+        Page() {}
+
+        String path(Folder folder) {
+            String path = folder.name;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            String parent = folder.parent;
+            while (!parent.isEmpty() && seen.add(parent)) {
+                String next = "";
+                for (Folder f : folders) if (f.id.equals(parent)) {
+                    path = f.name + " / " + path;
+                    next = f.parent;
+                    break;
+                }
+                parent = next;
+            }
+            return path;
+        }
 
         Page(Tab tab, Object data) throws JSONException {
             if (tab == Tab.LIBRARY) {
@@ -117,7 +147,7 @@ final class NotebookAlphaXiv {
         return papers;
     }
 
-    private static String field(JSONObject object, String... names) {
+    static String field(JSONObject object, String... names) {
         for (String name : names) {
             Object value = object.opt(name);
             if (value instanceof String && !((String) value).trim().isEmpty()) return ((String) value).trim();

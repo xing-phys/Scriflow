@@ -1,9 +1,9 @@
+<!-- alphaXiv symbol, https://www.alphaxiv.org/assets/brand/alphaxiv-mark-black.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="38dp" android:height="38dp" android:viewportWidth="40" android:viewportHeight="40">
-    <path android:fillColor="#FFFFFF" android:strokeColor="#222222" android:strokeWidth="1.65"
-        android:strokeLineJoin="round" android:pathData="M10.5,5 H23 L31,13 V32 Q31,35 28,35 H10.5 Q7.5,35 7.5,32 V8 Q7.5,5 10.5,5 Z" />
-    <path android:fillColor="#F1F1F1" android:strokeColor="#222222" android:strokeWidth="1.35"
-        android:strokeLineJoin="round" android:pathData="M23,5 V11 Q23,13 25,13 H31 Z" />
-    <path android:strokeColor="#222222" android:strokeWidth="1.9" android:strokeLineCap="round"
-        android:pathData="M25,17 C23,22 21,28 17,28 C11,28 13,17 18,17 C23,17 21,28 26,28" />
+    android:width="38dp" android:height="38dp" android:viewportWidth="800" android:viewportHeight="800">
+    <group android:translateX="40.795" android:translateY="147.765">
+        <path android:fillColor="#000000" android:pathData="M591.15 258.54 718.41 385.73 663.72 440.28 536.57 313.62 591.15 258.54Z" />
+        <path android:fillColor="#000000" android:pathData="M273.86,0.3c34.56-2.41,67.66,9.73,92.51,33.54l94.64,94.63-55.11,54.55-96.76-96.55c-16.02-12.7-37.67-12.1-53.19,1.11L54.62,288.82,0,234.23,204.76,29.57C223.12,13.31,249.27,2.02,273.86,0.3Z" />
+        <path android:fillColor="#000000" android:pathData="M663.79,1.29l54.62,54.58-418.11,417.9c-114.43,95.94-263.57-53.49-167.05-167.52l160.46-160.33,54.62,54.58-157.88,157.77c-33.17,40.32,18.93,91.41,58.66,57.48L663.79,1.29Z" />
+    </group>
 </vector>

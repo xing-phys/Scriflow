@@ -28,12 +28,19 @@ final class NotebookSession {
         void cancel() { cancelled = true; }
     }
     private interface Operation { void run() throws IOException; }
-    private static NotebookSession instance;
+    private static NotebookSession instance, downloads;
     static synchronized NotebookSession get(Context context) {
-        if (instance == null) instance = new NotebookSession(context.getApplicationContext());
+        if (instance == null) instance = new NotebookSession(context.getApplicationContext(), false);
         return instance;
     }
 
+    static synchronized NotebookSession papers(Context context) {
+        if (downloads == null) downloads = new NotebookSession(context.getApplicationContext(), true);
+        return downloads;
+    }
+
+    private final boolean papers;
+    private final String namespace;
     private final NotebookTasks tasks = new NotebookTasks();
     private final ExecutorService worker = tasks.writer;
     // Writer-owned generation invalidates an export if its source changes between page reads.
@@ -72,20 +79,22 @@ final class NotebookSession {
     private volatile List<NotebookViewport.Size> pageSizes = Collections.emptyList();
     private int navigationBook, navigationCount;
 
-    private NotebookSession(Context context) {
+    private NotebookSession(Context context, boolean papers) {
+        this.papers = papers;
+        namespace = papers ? "alphaXiv-papers" : "notebook";
         this.context = context;
         NotebookMarkdownRasterizer.configure(context.getCacheDir());
-        directory = new File(context.getFilesDir(), "notebook");
+        directory = new File(context.getFilesDir(), namespace);
         document = new NotebookLibrary(directory);
-        shelfPreviews = new NotebookShelfPreviews(context.getCacheDir());
+        shelfPreviews = new NotebookShelfPreviews(papers ? new File(context.getCacheDir(), namespace) : context.getCacheDir());
     }
 
-    private android.content.SharedPreferences openedTimes() { return context.getSharedPreferences("notebook-opened", Context.MODE_PRIVATE); }
-    long notebookGeneration(int id) { return context.getSharedPreferences("notebook-generations", Context.MODE_PRIVATE).getLong(Integer.toString(id), 0); }
+    private android.content.SharedPreferences openedTimes() { return context.getSharedPreferences(namespace + "-opened", Context.MODE_PRIVATE); }
+    long notebookGeneration(int id) { return context.getSharedPreferences(namespace + "-generations", Context.MODE_PRIVATE).getLong(Integer.toString(id), 0); }
     private void reserveNotebookGeneration(int id) throws IOException {
         if (id <= 0) return; // The library reports the full or unloaded catalog itself.
         long old = notebookGeneration(id), next = old == Long.MAX_VALUE ? 1 : old + 1;
-        if (!context.getSharedPreferences("notebook-generations", Context.MODE_PRIVATE).edit().putLong(Integer.toString(id), next).commit())
+        if (!context.getSharedPreferences(namespace + "-generations", Context.MODE_PRIVATE).edit().putLong(Integer.toString(id), next).commit())
             throw new IOException("Could not reserve the new notebook's identity.");
     }
     java.util.function.ToLongFunction<NotebookCatalog.Entry> recentTimes() {
@@ -114,7 +123,56 @@ final class NotebookSession {
     boolean canRedoPageChange() { return pageRedoAvailable; }
     int notebookId() { return notebookId; }
     String notebookName() { return notebookName; }
-    List<NotebookCatalog.Entry> entries() { return entries; }
+    List<NotebookCatalog.Entry> entries() {
+        List<NotebookCatalog.Entry> snapshot = entries;
+        return papers && !snapshot.isEmpty() ? snapshot.subList(1, snapshot.size()) : snapshot;
+    }
+
+    File draftRoot() { return papers ? dataRoot(notebookId) : context.getFilesDir(); }
+
+    private File dataRoot(int book) {
+        return papers && book > 1 ? new File(new File(directory, "notebooks"), Integer.toString(book)) : directory;
+    }
+
+    interface DownloadsCallback { void complete(List<NotebookAlphaXivStore.Copy> copies, IOException error); }
+
+    void listDownloads(DownloadsCallback callback) {
+        if (!papers) throw new IllegalStateException();
+        List<NotebookAlphaXivStore.Copy> copies = new ArrayList<>();
+        submit(() -> {
+            prepareInitialPaper();
+            document.loadCatalog();
+            if (document.error() != null) document.retry();
+            for (NotebookCatalog.Entry entry : document.entries()) {
+                // Keep the empty legacy root out of the paper picker and Recent.
+                if (entry.id == 1 || entry.status != NotebookCatalog.ACTIVE) continue;
+                try {
+                    copies.add(NotebookAlphaXivStore.read(dataRoot(entry.id), entry.id,
+                        notebookGeneration(entry.id), lastOpened(entry.id)));
+                } catch (IOException unreadable) {
+                    // A damaged identity must not make the other downloads inaccessible.
+                    copies.add(new NotebookAlphaXivStore.Copy(entry.id, notebookGeneration(entry.id),
+                        lastOpened(entry.id), null));
+                }
+            }
+            copies.sort((a, b) -> Long.compare(b.opened, a.opened));
+        }, (page, error) -> callback.complete(copies, error), false);
+    }
+
+    void deleteDownload(NotebookAlphaXivStore.Copy copy, Callback callback) {
+        if (!papers) throw new IllegalStateException();
+        submit(() -> {
+            int book = copy.book;
+            if (notebookGeneration(book) != copy.generation)
+                throw new NotebookLibrary.NotebookUnavailableException("This download changed. Refresh Recent.");
+            document.deleteDownload(book);
+            forgetOpened(Collections.singletonList(book));
+            reading.remove(book);
+            readingErrors.remove(book);
+            windowIds = Collections.emptyList();
+            navigationBook = 0;
+        }, callback);
+    }
     List<NotebookCatalog.Folder> folders() { return folders; }
     int availableNotebookId() { return availableNotebookId; }
     Map<Integer, NotebookPage> window() { return deliveredWindow; }
@@ -127,13 +185,13 @@ final class NotebookSession {
     IOException readingError(int book){return readingErrors.get(book);}
     private void loadReadingSettings(int book){
         if(reading.containsKey(book))return;
-        try{reading.put(book,new NotebookReadingStore(directory,book).read());}
+        try{reading.put(book,new NotebookReadingStore(dataRoot(book),book).read());}
         catch(IOException error){reading.put(book,NotebookReadingSettings.DEFAULT);readingErrors.put(book,error);}
     }
     void saveReadingSettings(int book,NotebookReadingSettings settings,TransferCallback callback){
         worker.execute(()->{
             IOException error=null;
-            try{new NotebookReadingStore(directory,book).write(settings);reading.put(book,settings);readingErrors.remove(book);}
+            try{new NotebookReadingStore(dataRoot(book),book).write(settings);reading.put(book,settings);readingErrors.remove(book);}
             catch(IOException failure){error=failure;}
             final IOException result=error;main.post(()->callback.complete(result));
         });

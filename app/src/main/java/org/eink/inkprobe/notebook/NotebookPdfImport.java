@@ -26,8 +26,14 @@ final class NotebookPdfImport {
     long notebookGeneration;
     volatile String message = "Opening PDF picker…";
 
-    NotebookPdfImport(Context context) {
-        this.context = context.getApplicationContext(); session = NotebookSession.get(context);
+    private final NotebookAlphaXiv.Paper paper;
+
+    NotebookPdfImport(Context context) { this(context, null); }
+
+    NotebookPdfImport(Context context, NotebookAlphaXiv.Paper paper) {
+        this.context = context.getApplicationContext();
+        this.paper = paper;
+        session = paper == null ? NotebookSession.get(context) : NotebookSession.papers(context);
     }
     void observe(Runnable listener) { this.listener = listener; listener.run(); }
     void detach() { listener = null; }
@@ -93,9 +99,10 @@ final class NotebookPdfImport {
                     heading.fraction, heading.depth));
         }
         NotebookOutline.save(staging, headings);
+        if (paper != null) NotebookAlphaXivStore.stage(staging, paper);
         String name = uri == null ? normalizedName(label) : displayName(uri, asset.title);
         NotebookBackup.Restored prepared = new NotebookBackup.Restored(staging, name, pages.size());
-        message = "Adding PDF notebook…"; changed();
+        message = paper == null ? "Adding PDF notebook…" : "Saving to alphaXiv Recent…"; changed();
         session.importBackup(prepared, (id, identity, error) -> {
             discardStaging(staging);
             if (error != null) { failed(error); return; }

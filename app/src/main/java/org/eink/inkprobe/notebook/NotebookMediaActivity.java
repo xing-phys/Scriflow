@@ -40,7 +40,8 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setWindowAnimations(0);
         Object retained = getLastNonConfigurationInstance();
-        job = retained instanceof Job ? (Job) retained : new Job(this, getIntent().getBooleanExtra("import", false));
+        job = retained instanceof Job ? (Job) retained : new Job(this, getIntent().getBooleanExtra("import", false),
+            getIntent().getBooleanExtra(NotebookAlphaXivReaderActivity.PAPER_SESSION, false));
         if (retained == null) {
             job.book = getIntent().getIntExtra("notebookId", 0);
             job.number = getIntent().getIntExtra("page", 1);
@@ -155,7 +156,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
     private static final class Job {
         private static final ExecutorService files = Executors.newSingleThreadExecutor();
         final android.content.Context context;
-        final boolean importing;
+        final boolean importing, papers;
         final Handler main = new Handler(Looper.getMainLooper());
         Runnable listener;
         boolean busy, complete, pickerStarted, failed;
@@ -163,7 +164,8 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
         String pageId, source;
         String message;
         File prepared;
-        Job(android.content.Context context, boolean importing) {
+        Job(android.content.Context context, boolean importing, boolean papers) {
+            this.papers = papers;
             this.context = context.getApplicationContext(); this.importing = importing;
             message = importing ? "Opening image picker…"
                 : "Preparing selected ink…";
@@ -175,7 +177,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
             files.execute(() -> {
                 try (InputStream input = context.getContentResolver().openInputStream(uri)) {
                     NotebookImages.Imported image = NotebookImages.read(input);
-                    NotebookSession session = NotebookSession.get(context);
+                    NotebookSession session = papers ? NotebookSession.papers(context) : NotebookSession.get(context);
                     session.insertFigure(book, number, pageId, image, (page, error) -> {
                         busy = false;
                         if (error != null) { fail(error); return; }

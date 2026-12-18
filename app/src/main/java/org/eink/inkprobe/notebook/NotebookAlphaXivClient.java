@@ -72,6 +72,72 @@ final class NotebookAlphaXivClient {
         return text(tool(key, "get_paper_content", new JSONObject().put("url", paper.url()).put("fullText", true)));
     }
 
+    Page discover(String key, String question, String keywords, String priority) throws IOException, JSONException {
+        JSONArray terms = new JSONArray();
+        for (String term : keywords.split(",")) if (!term.trim().isEmpty()) terms.put(term.trim());
+        if (terms.length() == 0) terms.put(question);
+        JSONObject args = new JSONObject().put("keywords", terms).put("question", question)
+            .put("difficulty", 4).put("prioritize", priority);
+        return NotebookAlphaXivResults.discoveries(response(tool(key, "discover_papers", args)));
+    }
+
+    NotebookAlphaXivResults.Matches searchPdf(String key, Paper paper, String query) throws IOException, JSONException {
+        JSONArray questions = new JSONArray();
+        for (String line : query.split("\n")) if (!line.trim().isEmpty()) questions.put(line.trim());
+        return NotebookAlphaXivResults.matches(text(tool(key, "answer_pdf_queries",
+            new JSONObject().put("paper", paper.id).put("queries", questions))));
+    }
+
+    List<NotebookAlphaXivResults.Person> researchers(String key, String query, boolean topic) throws IOException, JSONException {
+        JSONObject args = new JSONObject();
+        if (query != null) {
+            if (topic) args.put("topic", query).put("topic_authors", "any");
+            else args.put("query", query);
+        }
+        return NotebookAlphaXivResults.people(response(tool(key,
+            query == null ? "list_followed_researchers" : "find_researchers", args)));
+    }
+
+    void follow(String key, String slug, boolean follow) throws IOException, JSONException {
+        tool(key, follow ? "follow_researcher" : "unfollow_researcher", new JSONObject().put("slug", slug));
+    }
+
+    void createFolder(String key, String name, Folder parent) throws IOException, JSONException {
+        JSONObject args = new JSONObject().put("name", name);
+        if (parent != null) args.put("parent_folder_id", parent.id);
+        tool(key, "create_folder", args);
+    }
+
+    void renameFolder(String key, Folder folder, String name) throws IOException, JSONException {
+        tool(key, "rename_folder", new JSONObject().put("folder_id", folder.id).put("name", name));
+    }
+
+    void deleteFolder(String key, Folder folder) throws IOException, JSONException {
+        tool(key, "delete_folder", new JSONObject().put("folder_id", folder.id));
+    }
+
+    void membership(String key, Paper paper, Folder from, Folder to) throws IOException, JSONException {
+        JSONObject args = new JSONObject().put("paper_ids_or_urls", new JSONArray().put(paper.id));
+        String name;
+        if (from != null && to != null) {
+            name = "move_papers_between_folders";
+            args.put("from_folder_id", from.id).put("to_folder_id", to.id);
+        } else {
+            name = from == null ? "save_papers_to_folder" : "remove_papers_from_folder";
+            args.put("folder_id", (from == null ? to : from).id);
+        }
+        // A successful tool call can still report an unresolved ID for an individual paper.
+        String report = response(tool(key, name, args)).toLowerCase(java.util.Locale.ROOT);
+        if (report.contains("not_found") && !report.matches("(?s).*\"not_found\"\\s*:\\s*(?:\\[\\s*\\]|0\\b|false\\b).*")
+                || report.contains("not found") || report.contains("could not be found"))
+            throw new IOException("alphaXiv couldn’t find this paper. Refresh My library to check.");
+    }
+
+    private static String response(JSONObject result) throws JSONException {
+        JSONObject structured = result.optJSONObject("structuredContent");
+        return structured == null ? text(result) : structured.toString();
+    }
+
     private JSONObject tool(String key, String name, JSONObject arguments) throws IOException, JSONException {
         if (!initialized) initialize(key);
         JSONObject result = rpc(key, "tools/call", new JSONObject().put("name", name).put("arguments", arguments), ++serial);
@@ -96,6 +162,8 @@ final class NotebookAlphaXivClient {
         byte[] body = request.toString().getBytes(StandardCharsets.UTF_8);
         HttpURLConnection c = open(ENDPOINT);
         try {
+            if ("discover_papers".equals(params.optString("name")) || "answer_pdf_queries".equals(params.optString("name")))
+                c.setReadTimeout(120000);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
             c.setFixedLengthStreamingMode(body.length);

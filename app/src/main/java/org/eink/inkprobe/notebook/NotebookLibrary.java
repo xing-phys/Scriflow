@@ -249,6 +249,18 @@ public final class NotebookLibrary {
         });
     }
 
+    /** The private download catalog has no Trash UI. Record the purge before removing the files. */
+    void deleteDownload(int id) throws IOException {
+        execute(() -> {
+            requireCatalog(); requireWritable(); requireId(id); requireActive(id);
+            if (id == 1) throw new IOException("Cannot delete the catalog root");
+            List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
+            entries.set(id - 1, entries.get(id - 1).withStatus(NotebookCatalog.PURGING));
+            saveMetadata(entries, state.folders);
+            finishPurges();
+        });
+    }
+
     /** Durable purge intent precedes file removal, so an interrupted purge cannot be restored. */
     public void permanentlyDeleteNotebook(int id) throws IOException {
         execute(() -> {

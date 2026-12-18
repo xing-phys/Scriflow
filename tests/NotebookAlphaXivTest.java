@@ -76,7 +76,101 @@ public final class NotebookAlphaXivTest {
     private static void reject(Action action) throws Exception {
         try { action.run(); throw new AssertionError("Invalid input accepted"); }
         catch (IOException | JSONException expected) {
-            assert !expected.getMessage().contains("fake-key");
+            assert !expected.toString().contains("fake-key");
+        }
+    }
+
+    private static void researchAndLibrary(Paper paper, Folder reading) throws Exception {
+        Reply search = event(12, "1. [ID=quant-ph/9705052] **Stabilizer codes** (https://www.alphaxiv.org/abs/quant-ph/9705052)\n"
+            + "A quantum code\n2. [ID=1706.03762] **Another paper**\n3. [ID=../../bad] **Untrusted**");
+        Page discoveries = client.discover("fake-key", "Find stabilizer codes", "stabilizer, codes", "historical");
+        assert discoveries.papers.size() == 2 && discoveries.skipped == 1;
+        assert discoveries.papers.get(0).title.equals("Stabilizer codes");
+        assert discoveries.papers.get(0).summary.equals("A quantum code");
+        JSONObject terms = arguments(search, "discover_papers");
+        assert terms.getJSONArray("keywords").getString(1).equals("codes") && terms.getInt("difficulty") == 4;
+        assert terms.getString("prioritize").equals("historical");
+        assert NotebookAlphaXivResults.discoveries("No results").message.equals("No results");
+        assert NotebookAlphaXivResults.discoveries("{\"papers\":[{\"id\":\"1706.03762\"}]}").papers.get(0).arxiv();
+
+        Reply answer = event(13, "<paper id=\"quant-ph/9705052\"><notice>Version 2</notice>"
+            + "<page num=\"8\">X &amp; Y</page><page num=\"23\">Error models</page></paper>");
+        NotebookAlphaXivResults.Matches matches = client.searchPdf("fake-key", paper, "errors\n\nsyndrome");
+        assert matches.pages.size() == 2 && matches.pages.get(1).page == 23;
+        assert matches.pages.get(0).text.equals("X & Y") && matches.notice.equals("Version 2");
+        JSONObject query = arguments(answer, "answer_pdf_queries");
+        assert query.length() == 2 && query.getString("paper").equals(paper.id) && query.getJSONArray("queries").length() == 2;
+        assert NotebookAlphaXivResults.matches("<paper><no_relevant_pages/></paper>").pages.isEmpty();
+        reject(() -> NotebookAlphaXivResults.matches("<!DOCTYPE test><paper/>"));
+        reject(() -> NotebookAlphaXivResults.matches("<paper><page num=\"not-a-number\"/></paper>"));
+
+        Reply person = event(14, "[SLUG=d-g] **D G**\nQuantum information");
+        NotebookAlphaXivResults.Person found = client.researchers("fake-key", "codes", true).get(0);
+        assert found.slug.equals("d-g") && found.name.equals("D G");
+        assert arguments(person, "find_researchers").getString("topic_authors").equals("any");
+        Reply follow = event(15, "Followed");
+        client.follow("fake-key", found.slug, true);
+        assert arguments(follow, "follow_researcher").getString("slug").equals("d-g");
+        Reply list = event(16, "{\"researchers\":[{\"slug\":\"d-g\",\"name\":\"D G\"}]}");
+        assert client.researchers("fake-key", null, false).get(0).slug.equals("d-g");
+        assert arguments(list, "list_followed_researchers").length() == 0;
+        Reply unfollow = event(17, "Unfollowed");
+        client.follow("fake-key", found.slug, false);
+        assert arguments(unfollow, "unfollow_researcher").getString("slug").equals("d-g");
+
+        Page library = new Page();
+        library.folders.add(reading);
+        Folder folder = new Folder(new JSONObject("{\"name\":\"Codes\",\"type\":\"custom\",\"folder_id\":\"b\",\"parent_id\":\"a\",\"papers\":[]}"));
+        library.folders.add(folder);
+        assert library.path(folder).equals("Reading / Codes");
+        Reply create = event(18, "{\"folder_id\":\"b\"}");
+        client.createFolder("fake-key", "Codes", reading);
+        assert arguments(create, "create_folder").getString("parent_folder_id").equals("a");
+        Reply rename = event(19, "Renamed");
+        client.renameFolder("fake-key", folder, "QEC");
+        assert arguments(rename, "rename_folder").getString("name").equals("QEC");
+        Reply save = event(20, "{\"added\":[\"quant-ph/9705052\"],\"not_found\":[]}");
+        client.membership("fake-key", paper, null, folder);
+        assert arguments(save, "save_papers_to_folder").getString("folder_id").equals("b");
+        Reply move = event(21, "Moved");
+        client.membership("fake-key", paper, folder, reading);
+        JSONObject moved = arguments(move, "move_papers_between_folders");
+        assert moved.getString("from_folder_id").equals("b") && moved.getString("to_folder_id").equals("a");
+        assert moved.getJSONArray("paper_ids_or_urls").getString(0).equals(paper.id);
+        Reply remove = event(22, "Removed");
+        client.membership("fake-key", paper, reading, null);
+        assert arguments(remove, "remove_papers_from_folder").getString("folder_id").equals("a");
+        Reply delete = event(23, "Deleted");
+        client.deleteFolder("fake-key", folder);
+        assert arguments(delete, "delete_folder").getString("folder_id").equals("b");
+        event(24, "{\"status\":\"not_found\"}");
+        reject(() -> client.membership("fake-key", paper, null, folder));
+        queue(new Reply("{\"jsonrpc\":\"2.0\",\"id\":25,\"result\":{\"isError\":true}}"));
+        reject(() -> client.deleteFolder("fake-key", folder));
+        event(26, "{\"added\":1,\"not_found\":0}");
+        client.membership("fake-key", paper, null, folder);
+    }
+
+    private static JSONObject arguments(Reply reply, String name) throws Exception {
+        assert reply.params().getString("name").equals(name);
+        return reply.params().getJSONObject("arguments");
+    }
+
+    private static void localCopy(Paper paper, Paper upload) throws Exception {
+        File stage = Files.createTempDirectory("alphaxiv-local").toFile();
+        File metadata = new File(stage, "alphaxiv.id");
+        try {
+            reject(() -> NotebookAlphaXivStore.stage(stage, upload));
+            NotebookAlphaXivStore.stage(stage, paper);
+            NotebookAlphaXivStore.Copy saved = NotebookAlphaXivStore.read(stage, 2, 7, Long.MAX_VALUE);
+            assert saved.book == 2 && saved.generation == 7 && saved.opened == Long.MAX_VALUE;
+            assert saved.paper.id.equals(paper.id) && saved.paper.title.equals(paper.title);
+            assert NotebookAlphaXivStore.read(stage, 2, 7, 0).opened == metadata.lastModified();
+            Files.write(metadata.toPath(), new byte[]{1});
+            reject(() -> NotebookAlphaXivStore.read(stage, 2, 7, 0));
+        } finally {
+            Files.deleteIfExists(metadata.toPath());
+            Files.deleteIfExists(stage.toPath());
         }
     }
 
@@ -145,6 +239,9 @@ public final class NotebookAlphaXivTest {
         queue(new Reply("{\"jsonrpc\":\"2.0\",\"id\":57,\"result\":{}}"));
         reject(() -> client.load("fake-key", Tab.FOR_YOU));
 
+        researchAndLibrary(paper, reading);
+        localCopy(paper, upload);
+
         File destination = File.createTempFile("scriflow-test-", ".pdf");
         try {
             reject(() -> client.download(upload, destination, (n, size) -> {}));
@@ -176,6 +273,6 @@ public final class NotebookAlphaXivTest {
         assert started.await(2, java.util.concurrent.TimeUnit.SECONDS);
         slow.disconnect();
         task.get(2, java.util.concurrent.TimeUnit.SECONDS);
-        System.out.println("alphaXiv: MCP handshake, SSE/JSON, feed order, library, private entries, PDF and error checks passed.");
+        System.out.println("alphaXiv: MCP handshake, SSE/JSON, feed order, private entries, discovery, semantic pages, follows, folder edits and PDF storage checks passed.");
     }
 }

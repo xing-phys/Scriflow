@@ -44,7 +44,8 @@ final class NotebookMarkdownSourceEditor {
     NotebookMarkdownSourceEditor(Activity activity, FrameLayout root, View anchor, RectF bounds,
             NotebookMarkdownDraft initial, NotebookFigure before, Listener listener) {
         this.activity=activity;this.root=root;this.anchor=anchor;this.bounds=new RectF(bounds);this.initial=initial;
-        this.before=before;this.current=initial;this.listener=listener;directory=activity.getFilesDir();
+        this.before=before;this.current=initial;this.listener=listener;directory=activity instanceof NotebookAlphaXivReaderActivity
+            ? NotebookSession.papers(activity).draftRoot() : activity.getFilesDir();
         FrameLayout content=new FrameLayout(activity);
         GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);
         background.setCornerRadius(dp(3));content.setBackground(background);content.setPadding(dp(6),dp(6),dp(6),dp(6));

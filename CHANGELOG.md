@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.2 — alphaXiv reader and library (2026-12-18)
+
+- Use the official alphaXiv mark on Home. Read and annotate downloaded arXiv PDFs in a dedicated catalog.
+- Resume PDF reading offline from Recent. Local deletion removes the PDF and annotations without changing the cloud library.
+- Discover papers, search indexed PDFs by question, jump to matching pages and follow researchers with alphaXiv.
+- Create and manage cloud folders and save, move or remove paper memberships with confirmation.
+- Android versionCode 186. Live account and MatePad Paper testing are pending.
+
 ## 0.56.0-alpha.1 — alphaXiv papers (2026-12-18)
 
 - Replace the New note shortcut on Home with alphaXiv. Use **Notebooks → +** to create a notebook.

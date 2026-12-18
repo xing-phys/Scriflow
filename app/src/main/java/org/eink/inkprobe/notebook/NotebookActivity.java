@@ -231,7 +231,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         }
         boolean restoreNoteView = !isBrowserWorkspace() || saved == null
             || saved.getLong("browserNotesRevision", 0) == browserNotesRevision;
-        session = NotebookSession.get(this);
+        session = this instanceof NotebookAlphaXivReaderActivity ? NotebookSession.papers(this) : NotebookSession.get(this);
         // Cold-start word extraction also needs the bundled PDF fonts/CMaps, even
         // when only an inactive PDF is visible and no PDF link reader has run.
         NotebookPdfEngine.initialize(this);
@@ -736,6 +736,17 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
 
     private void openCanvas(NotebookPage loaded) {
         ensureWorkspace();
+        if (this instanceof NotebookAlphaXivReaderActivity && getIntent().hasExtra(NotebookAlphaXivReaderActivity.PDF_PAGE)) {
+            int source = getIntent().getIntExtra(NotebookAlphaXivReaderActivity.PDF_PAGE, 0);
+            getIntent().removeExtra(NotebookAlphaXivReaderActivity.PDF_PAGE);
+            int target = session.pageForPdf(source);
+            if (target > 0) {
+                pendingReadingView = null;
+                pendingReadingPage = 0;
+                restoreCenter = false;
+                reopenPosition = new NotebookScrollStore.State(target, 0);
+            } else Toast.makeText(this, "That source page isn’t in the saved PDF.", Toast.LENGTH_LONG).show();
+        }
         if (viewNotebookId != session.notebookId()) { viewNotebookId = session.notebookId(); viewHistory.clear(); }
         if (ink != null && viewport != null && !retainEditorFrame()) return;
         ++generation;
@@ -3835,6 +3846,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (target == null) return;
         pauseForEdit();
         startActivity(new Intent(this, NotebookMediaActivity.class).putExtra("import", true)
+            .putExtra(NotebookAlphaXivReaderActivity.PAPER_SESSION, this instanceof NotebookAlphaXivReaderActivity)
             .putExtra("notebookId", session.notebookId()).putExtra("page", activePage).putExtra("pageId", target.id.toString()));
     }
 
@@ -4017,7 +4029,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             NotebookPage target=pages.get(destination); NotebookFigure before=null;
             if(target.id.equals(draft.pageId)) for(NotebookFigure figure:target.figures) if(figure.id.equals(draft.figureId)) { before=figure;break; }
             if(before!=null && before.markdown!=null && before.markdown.source.equals(draft.source)) {
-                NotebookMarkdownSourceEditor.retire(getFilesDir(),draft); return;
+                NotebookMarkdownSourceEditor.retire(session.draftRoot(),draft); return;
             }
             boolean conflict=before==null || before.markdown==null || !before.markdown.source.equals(draft.baseSource);
             if(conflict)before=null;
@@ -4031,7 +4043,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if(markdownRecoveryChecked)return;
         markdownRecoveryChecked=true;markdownRecovering=true;
         final int book=session.notebookId(),request=generation;
-        NotebookMarkdownSourceEditor.recover(getFilesDir(),book,(draft,error)->{
+        NotebookMarkdownSourceEditor.recover(session.draftRoot(),book,(draft,error)->{
             markdownRecovering=false;
             if(!active||request!=generation){markdownRecoveryChecked=false;return;}
             if(error!=null)Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
@@ -4316,15 +4328,40 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             + "\n\nThe outline icon opens the table of contents at the current heading, shown in bold, with other branches collapsed. Use the arrows to fold nested headings; hold a heading or tap Edit headings to change it. Tap PDF links with one finger; writing with the stylus keeps annotating. Previous-view and next-view arrows appear at the lower right when available, or beside a floating note's minimize control. They restore your page, position and zoom after a link, outline or page-overview jump, including after screen rotation."
             + "\n\nTap the selected Pen icon to open a small width slider. Slide the point and release to apply. The slider stays open for further adjustments; start writing, tap outside, or press Back to close. Current thickness: " + NotebookPenConfig.label(penWidth) + ". The small line below the pencil previews its width. Settings offers fixed width on the page (default) or fixed width on the screen while writing. Existing strokes keep their captured shape in either mode."
             + "\n\nExport PDF saves all pages in this notebook, including their paper backgrounds and handwriting.";
-        final boolean[] exporting = {false};
+        if (this instanceof NotebookAlphaXivReaderActivity)
+            message = "Tap Search above to find relevant PDF pages with alphaXiv. Press Back to return to alphaXiv.\n\n"
+                + message.replace("Tap the notebook name to return to the bookshelf. ", "");
+        final boolean[] leavingInfo = {false};
         LinearLayout title = NotebookUi.dialogTitle(this, "This page");
         final AlertDialog[] owner = {null};
+        if (this instanceof NotebookAlphaXivReaderActivity) {
+            NotebookUi.titleAction(title, NotebookIconDrawable.Icon.SEARCH, "Search PDF with alphaXiv", () -> {
+                leavingInfo[0] = true;
+                owner[0].dismiss();
+                File pdf = session.pdfSource();
+                Runnable resume = () -> {
+                    if (active && request == generation) session.load((loaded, error) -> finishEdit(request, loaded, error));
+                };
+                if (pdf == null) { resume.run(); return; }
+                NotebookAlphaXivSearch.show(this, new NotebookAlphaXivClient(NotebookUpdates.get(this).currentVersion()),
+                    () -> NotebookAlphaXivStore.readPaper(pdf.getParentFile()), source -> {
+                        if (!active || request != generation) return;
+                        int target = session.pageForPdf(source);
+                        if (target > 0) jumpToPage(target);
+                        else {
+                            Toast.makeText(this, "That source page isn’t in the saved PDF.", Toast.LENGTH_LONG).show();
+                            resume.run();
+                        }
+                    }, resume);
+            });
+        }
         NotebookUi.titleAction(title, NotebookIconDrawable.Icon.EXPORT, "Export PDF", () -> {
-            exporting[0] = true; owner[0].dismiss();
+            leavingInfo[0] = true; owner[0].dismiss();
             session.load((loaded, error) -> {
                 if (!active || request != generation) return;
                 if (error != null) { showError(error); return; }
                 startActivity(new Intent(this, NotebookPdfExportActivity.class)
+                    .putExtra(NotebookAlphaXivReaderActivity.PAPER_SESSION, this instanceof NotebookAlphaXivReaderActivity)
                     .putExtra("notebookId", session.notebookId())
                     .putExtra("notebookName", session.notebookName())
                     .putExtra("pageCount", session.pageCount()));
@@ -4342,7 +4379,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         AlertDialog info = new AlertDialog.Builder(this).setCustomTitle(title).setMessage(message).create();
         owner[0] = info;
         info.setOnDismissListener(dialog -> {
-            if (!exporting[0] && active && request == generation)
+            if (!leavingInfo[0] && active && request == generation)
                 session.load((loaded, error) -> finishEdit(request, loaded, error));
         });
         showStaticDialog(info);

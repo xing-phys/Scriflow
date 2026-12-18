@@ -16,6 +16,7 @@ public final class NotebookLibraryTest {
 
     public static void main(String[] args) throws Exception {
         try {
+            privateDownloadsStaySeparate();
             legacyPagesAndSelectionRemainByteExact();
             independentBooksPagesAndHistory();
             metadataDoesNotOpenCorruptSelectedBook();
@@ -36,6 +37,29 @@ public final class NotebookLibraryTest {
             overviewRetainsAcceptedInkAfterSaveFailure();
             System.out.println("NotebookLibrary: " + assertions + " assertions passed (host JVM, real files).");
         } finally { for (File directory : directories) deleteTree(directory); }
+    }
+
+    private static void privateDownloadsStaySeparate() throws Exception {
+        File personal = directory(), papers = directory();
+        NotebookLibrary library = ready(personal), downloads = ready(papers);
+        library.createNotebook("Personal"); library.initializeSize(100, 120);
+        downloads.createNotebook("First paper"); downloads.initializeSize(100, 120);
+        equal(library.notebookId(), downloads.notebookId(), "The two catalogs can reuse numeric slots");
+        byte[] original = bytes(new File(personal, "notebooks/2"), "page.nbk");
+        File folder = new File(papers, "notebooks/2");
+        Files.write(new File(folder, "source.pdf").toPath(), new byte[]{1,2,3});
+        Files.write(new File(folder, "alphaxiv.id").toPath(), new byte[]{4,5,6});
+        Files.createDirectories(new File(folder, "reading").toPath());
+        Files.write(new File(folder, "reading/2.view").toPath(), new byte[]{7});
+        downloads.deleteDownload(2);
+        check(!folder.exists(), "Local deletion removes pages, source, identity and view settings together");
+        equal(NotebookCatalog.PURGED, downloads.entries().get(1).status, "Downloads never enter a recoverable trash folder");
+        check(Arrays.equals(original, bytes(new File(personal, "notebooks/2"), "page.nbk")), "Personal ink stays untouched");
+        NotebookLibrary reopened = new NotebookLibrary(papers);
+        reopened.loadCatalog();
+        equal(2, reopened.availableNotebookId(), "A fresh import can reuse a purged slot");
+        equal("Personal", library.entries().get(1).name, "Personal catalog stays independent");
+        expectIo(() -> reopened.deleteDownload(1));
     }
 
     private static void groupedViewportInkStaysWithItsNotebook() throws Exception {

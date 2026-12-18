@@ -184,7 +184,9 @@ public final class NotebookPdfExportActivity extends NotebookDisplayActivity {
         if (export != null) export.cancel();
         savedPdf = false;
         try {
-            export = NotebookSession.get(this).exportPdf(getApplicationContext(),
+            NotebookSession session = getIntent().getBooleanExtra(NotebookAlphaXivReaderActivity.PAPER_SESSION, false)
+                ? NotebookSession.papers(this) : NotebookSession.get(this);
+            export = session.exportPdf(getApplicationContext(),
                 notebookId, notebookName, pageCount);
             // onCreate attaches in onStart; a manual retry is already visible.
             if (resumed) attach();

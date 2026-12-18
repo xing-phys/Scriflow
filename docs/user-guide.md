@@ -11,23 +11,48 @@ do not support. Physical checks of this exact APK remain pending.
 
 ## Reading alphaXiv papers
 
-Starting in **0.56.0-alpha.1**, tap **alphaXiv** on Scriflow Home. This replaces the New note
-shortcut. You can still make a note with **Notebooks → +**.
+Tap the **alphaXiv** mark on Home. To create a regular notebook, use **Notebooks → +**.
+Tap **Open alphaXiv settings**, sign in and go to **Settings → MCP/API**. Create a key,
+copy it and return to Scriflow. Tap **Enter API key**, paste just the key and tap **Connect**.
 
-1. Tap **Open alphaXiv settings**. Sign in, go to **Settings → MCP/API** and create a key for Scriflow.
-2. Copy the key, return to Scriflow and tap **Enter API key**. Paste just the key and tap **Connect**.
-3. Browse your first 30 **For You** recommendations or the **Hot** feed. Tap **My library** to open a folder.
-   The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) returns the 50 most recently published papers per folder.
-   Tap **Full library** for older entries. Browser pages may require a separate sign-in.
-4. Tap a paper to read the abstract when available. **Read PDF** imports a public arXiv PDF into **Notebooks**.
-   Reopen it there offline, or choose **Read PDF** again to return to the same local copy.
-   If you moved it to Trash, restore it to recover your annotations. To return to the paper list from the reader, press Back twice.
-5. **Read text** requests extracted text from alphaXiv. Availability depends on the paper and account quota.
-   For a private upload, blog or other entry without a public arXiv PDF, you can also use **Open on alphaXiv**.
+### Read and annotate offline
 
-Tap the refresh icon to reload the selected tab. If a title could not be retrieved, its paper ID still opens
-the details. The gear opens **Connection settings** to replace or remove the key.
-Removing the key leaves local notebooks in place. See [privacy and local storage](privacy.md#alphaxiv).
+- **For You** and **Hot** show up to 30 papers each. Tap a title and choose **Read PDF**.
+  Scriflow downloads the public arXiv original once and opens the notebook reader. You can
+  write on it, add pages, edit the outline, crop the view and export an annotated PDF.
+- **Recent** lists downloaded papers by last opening time, newest first. It opens by default
+  when downloads exist. Tap a title to resume offline or tap its information icon for search
+  and account actions. Press Back in the reader to return to alphaXiv.
+- The bin in **Recent** permanently deletes the local PDF, annotations and position after confirmation.
+  Your cloud library stays intact. **Read PDF** will download a fresh copy next time.
+- New downloads stay separate from **Notebooks** and Home's **Recent Notes**.
+  PDFs already imported as notebooks in 0.56.0-alpha.1 remain in place with their annotations.
+- **Read text** requests extracted text from alphaXiv when available. For private uploads or
+  entries without a public arXiv PDF, you can also use **Open on alphaXiv**.
+
+### Discover and search
+
+- **Discover → Papers** accepts an English question and optional comma-separated keywords.
+  Choose the ranking and tap **Find papers**. Tap a result to read or save it.
+- Under **Discover → Researchers**, search by name or select **Topic**. Confirm **Follow** to
+  add an author to your account. Use **Following** to review the list or unfollow someone.
+- Tap **Search PDF with AI** in paper details, or the search icon in **This page** in the
+  alphaXiv reader. Enter one question per line. Tap a match to open the corresponding source
+  page, even after local page insertions. A different indexed paper version may have different
+  pagination. For papers without a downloadable PDF, tap a match to see its text.
+
+These searches use alphaXiv's service and may count against your account quota.
+
+### Manage your account
+
+Open **My library** to create folders and subfolders, rename custom folders or delete them with
+their nested folders and memberships. Use **Save to folder** on a paper to add it to another
+folder. Open it from a folder to **Move** it or **Remove** that membership. Cloud changes leave
+downloads alone. The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) lists the 50 most
+recently published papers in each folder. **Full library** opens the website for older entries.
+
+Tap refresh to reload a list. The gear opens **Connection settings** to replace or remove
+your key. Downloads stay on the device. See [privacy and local storage](privacy.md#alphaxiv).
 
 ## Sleep clock on MatePad Paper
 
