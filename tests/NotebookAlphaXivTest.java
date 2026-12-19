@@ -244,7 +244,16 @@ public final class NotebookAlphaXivTest {
         flagged.copyDetails(page.papers.get(1));
         assert flagged.thumbnailUrl().isEmpty();
         reject(() -> client.thumbnail(flagged));
-        assert reading.papers.get(0).thumbnailUrl().isEmpty();
+        assert reading.papers.get(0).thumbnailUrl().endsWith("/1706.03762v1.png");
+        Folder archive = new Folder(new JSONObject("{\"name\":\"Archive\",\"papers\":["
+            + "{\"id\":\"1706.03762v1\",\"added_at\":\"2026-12-17\"},"
+            + "{\"id\":\"2501.12345\",\"added_at\":\"2026-12-18\",\"publication_date\":\"2025-01-02\"}]}"));
+        LibraryPapers grid = new LibraryPapers(java.util.Arrays.asList(reading, archive));
+        assert grid.added && grid.papers.size() == 2;
+        assert grid.papers.get(0).thumbnailUrl().endsWith("/2501.12345v1.png");
+        grid = new LibraryPapers(java.util.Arrays.asList(reading, archive, saved.folders.get(1)));
+        assert !grid.added && grid.papers.get(0).id.equals("2501.12345");
+        assert upload.thumbnailUrl().isEmpty();
         Reply text = event(8, "Extracted paper");
         assert client.read("fake-key", upload).equals("Extracted paper");
         assert text.params().getString("name").equals("get_paper_content");

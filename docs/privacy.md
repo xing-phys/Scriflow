@@ -20,7 +20,7 @@ actions change your connected account after confirmation. If a connection fails 
 check your account before trying again.
 
 Scriflow sends public arXiv IDs from the feeds to the [arXiv API](https://info.arxiv.org/help/api/user-manual.html)
-for titles, authors and abstracts. Visible cards can request a versioned public preview from
+for titles, authors and abstracts. Visible feed and library cards can request a versioned public preview from
 `thumbnails.assets.alphaxiv.org` without the MCP key. These images are cached in memory.
 Recent renders previews locally from your downloads. Scriflow requests library entries from
 arXiv only when you ask for a public PDF or abstract. Lists and extracted text are held in memory. Downloaded papers, their IDs,

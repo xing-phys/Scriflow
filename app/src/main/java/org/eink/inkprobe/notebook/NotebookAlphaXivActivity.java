@@ -54,7 +54,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     private final NotebookAlphaXivMath math = new NotebookAlphaXivMath(this);
     private LinearLayout body, sidebar, explore, authors;
     private View divider;
-    private boolean expanded;
+    private boolean expanded, hideShelves;
     private Tab feed = Tab.FOR_YOU;
     private TextView status;
     private AlertDialog dialog;
@@ -145,6 +145,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
                 expanded = !expanded;
                 preferences.edit().putBoolean("expanded", expanded).apply();
                 navigation();
+                resizeLibrary();
             });
             toggle.setScaleX(wide ? 1 : -1);
             sidebar.addView(toggle);
@@ -161,7 +162,15 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration config) {
         super.onConfigurationChanged(config);
-        if (sidebar != null && sidebar.getVisibility() == View.VISIBLE) navigation();
+        if (sidebar != null && sidebar.getVisibility() == View.VISIBLE) {
+            navigation();
+            resizeLibrary();
+        }
+    }
+
+    private void resizeLibrary() {
+        if (tab == Tab.LIBRARY && paper == null && pages.containsKey(tab) && !locked() && request == null)
+            showList();
     }
 
     private void updateAuthors() {
@@ -415,32 +424,30 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         status("");
         if (tab == Tab.RESEARCHERS) { discovery.researchers(body); return; }
         Page page = pages.get(tab);
-        boolean folders = tab == Tab.LIBRARY && folder == null;
-        List<Paper> papers = folder == null ? page.papers : folder.papers;
-        int count = folders ? page.folders.size() : papers.size();
+        if (tab == Tab.LIBRARY) {
+            new NotebookAlphaXivShelf(this, library, page, folder).show(body, hideShelves, expanded,
+                folder == null ? folderPosition : listPosition);
+            return;
+        }
+        List<Paper> papers = page.papers;
+        int count = papers.size();
         String note = "";
         if (count == 0) {
-            if (folders) note = "No folders in your library.";
-            else if (tab == Tab.RECENT) note = "Download a PDF in Explore to read it here offline.";
+            if (tab == Tab.RECENT) note = "Download a PDF in Explore to read it here offline.";
             else if (tab == Tab.DISCOVER) note = page.message.isEmpty() ? "No matching papers." : page.message;
             else note = "No papers here yet.";
         }
-        if (folder != null && folder.truncated) note = "Showing the newest " + count + " of " + folder.total + " papers.";
         if (page.incomplete) note += " Some arXiv details are unavailable. Refresh to retry.";
         if (page.skipped > 0) note += " " + page.skipped + (tab == Tab.RECENT ? " unreadable downloads" : " unsupported entries");
         status(note.trim());
-        if (tab == Tab.LIBRARY || tab == Tab.RECENT) {
+        if (tab == Tab.RECENT) {
             LinearLayout bar = row(this);
-            if (folder != null) bar.addView(ui.action(Icon.PREVIOUS, "All folders", this::onBackPressed));
-            TextView path = heading(folder == null ? tab.title : page.path(folder), 21);
+            TextView path = heading(tab.title, 21);
             path.setSingleLine(true);
             path.setEllipsize(TextUtils.TruncateAt.END);
             bar.addView(path, new LinearLayout.LayoutParams(0, -2, 1));
-            if (tab == Tab.LIBRARY) {
-                library.buttons(bar, folder, page);
-                bar.addView(ui.action(Icon.OPEN_FILE, "Full library", () -> browse(SITE + "/bookmarks")));
-            } else if (count > 0) bar.addView(ui.muted(count + (count == 1 ? " download" : " downloads")));
-            if (folder == null) bar.addView(ui.action(Icon.RETRY, "Refresh", () -> select(tab, true)));
+            if (count > 0) bar.addView(ui.muted(count + (count == 1 ? " download" : " downloads")));
+            bar.addView(ui.action(Icon.RETRY, "Refresh", () -> select(tab, true)));
             body.addView(bar);
             space(body, ui.dp(12));
         }
@@ -450,41 +457,15 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
             @Override public void onScrollStateChanged(android.widget.AbsListView view, int state) {
                 if (state != SCROLL_STATE_IDLE || !view.isAttachedToWindow()) return;
-                if (folders) folderPosition = view.getFirstVisiblePosition();
-                else listPosition = view.getFirstVisiblePosition();
+                listPosition = view.getFirstVisiblePosition();
             }
             @Override public void onScroll(android.widget.AbsListView view, int first, int count, int total) {}
         });
         list.setAdapter(new BaseAdapter() {
             public int getCount() { return count; }
-            public Object getItem(int at) { return folders ? page.folders.get(at) : papers.get(at); }
+            public Object getItem(int at) { return papers.get(at); }
             public long getItemId(int at) { return at; }
             public View getView(int at, View recycled, ViewGroup parent) {
-                if (folders) {
-                    Folder target = page.folders.get(at);
-                    LinearLayout line = ui.row();
-                    line.setBackground(ui.surface(Color.WHITE, NotebookAlphaXivUi.BORDER, 12));
-                    line.setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(12));
-                    TextView name = ui.text(page.path(target), 17);
-                    name.setTypeface(NotebookAlphaXivUi.MEDIUM);
-                    name.setCompoundDrawablesRelative(ui.symbol(Icon.FOLDER, 22), null, null, null);
-                    name.setCompoundDrawablePadding(ui.dp(12));
-                    line.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-                    TextView size = ui.muted(Integer.toString(target.total));
-                    size.setCompoundDrawablesRelative(null, null, ui.symbol(Icon.NEXT, 18), null);
-                    size.setCompoundDrawablePadding(ui.dp(12));
-                    line.addView(size);
-                    line.setMinimumHeight(ui.dp(66));
-                    line.setOnClickListener(v -> {
-                        if (locked()) return;
-                        cancel();
-                        folderPosition = list.getFirstVisiblePosition();
-                        folder = target;
-                        listPosition = 0;
-                        showList();
-                    });
-                    return line;
-                }
                 Paper item = papers.get(at);
                 View row = tab == Tab.RECENT ? recentRow(item) : paperRow(item);
                 row.setOnClickListener(v -> {
@@ -498,7 +479,36 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             }
         });
         body.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        list.setSelection(folders ? folderPosition : listPosition);
+        list.setSelection(listPosition);
+    }
+
+    void shelfPosition(int position) {
+        if (folder == null) folderPosition = position;
+        else listPosition = position;
+    }
+
+    void openShelf(Folder target) {
+        if (locked()) return;
+        cancel();
+        folder = target;
+        listPosition = 0;
+        showList();
+    }
+
+    void toggleShelves() {
+        hideShelves = !hideShelves;
+        showList();
+    }
+
+    void libraryPaper(Paper item) {
+        if (locked()) return;
+        cancel();
+        showPaper(item);
+    }
+
+    View libraryCover(Paper item) {
+        Copy local = item.arxiv() ? downloads.get(item.id) : null;
+        return local == null && item.thumbnailUrl().isEmpty() ? null : cover(item, local);
     }
 
     private View cover(Paper item, Copy copy) {

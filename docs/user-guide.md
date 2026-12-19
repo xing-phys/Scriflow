@@ -51,7 +51,14 @@ These searches use alphaXiv's service and may count against your account quota.
 
 ### Manage your account
 
-Open **My library** to create folders and subfolders, rename custom folders or delete them with
+Open **My library** to browse shelves and folders alongside a two-column paper grid.
+The Library overview shows each paper once. Tap the panel icon beside the title to hide or
+show navigation, or to choose a folder on narrow screens. **Recently added** uses save dates
+when available for every paper. Otherwise **Papers** sorts by publication date. A preview
+may show the first version when alphaXiv supplies an unversioned ID. Downloaded papers
+use their local first page.
+
+Use the folder controls to create folders and subfolders, rename custom folders or delete them with
 their nested folders and memberships. Tap the bookmark icon on a paper to save it to another folder.
 Open it from a folder to move it or remove that membership with the minus bookmark. Cloud changes leave
 downloads alone. The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) lists the 50 most

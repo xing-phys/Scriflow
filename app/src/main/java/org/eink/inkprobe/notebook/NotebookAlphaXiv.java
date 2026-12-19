@@ -31,6 +31,7 @@ final class NotebookAlphaXiv {
     static final class Paper {
         final String id;
         final boolean upload;
+        String added = "";
         String title, date, authors = "", summary = "";
         private String thumbnailId;
 
@@ -38,6 +39,7 @@ final class NotebookAlphaXiv {
             id = field(item, "universal_paper_id", "paper_id", "id");
             if (id.length() > 512 || !ID.matcher(id).matches()) throw new JSONException("Invalid paper ID");
             title = field(item, "title");
+            added = field(item, "added_at", "saved_at", "bookmarked_at");
             date = field(item, "publication_date", "published_at", "published").split("T", 2)[0];
             String kind = field(item, "type", "paper_type", "source");
             upload = privateFolder || item.optBoolean("is_private") || item.optBoolean("is_upload")
@@ -62,13 +64,17 @@ final class NotebookAlphaXiv {
         void copyDetails(Paper source) {
             title = source.title;
             date = source.date;
+            added = source.added;
             authors = source.authors;
             summary = source.summary;
             thumbnailId = source.thumbnailId;
         }
 
         boolean arxiv() { return !upload && ARXIV.matcher(id).matches(); }
-        // Only versioned public identifiers resolved by the feed's Atom lookup may load artwork.
+        // Library cards can preview the first edition without querying arXiv for a reading list.
+        void libraryPreview() {
+            if (arxiv()) thumbnailId = id.matches(".*v[0-9]+") ? id : id + "v1";
+        }
         String thumbnailUrl() {
             if (!arxiv() || thumbnailId == null || !ARXIV.matcher(thumbnailId).matches()) return "";
             return "https://thumbnails.assets.alphaxiv.org/" + thumbnailId + ".png";
@@ -95,8 +101,27 @@ final class NotebookAlphaXiv {
             type = field(item, "type", "folder_type");
             papers = papers(item.getJSONArray("papers"),
                 type.equalsIgnoreCase("private_papers") || type.equalsIgnoreCase("private-papers"));
+            for (Paper paper : papers) paper.libraryPreview();
             total = item.optInt("paper_count", papers.size());
             truncated = item.optBoolean("papers_truncated") || total > papers.size();
+        }
+    }
+
+    /** Sort only by dates that describe the same event across the whole selection. */
+    static final class LibraryPapers {
+        final List<Paper> papers;
+        final boolean added;
+
+        LibraryPapers(List<Folder> folders) {
+            Map<String, Paper> unique = new LinkedHashMap<>();
+            for (Folder folder : folders) for (Paper paper : folder.papers) {
+                Paper previous = unique.get(paper.id);
+                if (previous == null || paper.added.compareTo(previous.added) > 0)
+                    unique.put(paper.id, paper);
+            }
+            papers = new ArrayList<>(unique.values());
+            added = !papers.isEmpty() && papers.stream().allMatch(p -> !p.added.isEmpty());
+            papers.sort((a, b) -> added ? b.added.compareTo(a.added) : b.date.compareTo(a.date));
         }
     }
 
