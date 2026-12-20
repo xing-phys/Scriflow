@@ -6,14 +6,54 @@ describe the original experiments.
 
 ## Sleep clock in deep idle 0.56.0-alpha.7 (2026-12-20)
 
+### MatePad Paper
+
+Tested on HMW-W09, firmware `HMW-W09 2.1.0.222(C00E170R1P8)`, Android 10
+(API 29). The display was in `DOZE` throughout each sleep session. USB
+charging kept Android's idle controller active, so the test used
+`cmd deviceidle force-idle deep` to exercise the tablet's own idle policy.
+The display state and the device idle state are independent.
+
+With alpha.6 and battery optimization enabled, the clock advanced from
+21:09 to 21:10 and 21:11 while charging. After entering deep idle it received
+the 21:12 wakeup. At 21:13:00.852 Android showed 7 min 59 s remaining on
+the alarm requested for 21:13:00.250. The next permitted delivery was 21:21.
+The USB-connected CPU could still run the backup timer. A frame reached the
+display driver at 21:13:01 without another alarm delivery. This reproduced
+the scheduling failure even though the clock image advanced on USB.
+
+The permanently signed ARM64 alpha.7 APK (191) was installed in place.
+The installed APK's SHA-256 matched the local build. The sleep accessibility
+service remained enabled. After accepting Android's battery exception for
+Scriflow, the alarm flags changed from `0x5` to `0x9` and the first alarm
+stayed armed through the transition into deep idle.
+
+The clock started at 21:16. All six alarms from 21:17 through 21:22 arrived
+250–251 ms after their minute boundaries in deep idle. Each produced one new
+SurfaceFlinger frame. Huawei's display driver logged `copy buffer ok` within
+489 ms of each minute boundary. Each screenshot showed the expected minute
+hand angle and different digits. The date and calendar pixels stayed unchanged
+during this same-day run.
+
+Android returned to normal idle control at 21:22:33. The display stayed in
+`DOZE` and the seventh alarm arrived at 21:23:00.250. The next screenshot
+showed 21:23. Waking the tablet removed the overlay, pending alarm and
+clock CPU lock. **Settings → Desktop → Lock screen → Last sleep** reported
+seven alarms, eight frames including the initial image, zero failed attempts
+and a last frame at 9:23 PM. The battery exception remained enabled.
+
+These measurements cover Android's alarm queue, submitted images and driver
+acceptance while connected over USB. They cannot establish optical E Ink
+refresh, unplugged overnight operation or standby battery consumption.
+
+### Emulator
+
 The alpha.6 screen-off test ran under the Android shell account. That account
 is exempt from the [Android 10 idle alarm limit](https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/android10-release/services/core/java/com/android/server/AlarmManagerService.java#2105).
 With an ordinary app account and the emulator configured for
 [one idle alarm per nine minutes](https://developer.android.com/training/monitoring-device-state/doze-standby),
 alpha.6 received the 13:15 alarm. Android scheduled the requested 13:16 alarm
-for 13:24. With the per-app exception, alarms arrived every minute. This
-reproduces one cause of a clock advancing once and then stalling. The
-MatePad's actual alarm queue and optical panel behavior remain unmeasured.
+for 13:24. With the per-app exception, alarms arrived every minute.
 
 Run these checks on a fresh disposable API 34 emulator with ARM translation
 and the matching signed ARM64 release installed.
@@ -44,8 +84,7 @@ alarms starting at 12:21:56 across New Year.
 The system battery prompt was also checked separately with the packaged
 settings dialog in the test host. Denying the exception left **Allow minute
 updates** available. Accepting it changed the status and showed **Battery
-settings**. The physical tablet is still needed to assess Huawei background
-rules, panel refresh, normal unlocking and standby battery use.
+settings**.
 
 ## Sleep clock refresh 0.56.0-alpha.6 (2026-12-20)
 

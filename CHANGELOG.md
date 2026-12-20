@@ -11,7 +11,7 @@ records describe their original milestone, not the current acceptance status.
 - Open **Settings → Desktop → Lock screen → Allow minute updates** to request Android’s battery exception. Without it, Android can defer the next alarm after a single clock update. This optional setting affects all of Scriflow and may increase standby battery use.
 - Schedule an idle-capable alarm from the first minute and arm the next one before drawing the clock and calendar.
 - Keep **Last sleep** across app restarts, including a partial report if the clock was interrupted.
-- Android versionCode 191. Physical MatePad Paper panel refresh and standby consumption remain unverified.
+- Android versionCode 191. A USB-connected MatePad Paper received six consecutive minute alarms in deep idle and a seventh after normal power management resumed. All seven updates reached the display driver. Optical refresh and unplugged standby consumption remain unverified.
 
 ## 0.56.0-alpha.6 — Sleep clock refresh (2026-12-20)
 
