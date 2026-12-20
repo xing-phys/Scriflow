@@ -99,7 +99,7 @@ public final class NotebookSleepSurfaceCheck {
         // Leave room for Android's minimum alarm lead time on the first tick.
         long untilMinute = 60000 - System.currentTimeMillis() % 60000;
         main.postDelayed(() -> {
-            require(view.frames > 0, "Missing initial frame");
+            require(view.getHolder().getSurface().isValid(), "Missing clock surface");
             if (live) {
                 long now = System.currentTimeMillis();
                 lastMinute = now / 60000;
@@ -122,28 +122,24 @@ public final class NotebookSleepSurfaceCheck {
     private void simulate() {
         long midnight = LocalDate.of(2026, 2, 17).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
         simulatedTime = midnight + MINUTES[index] * 60000L;
-        int before = view.frames;
         if (index == 4) {
             view.setPaused(true);
-            view.update(simulatedTime);
-            require(view.frames == before, "Posted while suspended");
+            require(!view.update(simulatedTime), "Posted while suspended");
             view.setPaused(false);
         }
-        view.update(simulatedTime);
-        view.update(simulatedTime + 100);
-        require(view.frames == before + 1, "Missing or duplicated clock frame");
+        require(view.update(simulatedTime), "Missing clock frame");
+        require(!view.update(simulatedTime + 100), "Duplicated clock frame");
         capture();
     }
 
     private void capture() {
-        require(view.failures == 0, "Surface post failed");
         Bitmap frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         PixelCopy.request(view, frame, result -> {
             require(result == PixelCopy.SUCCESS, "PixelCopy failed " + result);
             try (FileOutputStream out = new FileOutputStream(new File(output, "frame-" + index + ".png"))) {
                 frame.compress(Bitmap.CompressFormat.PNG, 100, out);
             } catch (IOException error) { throw new AssertionError(error); }
-            Log.i(TAG, view.lastTime + " frame " + index);
+            Log.i(TAG, "frame " + index);
             if (previous != null) {
                 require(changed(frame, 80, 530), "Clock hands frozen");
                 require(changed(frame, 550, 700), "Digits frozen");
@@ -159,11 +155,9 @@ public final class NotebookSleepSurfaceCheck {
                     ticker.stop();
                     wakeups.releaseCpu();
                 } else {
-                    int before = view.frames;
                     view.setPaused(true);
                     view.setPaused(false);
-                    view.update(simulatedTime);
-                    require(view.frames == before + 1, "No same-minute repaint after resume");
+                    require(view.update(simulatedTime), "No same-minute repaint after resume");
                 }
                 host.release();
                 Log.i(TAG, "PASS " + index);

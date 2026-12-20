@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.8 — Lock screen settings (2026-12-20)
+
+- Remove the sleep report and technical counters from **Settings → Desktop → Lock screen**. Keep the preview, accessibility shortcut and battery controls.
+- Stop recording sleep diagnostics and delete the previous report when the clock service connects or its settings open.
+- Android versionCode 192.
+
 ## 0.56.0-alpha.7 — Sleep clock in deep idle (2026-12-20)
 
 - Open **Settings → Desktop → Lock screen → Allow minute updates** to request Android’s battery exception. Without it, Android can defer the next alarm after a single clock update. This optional setting affects all of Scriflow and may increase standby battery use.

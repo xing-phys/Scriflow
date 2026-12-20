@@ -107,14 +107,6 @@ If the firmware [suspends the display](https://developer.android.com/reference/a
 Scriflow pauses until the display accepts updates again. It then shows the
 current local time and date, skipping any missed minutes.
 
-If the clock appears frozen, note the time on the tablet before waking it.
-Open **Settings → Desktop → Lock screen** and compare it with **Last sleep**.
-The report shows alarm deliveries, frames sent to Android, failed attempts
-and the time on the last frame. An ordinary time broadcast can also send a
-frame. The counts cannot confirm what appeared on the physical E Ink panel.
-Only the latest session is kept on the device. If the service stopped
-unexpectedly, the report may show an earlier count and is marked incomplete.
-
 ## Agenda and To-do
 
 In the Agenda editor, write a start time or a same-day range in the blank bar

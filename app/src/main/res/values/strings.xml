@@ -88,14 +88,10 @@
     <string name="sleep_clock_preview">Preview</string>
     <string name="sleep_clock_dismiss">Close sleep clock preview</string>
     <string name="sleep_clock_accessibility">Accessibility</string>
-    <string name="sleep_clock_setup">Turn the clock on or off in Accessibility → Installed services → Scriflow sleep clock. The system still manages unlocking.</string>
-    <string name="sleep_clock_limited">Battery optimization is on. Android can delay the clock after its first update. Allow Scriflow to run in the background for minute updates. This applies to the whole app and can increase battery use.</string>
-    <string name="sleep_clock_allowed">Battery optimization is off for Scriflow. The clock requests a brief wakeup each minute while the display accepts updates.</string>
+    <string name="sleep_clock_setup">Turn the clock on or off in Accessibility → Installed services → Scriflow sleep clock.</string>
+    <string name="sleep_clock_limited">For minute updates, allow Scriflow to run in the background. This applies to the whole app and may increase battery use.</string>
+    <string name="sleep_clock_allowed">Battery optimization is off for Scriflow.</string>
     <string name="sleep_clock_allow">Allow minute updates</string>
     <string name="sleep_clock_battery">Battery settings</string>
     <string name="sleep_clock_manual">In Battery optimization, select All apps → Scriflow → Don’t allow optimization.</string>
-    <string name="sleep_clock_no_report">Last sleep\nNo sleep session recorded yet.</string>
-    <string name="sleep_clock_last">Last sleep (%1$d min)\nAlarms received %2$d · Frames sent %3$d · Failed attempts %4$d\nLast frame sent to Android  %5$s</string>
-    <string name="sleep_clock_incomplete">The clock saved this report before the session ended.</string>
-    <string name="sleep_clock_suspended">Android suspended display updates during this session.</string>
 </resources>

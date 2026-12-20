@@ -4,6 +4,20 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Lock screen settings 0.56.0-alpha.8 (2026-12-20)
+
+The signed ARM64 build (192) replaced alpha.7 on the MatePad Paper HMW-W09.
+The installed APK matched the staged checksum. The sleep service and
+per-app battery exception stayed enabled. Screen-off captures showed the
+hands and digits advancing from 21:46 through 21:48, with the calendar
+unchanged. Waking the tablet cleared the clock alarm and CPU lock.
+
+After that session, the tablet's **Lock screen** dialog showed setup guidance,
+battery status, **Battery settings**, **Preview** and **Accessibility**.
+The old diagnostics were absent from both the dialog and the packaged
+resources. The ten emulator captures passed the midnight, suspension and
+calendar checks without relying on production frame counters.
+
 ## Sleep clock in deep idle 0.56.0-alpha.7 (2026-12-20)
 
 ### MatePad Paper
@@ -135,8 +149,7 @@ Captures go to `build/sleep-clock-check/`.
 
 On the MatePad, check the panel against another clock after several minutes
 unplugged and again after extended idle. Include a local midnight if possible.
-Compare the visible time with **Settings → Desktop → Lock screen → Last sleep**
-after waking. Confirm that normal authentication works and that no sleep
+Confirm that normal authentication works after waking and that no sleep
 clock alarm or CPU lock remains active. Optical updates, Huawei deep idle
 and standby consumption still need physical verification.
 

@@ -36,8 +36,6 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
     private final Runnable retry = () -> update(System.currentTimeMillis());
     private boolean ready, paused;
     private int postedRotation = -1, retries;
-    int frames, failures;
-    String lastTime;
 
     NotebookSleepView(Context context, int rotation) {
         this(context, rotation, () -> { });
@@ -106,14 +104,15 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
         dialog.setOnDismissListener(ignored -> getContext().unregisterReceiver(receiver));
     }
 
-    void update(long now) {
+    /** Returns true only when a new frame was submitted to the surface. */
+    boolean update(long now) {
         Display display = getDisplay();
-        if (paused || !ready || display == null) return;
+        if (paused || !ready || display == null) return false;
         int windowRotation = display.getRotation();
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         NotebookSleepClock next = NotebookSleepClock.at(now, ZoneId.systemDefault(), locale,
             DateFormat.is24HourFormat(getContext()), clock);
-        if (next == clock && postedRotation == windowRotation) return;
+        if (next == clock && postedRotation == windowRotation) return false;
         if (next != clock) resetFrame();
         if (clock == null || next.month != clock.month) {
             boolean english = "en".equals(locale.getLanguage());
@@ -130,13 +129,11 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
         if (postFrame(windowRotation)) {
             postedRotation = windowRotation;
             retries = 0;
-            frames++;
-            lastTime = clock.period.isEmpty() ? clock.time : clock.time + " " + clock.period;
-        } else {
-            failures++;
-            postedRotation = -1;
-            if (retries++ == 0) postDelayed(retry, 150);
+            return true;
         }
+        postedRotation = -1;
+        if (retries++ == 0) postDelayed(retry, 150);
+        return false;
     }
 
     private boolean postFrame(int windowRotation) {

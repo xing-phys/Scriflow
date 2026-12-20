@@ -19,18 +19,19 @@ import org.eink.inkprobe.R;
 /** Only opened from the MatePad Paper lock screen preference. */
 final class NotebookSleepSettings extends AlertDialog {
     private final Activity owner;
-    private final TextView status, report;
+    private final TextView status;
     private final NotebookButton battery;
 
     NotebookSleepSettings(Activity owner) {
         super(owner);
         this.owner = owner;
+        NotebookSleepService.removeLegacyReport(owner);
         setTitle(R.string.sleep_clock_title);
         ScrollView scroll = new ScrollView(owner);
         LinearLayout body = new LinearLayout(owner);
         body.setOrientation(LinearLayout.VERTICAL);
         int inset = Math.round(20 * owner.getResources().getDisplayMetrics().density);
-        body.setPadding(inset, 0, inset, 0);
+        body.setPadding(inset, 0, inset, inset / 2);
         scroll.addView(body);
         setView(scroll);
         paragraph(body, inset).setText(R.string.sleep_clock_setup);
@@ -42,7 +43,6 @@ final class NotebookSleepSettings extends AlertDialog {
         battery.setMinHeight(2 * inset);
         battery.setOnClickListener(v -> openBatterySettings());
         body.addView(battery);
-        report = paragraph(body, inset);
         setButton(BUTTON_POSITIVE, owner.getString(R.string.sleep_clock_accessibility), (dialog, which) -> {
             if (!open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 Toast.makeText(owner, R.string.sleep_clock_setup, Toast.LENGTH_LONG).show();
@@ -75,7 +75,6 @@ final class NotebookSleepSettings extends AlertDialog {
         boolean allowed = exempt();
         status.setText(allowed ? R.string.sleep_clock_allowed : R.string.sleep_clock_limited);
         battery.setText(allowed ? R.string.sleep_clock_battery : R.string.sleep_clock_allow);
-        report.setText(NotebookSleepService.lastSleep(owner));
     }
 
     private void openBatterySettings() {

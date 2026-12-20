@@ -10,13 +10,11 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.PowerManager;
-import android.os.SystemClock;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import androidx.core.content.ContextCompat;
 import java.util.Locale;
-import org.eink.inkprobe.R;
 
 /** Passive artwork above the MatePad Paper firmware's Doze window. No input or unlock handling. */
 public final class NotebookSleepService extends AccessibilityService implements DisplayManager.DisplayListener {
@@ -27,10 +25,6 @@ public final class NotebookSleepService extends AccessibilityService implements 
     private NotebookSleepWakeups wakeups;
     private PendingIntent minute;
     private NotebookSleepTicker ticker;
-    private long started;
-    private int deliveries;
-    private boolean suspended;
-    private static final String REPORTS = "sleep-clock", LAST_SLEEP = "last";
     private int rotation;
     private static final String MINUTE = "org.eink.inkprobe.SLEEP_CLOCK_MINUTE";
     private final BroadcastReceiver changes = new BroadcastReceiver() {
@@ -51,8 +45,14 @@ public final class NotebookSleepService extends AccessibilityService implements 
             && Build.MODEL.toUpperCase(Locale.ROOT).matches("HMW[-_].+");
     }
 
+    static void removeLegacyReport(Context context) {
+        // Alpha.7 used this file exclusively for the last sleep diagnostic.
+        context.deleteSharedPreferences("sleep-clock");
+    }
+
     @Override protected void onServiceConnected() {
         if (!supported() || displays != null) return;
+        removeLegacyReport(this);
         power = getSystemService(PowerManager.class);
         windows = getSystemService(WindowManager.class);
         displays = getSystemService(DisplayManager.class);
@@ -60,7 +60,9 @@ public final class NotebookSleepService extends AccessibilityService implements 
         Intent wake = new Intent(MINUTE).setPackage(getPackageName())
             .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND);
         minute = PendingIntent.getBroadcast(this, 0, wake, PendingIntent.FLAG_IMMUTABLE);
-        wakeups = new NotebookSleepWakeups(this, minute, this::alarmArrived, () -> {
+        wakeups = new NotebookSleepWakeups(this, minute, () -> {
+            if (ticker != null) refresh(true);
+        }, () -> {
             if (ticker != null) refresh(false);
         });
         IntentFilter filter = NotebookSleepView.timeChanges();
@@ -70,15 +72,6 @@ public final class NotebookSleepService extends AccessibilityService implements 
         filter.addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
         ContextCompat.registerReceiver(this, changes, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         refresh(false);
-    }
-
-    private void alarmArrived() {
-        if (ticker == null) return; // Delivery already in flight at dismissal.
-        deliveries++;
-        refresh(true);
-        // Preserve evidence of a stall across process death without writing to
-        // storage every minute all night. Save the final counts on dismissal.
-        if (paper != null && deliveries <= 2) saveReport(false);
     }
 
     private void refresh(boolean reschedule) {
@@ -95,11 +88,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
         // In DOZE_SUSPEND the CPU cannot drive the display. Preserve the last
         // frame and repaint immediately when the panel returns to DOZE.
         if (state == Display.STATE_DOZE_SUSPEND) {
-            if (paper != null && ticker != null) {
-                suspended = true;
-                pause();
-                saveReport(false);
-            }
+            if (ticker != null) pause();
             return;
         }
         if (paper == null) show();
@@ -123,10 +112,6 @@ public final class NotebookSleepService extends AccessibilityService implements 
         try {
             windows.addView(view, layout);
             paper = view;
-            started = SystemClock.elapsedRealtime();
-            deliveries = 0;
-            suspended = false;
-            saveReport(false);
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException | SecurityException unavailable) {
             // A disconnected service or unavailable panel leaves the native sleep screen in place.
         }
@@ -140,23 +125,9 @@ public final class NotebookSleepService extends AccessibilityService implements 
         wakeups.releaseCpu();
     }
 
-    static String lastSleep(Context context) {
-        return context.getSharedPreferences(REPORTS, MODE_PRIVATE)
-            .getString(LAST_SLEEP, context.getString(R.string.sleep_clock_no_report));
-    }
-
-    private void saveReport(boolean complete) {
-        String report = getString(R.string.sleep_clock_last, (SystemClock.elapsedRealtime() - started) / 60000,
-            deliveries, paper.frames, paper.failures, paper.lastTime == null ? "—" : paper.lastTime);
-        if (suspended) report += "\n" + getString(R.string.sleep_clock_suspended);
-        if (!complete) report += "\n" + getString(R.string.sleep_clock_incomplete);
-        getSharedPreferences(REPORTS, MODE_PRIVATE).edit().putString(LAST_SLEEP, report).apply();
-    }
-
     private void hide() {
         if (paper == null) return;
         pause();
-        saveReport(true);
         try { windows.removeViewImmediate(paper); }
         catch (IllegalArgumentException detached) { /* Window already removed on disconnect. */ }
         paper = null;
