@@ -68,30 +68,31 @@ public final class NotebookSleepClockTest {
         Display screen = new Display();
         NotebookSleepTicker ticker = new NotebookSleepTicker(screen::draw, screen::set, screen::cancel);
         ticker.refresh(midnight - 75000, false);
-        assert screen.pending == midnight - 60000 && screen.clock.time.equals("23:58");
+        assert screen.pending == midnight - 60000 + 250 && screen.clock.time.equals("23:58");
         assert screen.clock.month.occasions[15].equals("除夕");
         NotebookSleepClock.Month before = screen.clock.month;
-        // No system ticks while suspended. Only the requested alarms drive these frames.
-        ticker.refresh(screen.pending, true);
+        // A slightly early alarm should still see the new minute. There are no
+        // system ticks or other callbacks here to correct a stale reading.
+        ticker.refresh(screen.pending - 3, true);
         assert screen.clock.time.equals("23:59") && screen.clock.month == before;
-        assert screen.pending == midnight && screen.frames == 2;
-        ticker.refresh(screen.pending + 37, true);
+        assert screen.pending == midnight + 250 && screen.frames == 2;
+        ticker.refresh(screen.pending - 1, true);
         assert screen.clock.time.equals("00:00") && screen.clock.today == 17;
         assert screen.clock.hourDegrees == 0 && screen.clock.minuteDegrees == 0;
         assert screen.clock.month.lunarDate.equals("丙午 正月初一");
         assert screen.clock.month.occasions[screen.clock.today - 1].equals("春节");
-        assert screen.pending == midnight + 60000;
-        ticker.refresh(midnight + 200, false);
+        assert screen.pending == midnight + 60000 + 250;
+        ticker.refresh(midnight + 300, false);
         assert screen.frames == 3 && screen.alarms == 3;
 
         ticker.refresh(midnight + 9 * 60000 + 3210, true);
         assert screen.clock.time.equals("00:09") && screen.clock.minuteDegrees == 54;
-        assert screen.pending == midnight + 10 * 60000 && screen.frames == 4;
+        assert screen.pending == midnight + 10 * 60000 + 250 && screen.frames == 4;
         // Changing the wall clock backwards must replace the later alarm.
         ticker.refresh(midnight - 1, false);
-        assert screen.pending == midnight && screen.clock.time.equals("23:59");
+        assert screen.pending == midnight + 250 && screen.clock.time.equals("23:59");
         ticker.refresh(midnight - 1, true);
-        assert screen.pending == midnight && screen.alarms == 6 && screen.frames == 5;
+        assert screen.pending == midnight + 250 && screen.alarms == 6 && screen.frames == 5;
         ticker.stop();
         ticker.stop();
         ticker.refresh(midnight, true);

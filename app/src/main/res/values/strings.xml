@@ -89,4 +89,6 @@
     <string name="sleep_clock_dismiss">Close sleep clock preview</string>
     <string name="sleep_clock_accessibility">Accessibility</string>
     <string name="sleep_clock_setup">To turn the clock and calendar on or off, open Accessibility → Installed services → Scriflow sleep clock. The clock requests a brief CPU wakeup each minute. Deep sleep can delay updates. The system still manages unlocking. Tap anywhere to close the preview.</string>
+    <string name="sleep_clock_last">Last sleep (%1$d min)\nAlarms received %2$d · Frames sent %3$d · Failed attempts %4$d\nTime on the last frame sent to Android  %5$s</string>
+    <string name="sleep_clock_suspended">Android suspended display updates during this session.</string>
 </resources>

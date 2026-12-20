@@ -1,7 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.accessibilityservice.AccessibilityService;
-import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -11,12 +10,13 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.PowerManager;
-import android.util.Log;
+import android.os.SystemClock;
 import android.view.Display;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import androidx.core.content.ContextCompat;
 import java.util.Locale;
+import org.eink.inkprobe.R;
 
 /** Passive artwork above the MatePad Paper firmware's Doze window. No input or unlock handling. */
 public final class NotebookSleepService extends AccessibilityService implements DisplayManager.DisplayListener {
@@ -24,16 +24,25 @@ public final class NotebookSleepService extends AccessibilityService implements 
     private PowerManager power;
     private WindowManager windows;
     private NotebookSleepView paper;
-    private AlarmManager alarms;
+    private NotebookSleepWakeups wakeups;
     private PendingIntent minute;
     private NotebookSleepTicker ticker;
+    private long started;
+    private int deliveries;
+    private boolean suspended;
+    private static String lastSleep;
     private int rotation;
     private static final String MINUTE = "org.eink.inkprobe.SLEEP_CLOCK_MINUTE";
     private final BroadcastReceiver changes = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            boolean alarm = MINUTE.equals(intent.getAction());
-            // A broadcast already in flight when the window closed must not reopen it.
-            if (!alarm || paper != null) refresh(alarm);
+            String action = intent.getAction();
+            if (MINUTE.equals(action)) {
+                wakeups.onBroadcast();
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                hide();
+            } else {
+                refresh(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action));
+            }
         }
     };
 
@@ -48,10 +57,12 @@ public final class NotebookSleepService extends AccessibilityService implements 
         windows = getSystemService(WindowManager.class);
         displays = getSystemService(DisplayManager.class);
         displays.registerDisplayListener(this, null);
-        alarms = getSystemService(AlarmManager.class);
         Intent wake = new Intent(MINUTE).setPackage(getPackageName())
             .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND);
         minute = PendingIntent.getBroadcast(this, 0, wake, PendingIntent.FLAG_IMMUTABLE);
+        wakeups = new NotebookSleepWakeups(this, minute, this::alarmArrived, () -> {
+            if (ticker != null) refresh(false);
+        });
         IntentFilter filter = NotebookSleepView.timeChanges();
         filter.addAction(MINUTE);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
@@ -61,18 +72,13 @@ public final class NotebookSleepService extends AccessibilityService implements 
         refresh(false);
     }
 
-    private void schedule(long at) {
-        // TIME_TICK and Handler callbacks cannot wake a suspended CPU. Use one silent
-        // wakeup for the visible clock, without waking the display or holding a wake lock.
-        try {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, minute);
-        } catch (SecurityException denied) {
-            Log.w("ScriflowSleep", "Exact clock alarm unavailable, using inexact delivery", denied);
-            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, minute);
-        }
+    private void alarmArrived() {
+        if (ticker == null) return; // Delivery already in flight at dismissal.
+        deliveries++;
+        refresh(true);
     }
 
-    private void refresh(boolean alarmDelivered) {
+    private void refresh(boolean reschedule) {
         if (displays == null) return;
         Display panel = displays.getDisplay(Display.DEFAULT_DISPLAY);
         if (panel == null) { hide(); return; }
@@ -83,8 +89,20 @@ public final class NotebookSleepService extends AccessibilityService implements 
             hide();
             return;
         }
+        // In DOZE_SUSPEND the CPU cannot drive the display. Preserve the last
+        // frame and repaint immediately when the panel returns to DOZE.
+        if (state == Display.STATE_DOZE_SUSPEND) {
+            suspended = true;
+            pause();
+            return;
+        }
         if (paper == null) show();
-        if (ticker != null) ticker.refresh(System.currentTimeMillis(), alarmDelivered);
+        if (paper == null) return;
+        if (ticker == null) {
+            paper.setPaused(false);
+            ticker = new NotebookSleepTicker(paper::update, wakeups::schedule, wakeups::cancelMinute);
+        }
+        ticker.refresh(System.currentTimeMillis(), reschedule);
     }
 
     private void show() {
@@ -95,20 +113,38 @@ public final class NotebookSleepService extends AccessibilityService implements 
                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_FULLSCREEN,
             PixelFormat.OPAQUE);
         layout.setTitle("Scriflow sleep clock");
-        NotebookSleepView view = new NotebookSleepView(this, rotation);
+        NotebookSleepView view = new NotebookSleepView(this, rotation, wakeups::prepareFrame);
         try {
             windows.addView(view, layout);
             paper = view;
-            ticker = new NotebookSleepTicker(view::update, this::schedule, () -> alarms.cancel(minute));
+            started = SystemClock.elapsedRealtime();
+            deliveries = 0;
+            suspended = false;
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException | SecurityException unavailable) {
             // A disconnected service or unavailable panel leaves the native sleep screen in place.
         }
     }
 
+    private void pause() {
+        if (paper == null) return;
+        paper.setPaused(true);
+        if (ticker != null) ticker.stop();
+        ticker = null;
+        wakeups.releaseCpu();
+    }
+
+    static String setupMessage(Context context) {
+        String setup = context.getString(R.string.sleep_clock_setup);
+        return lastSleep == null ? setup : setup + "\n\n" + lastSleep;
+    }
+
     private void hide() {
         if (paper == null) return;
-        ticker.stop();
-        ticker = null;
+        pause();
+        // Keep only the last session in memory, without a background disk write.
+        lastSleep = getString(R.string.sleep_clock_last, (SystemClock.elapsedRealtime() - started) / 60000,
+            deliveries, paper.frames, paper.failures, paper.lastTime == null ? "—" : paper.lastTime);
+        if (suspended) lastSleep += "\n" + getString(R.string.sleep_clock_suspended);
         try { windows.removeViewImmediate(paper); }
         catch (IllegalArgumentException detached) { /* Window already removed on disconnect. */ }
         paper = null;

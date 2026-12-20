@@ -4,6 +4,37 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Sleep clock refresh 0.56.0-alpha.6 (2026-12-20)
+
+The local API 34 emulator runs the signed ARM64 APK using ARM translation.
+The test loads its clock classes and resources into an isolated Android
+surface under the shell UID. It uses default fonts and a 24-hour clock.
+The Huawei-only accessibility service stays disabled. This checks Android
+alarm delivery and submitted pixels independently of Huawei firmware.
+
+With the matching signed APK installed on that disposable emulator, run
+
+```bash
+export ANDROID_SERIAL=emulator-5584  # select the test emulator
+bash scripts/check-sleep-clock.sh
+adb shell input keyevent KEYCODE_SLEEP
+bash scripts/check-sleep-clock.sh --live
+```
+
+The first check compares ten PixelCopy captures spanning 23:58 to 00:16,
+including Lunar New Year, a missed interval and repeated callbacks. The hands
+and digits must change every minute. Only midnight should change the date
+caption and calendar. The live check waits for three consecutive real alarms
+while the emulator is noninteractive and fails if the backup timer is needed.
+Captures go to `build/sleep-clock-check/`.
+
+On the MatePad, check the panel against another clock after several minutes
+unplugged and again after extended idle. Include a local midnight if possible.
+Compare the visible time with **Settings → Desktop → Lock screen → Last sleep**
+after waking. Confirm that normal authentication works and that no sleep
+clock alarm or CPU lock remains active. Optical updates, Huawei deep idle
+and standby consumption still need physical verification.
+
 ## PDF import alpha 0.40.0-alpha.12 (2026-11-17)
 
 No physical tablet is connected. An Android 10/API 29 x86_64 emulator verifies

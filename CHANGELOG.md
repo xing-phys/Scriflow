@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.6 — Sleep clock refresh (2026-12-20)
+
+- Send the clock and calendar directly to the Android display surface on each minute change. Briefly hold the CPU awake for the update and retry a failed post once.
+- Schedule the wakeup just after the minute boundary so a slightly early alarm still reads the new time. Resume with the current time after display suspension.
+- Show the last sleep session’s alarm and frame counts in **Settings → Desktop → Lock screen**.
+- Android versionCode 190. The ARM64 emulator checks cover screen-off alarms and midnight pixel changes. Physical MatePad refresh and standby battery use are pending.
+
 ## 0.56.0-alpha.4 — alphaXiv contrast and math (2026-12-18)
 
 - Mark selected controls with black outlines on white and use dark icons and labels throughout alphaXiv.

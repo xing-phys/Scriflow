@@ -80,15 +80,25 @@ service is unnecessary. Turn off the sleep clock in the same place to return
 to the standard Huawei display. The clock does not replace your wallpaper
 or change how you unlock the tablet.
 
-The clock keeps the orientation at sleep. Starting in 0.55.0-alpha.3, while
-the sleep clock is visible, Scriflow asks Android to briefly wake the CPU at
-the next minute boundary. It cancels the request on wake or when the clock
-closes. The Settings preview uses ordinary time broadcasts only.
+The clock keeps the orientation at sleep. While the display accepts updates,
+Scriflow asks Android to wake the CPU briefly just after each minute starts.
+It sends the clock hands, digits and calendar together. The date, highlighted
+day and lunar information advance at local midnight. Waking the tablet or
+closing the clock cancels the alarm. The Settings preview uses only ordinary
+time broadcasts.
 
-Minute updates can increase standby battery use. In deep idle, Android or
-Huawei firmware may delay updates for several minutes. The next update reads
-the current local time and date, including the lunar date and festivals. A
-fully powered-off screen cannot receive updates.
+Minute updates can increase standby battery use. Android may delay alarms
+in [deep idle](https://developer.android.com/training/monitoring-device-state/doze-standby).
+If the firmware [suspends the display](https://developer.android.com/reference/android/view/Display#STATE_DOZE_SUSPEND),
+Scriflow pauses until the display accepts updates again. It then shows the
+current local time and date, skipping any missed minutes.
+
+If the clock appears frozen, note the time on the tablet before waking it.
+Open **Settings → Desktop → Lock screen** and compare it with **Last sleep**.
+The report shows alarm deliveries, frames sent to Android, failed attempts
+and the time on the last frame. An ordinary time broadcast can also send a
+frame. The counts cannot confirm what appeared on the physical E Ink panel.
+Only the last session is kept, and the report clears when the app process exits.
 
 ## Agenda and To-do
 

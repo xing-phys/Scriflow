@@ -5,6 +5,9 @@ import java.util.function.LongConsumer;
 /** One outstanding wall-clock alarm, owned by one visible sleep window. Main thread only. */
 final class NotebookSleepTicker {
     private static final long NONE = Long.MIN_VALUE;
+    // RTC alarms can arrive a few milliseconds early. Reading 23:59:59.999
+    // would leave the old frame up and spend another wakeup at the same boundary.
+    private static final long AFTER_BOUNDARY_MS = 250;
     private final LongConsumer draw, schedule;
     private final Runnable cancel;
     private long pending = NONE;
@@ -16,13 +19,15 @@ final class NotebookSleepTicker {
         this.cancel = cancel;
     }
 
-    void refresh(long now, boolean alarmDelivered) {
+    void refresh(long now, boolean reschedule) {
         if (stopped) return;
         // Use the same instant for both operations, even if drawing straddles midnight.
         // After a late delivery, jump straight to the current minute.
         draw.accept(now);
-        long next = now + (60000L - Math.floorMod(now, 60000L));
-        if (!alarmDelivered && pending == next) return;
+        long next = now + (60000L - Math.floorMod(now, 60000L)) + AFTER_BOUNDARY_MS;
+        // Re-arm even within the same minute on early delivery or a change
+        // between direct callbacks and idle-capable broadcasts.
+        if (!reschedule && pending == next) return;
         schedule.accept(next);
         pending = next;
     }

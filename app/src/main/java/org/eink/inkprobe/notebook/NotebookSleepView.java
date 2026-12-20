@@ -8,9 +8,14 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Picture;
+import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.text.format.DateFormat;
-import android.view.View;
+import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import androidx.core.content.ContextCompat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -18,7 +23,7 @@ import java.util.Locale;
 import org.eink.inkprobe.R;
 
 /** Paper-white clock and monthly calendar, with no personal workspace content. */
-final class NotebookSleepView extends View {
+final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callback {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface digits = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface chalk, clockLunar, calendarLunar, festival;
@@ -27,10 +32,25 @@ final class NotebookSleepView extends View {
     private Typeface weekdayFace, monthFace;
     private final int rotation;
     private NotebookSleepClock clock;
+    private final Runnable prepareFrame;
+    private final Runnable retry = () -> update(System.currentTimeMillis());
+    private boolean ready, paused;
+    private int postedRotation = -1, retries;
+    int frames, failures;
+    String lastTime;
 
     NotebookSleepView(Context context, int rotation) {
+        this(context, rotation, () -> { });
+    }
+
+    NotebookSleepView(Context context, int rotation, Runnable prepareFrame) {
         super(context);
         this.rotation = rotation;
+        this.prepareFrame = prepareFrame;
+        // The sleep window is opaque. Put the surface above its backing window.
+        setZOrderOnTop(true);
+        getHolder().setFormat(PixelFormat.RGBX_8888);
+        getHolder().addCallback(this);
         mark = NotebookDesktopArtwork.picture(context, R.raw.scriflow_wordmark);
         numerals = NotebookDesktopArtwork.picture(context, R.raw.scriflow_dial_numerals);
         chalk = getResources().getFont(R.font.scriflow_chalk_dates);
@@ -40,7 +60,30 @@ final class NotebookSleepView extends View {
         festival = font == 0 ? Typeface.DEFAULT_BOLD : calendarLunar;
         pen.setTextAlign(Paint.Align.CENTER);
         pen.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    @Override public void surfaceCreated(SurfaceHolder holder) { }
+
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        ready = width > 0 && height > 0;
+        resetFrame();
         update(System.currentTimeMillis());
+    }
+
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        ready = false;
+        resetFrame();
+    }
+
+    void setPaused(boolean pause) {
+        paused = pause;
+        if (pause) resetFrame();
+    }
+
+    private void resetFrame() {
+        removeCallbacks(retry);
+        postedRotation = -1;
+        retries = 0;
     }
 
     static IntentFilter timeChanges() {
@@ -64,10 +107,14 @@ final class NotebookSleepView extends View {
     }
 
     void update(long now) {
+        Display display = getDisplay();
+        if (paused || !ready || display == null) return;
+        int windowRotation = display.getRotation();
         Locale locale = getResources().getConfiguration().getLocales().get(0);
         NotebookSleepClock next = NotebookSleepClock.at(now, ZoneId.systemDefault(), locale,
             DateFormat.is24HourFormat(getContext()), clock);
-        if (next == clock) return;
+        if (next == clock && postedRotation == windowRotation) return;
+        if (next != clock) resetFrame();
         if (clock == null || next.month != clock.month) {
             boolean english = "en".equals(locale.getLanguage());
             weekdayFace = english ? chalk : Typeface.create("serif", Typeface.BOLD);
@@ -76,18 +123,50 @@ final class NotebookSleepView extends View {
             monthDay = next.date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMd"), locale));
         }
         clock = next;
-        invalidate();
+        // invalidate() only queues a future traversal. Submit pixels before the
+        // alarm receiver returns, even if no new View frame is being dispatched.
+        prepareFrame.run();
+        removeCallbacks(retry);
+        if (postFrame(windowRotation)) {
+            postedRotation = windowRotation;
+            retries = 0;
+            frames++;
+            lastTime = clock.period.isEmpty() ? clock.time : clock.time + " " + clock.period;
+        } else {
+            failures++;
+            postedRotation = -1;
+            if (retries++ == 0) postDelayed(retry, 150);
+        }
     }
 
-    @Override protected void onDraw(Canvas canvas) {
+    private boolean postFrame(int windowRotation) {
+        SurfaceHolder holder = getHolder();
+        if (!holder.getSurface().isValid()) return false;
+        try {
+            Canvas canvas = holder.lockCanvas();
+            if (canvas == null) return false;
+            try {
+                paintClock(canvas, windowRotation);
+            } finally {
+                holder.unlockCanvasAndPost(canvas);
+            }
+            return true;
+        } catch (IllegalArgumentException | IllegalStateException | Surface.OutOfResourcesException unavailable) {
+            Log.w("ScriflowSleep", "Sleep surface unavailable during refresh", unavailable);
+            return false;
+        }
+    }
+
+    private void paintClock(Canvas canvas, int windowRotation) {
         canvas.drawColor(Color.WHITE);
-        int turns = NotebookSleepClock.turns(rotation, getDisplay().getRotation());
+        int turns = NotebookSleepClock.turns(rotation, windowRotation);
         boolean sideways = turns % 2 != 0;
-        int width = sideways ? getHeight() : getWidth(), height = sideways ? getWidth() : getHeight();
+        int width = sideways ? canvas.getHeight() : canvas.getWidth();
+        int height = sideways ? canvas.getWidth() : canvas.getHeight();
         boolean wide = width > height;
         float w = wide ? 1872 : 1404, h = wide ? 1404 : 1872;
         int save = canvas.save();
-        canvas.translate(getWidth() / 2f, getHeight() / 2f);
+        canvas.translate(canvas.getWidth() / 2f, canvas.getHeight() / 2f);
         canvas.rotate(90 * turns);
         float scale = Math.min(width / w, height / h);
         canvas.scale(scale, scale);

@@ -476,7 +476,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private void sleepClockSettings() {
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(R.string.sleep_clock_title)
-            .setMessage(R.string.sleep_clock_setup)
+            .setMessage(NotebookSleepService.setupMessage(this))
             .setPositiveButton(R.string.sleep_clock_accessibility, (ignored, which) -> {
                 try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
                 catch (ActivityNotFoundException unavailable) {
