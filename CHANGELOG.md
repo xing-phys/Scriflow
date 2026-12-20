@@ -6,6 +6,16 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.1-rc.1 — MatePad Paper sleep clock (2026-12-20)
+
+Scriflow’s clock and calendar now keep updating on MatePad Paper during deep idle. The clock schedules the next minute before drawing and briefly holds the CPU awake for each refresh. The calendar advances at local midnight.
+
+**After updating**, open **Settings → Desktop → Lock screen → Allow minute updates** and confirm **Allow**. If battery optimization is already off for Scriflow, no change is needed. This exception applies to the whole app and may increase standby battery use.
+
+- Removed the sleep report and diagnostic counters from Settings.
+- Verified seven consecutive updates on a USB-connected MatePad Paper, including six in deep idle. Midnight rollover passed emulator checks. Unplugged overnight battery use remains unmeasured.
+- Signed ARM64 APK · Android versionCode 193.
+
 ## 0.56.0-alpha.8 — Lock screen settings (2026-12-20)
 
 - Remove the sleep report and technical counters from **Settings → Desktop → Lock screen**. Keep the preview, accessibility shortcut and battery controls.
