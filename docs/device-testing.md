@@ -46,6 +46,38 @@ These measurements cover Android's alarm queue, submitted images and driver
 acceptance while connected over USB. They cannot establish optical E Ink
 refresh, unplugged overnight operation or standby battery consumption.
 
+### USB charging comparison
+
+Tests on the same tablet with alpha.7 covered the idle Scriflow desktop,
+the Scriflow clock and Huawei's native sleep screen in that order. Each run
+lasted about 126 seconds on the same computer USB port. Brightness stayed
+at level 4. Both sleep screens were in `DOZE`, with 15 seconds to settle
+before sampling. The native run temporarily disabled only the Scriflow
+sleep service. Scriflow's battery exception stayed enabled.
+
+The battery gauge was sampled about every two seconds. Current values are
+shown in mA based on the scale of this firmware's readings and the change in
+the charge counter. Higher net current means faster charging. CPU time sums
+busy seconds across cores from `/proc/stat`, including measurement overhead.
+
+| Mode | Mean net charging current (61 samples) | Charge gained | CPU time |
+| --- | ---: | ---: | ---: |
+| Idle Scriflow desktop | 356.4 mA | 13 mAh | 36.36 s |
+| Scriflow sleep clock | 444.9 mA | 16 mAh | 18.31 s |
+| Huawei sleep screen | 448.6 mA | 16 mAh | 16.31 s |
+
+Scriflow's clock and Huawei's screen differed by 3.7 mA over the full runs
+and 2.8 mA over the first 120 seconds. The charge counter resolved no
+difference between the two sleep screens. Both gained 3 mAh more than
+the idle desktop. The Scriflow sleep service was restored after the test.
+
+The Scriflow clock interval included three minute boundaries and Huawei's
+included two. Both sleep screens showed brief drops in net charging current
+near minute boundaries. USB input power was unmeasured and each mode ran
+only once. Small differences between sleep
+screens may reflect background activity or charging variation. These rates
+cannot be converted into unplugged drain per hour.
+
 ### Emulator
 
 The alpha.6 screen-off test ran under the Android shell account. That account
