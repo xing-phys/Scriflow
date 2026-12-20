@@ -12,12 +12,10 @@ import android.util.Log;
 final class NotebookSleepWakeups {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AlarmManager alarms;
-    private final PowerManager power;
     private final PendingIntent minute;
     private final Runnable delivered, awakeTick;
     private final PowerManager.WakeLock rendering;
     private final Runnable release = this::releaseCpu;
-    private AlarmManager.OnAlarmListener direct;
     private boolean broadcastArmed;
 
     NotebookSleepWakeups(Context context, PendingIntent minute, Runnable delivered, Runnable awakeTick) {
@@ -25,15 +23,13 @@ final class NotebookSleepWakeups {
         this.delivered = delivered;
         this.awakeTick = awakeTick;
         alarms = context.getSystemService(AlarmManager.class);
-        power = context.getSystemService(PowerManager.class);
+        PowerManager power = context.getSystemService(PowerManager.class);
         rendering = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Scriflow:SleepClock");
         rendering.setReferenceCounted(false);
     }
 
     void cancelMinute() {
         main.removeCallbacks(awakeTick);
-        if (direct != null) alarms.cancel(direct);
-        direct = null;
         if (broadcastArmed) alarms.cancel(minute);
         broadcastArmed = false;
     }
@@ -49,25 +45,9 @@ final class NotebookSleepWakeups {
         // A Handler cannot wake the device. This only covers a delayed or lost
         // alarm when the CPU is already running.
         main.postDelayed(awakeTick, Math.max(0, at - System.currentTimeMillis()) + 1000);
-        // A dozing display doesn't imply device idle. Deliver directly to the
-        // live service without relying on background broadcasts in normal use.
-        if (!power.isDeviceIdleMode()) {
-            direct = new AlarmManager.OnAlarmListener() {
-                @Override public void onAlarm() {
-                    if (this != direct) return; // Canceled while queued.
-                    direct = null;
-                    delivered.run();
-                }
-            };
-            try {
-                alarms.setExact(AlarmManager.RTC_WAKEUP, at, "ScriflowSleep", direct, main);
-                return;
-            } catch (SecurityException denied) {
-                direct = null;
-                Log.w("ScriflowSleep", "Direct clock alarm unavailable", denied);
-            }
-        }
-        // Android 10 requires a PendingIntent for idle-capable alarms.
+        // Idle can begin after we arm the alarm, before another callback reaches
+        // this process. Use an idle-capable PendingIntent from the first minute.
+        // Android 10 still limits the frequency without the user's battery exception.
         try {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, minute);
         } catch (SecurityException denied) {

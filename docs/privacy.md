@@ -276,6 +276,14 @@ language and display rotation. It shows no notes, agenda entries or notification
 Android retains control of locking and authentication. Disable this service in
 **Accessibility → Installed services → Scriflow sleep clock**.
 
+On Android 10 the sleep clock offers **Allow minute updates**. Android asks
+before exempting Scriflow from battery optimization. The exception applies to
+the entire app and can be reversed in **Battery settings**. The clock stores
+one local **Last sleep** report with elapsed minutes, alarm and frame counts,
+failed attempts, the last time drawn and whether the display was suspended
+or the report was saved before the session ended. A new sleep session
+replaces the previous report. No screenshots or notes are stored in it.
+
 On MatePad Paper, floating apps can use the optional **Scriflow floating app
 controls** Accessibility service. You enable it in Android Accessibility
 settings. Scriflow checks the focused app's package and locates its native

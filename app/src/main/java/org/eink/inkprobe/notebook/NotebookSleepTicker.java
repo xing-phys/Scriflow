@@ -23,13 +23,14 @@ final class NotebookSleepTicker {
         if (stopped) return;
         // Use the same instant for both operations, even if drawing straddles midnight.
         // After a late delivery, jump straight to the current minute.
-        draw.accept(now);
         long next = now + (60000L - Math.floorMod(now, 60000L)) + AFTER_BOUNDARY_MS;
-        // Re-arm even within the same minute on early delivery or a change
-        // between direct callbacks and idle-capable broadcasts.
-        if (!reschedule && pending == next) return;
-        schedule.accept(next);
-        pending = next;
+        // Replace a consumed alarm even if it was early. Arm the next minute
+        // before waiting for the display surface to accept this frame.
+        if (reschedule || pending != next) {
+            schedule.accept(next);
+            pending = next;
+        }
+        draw.accept(now);
     }
 
     void stop() {

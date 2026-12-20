@@ -474,26 +474,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     }
 
     private void sleepClockSettings() {
-        AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(R.string.sleep_clock_title)
-            .setMessage(NotebookSleepService.setupMessage(this))
-            .setPositiveButton(R.string.sleep_clock_accessibility, (ignored, which) -> {
-                try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-                catch (ActivityNotFoundException unavailable) {
-                    Toast.makeText(this, R.string.sleep_clock_setup, Toast.LENGTH_LONG).show();
-                }
-            })
-            .setNeutralButton(R.string.sleep_clock_preview, (ignored, which) -> {
-                android.app.Dialog preview = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
-                NotebookSleepView sample = new NotebookSleepView(this, getWindowManager().getDefaultDisplay().getRotation());
-                sample.setContentDescription(getString(R.string.sleep_clock_dismiss));
-                sample.setOnClickListener(view -> preview.dismiss());
-                sample.startPreview(preview);
-                preview.setContentView(sample);
-                preview.show();
-            })
-            .setNegativeButton(android.R.string.cancel, null).create();
-        NotebookUi.show(dialog);
+        NotebookUi.show(new NotebookSleepSettings(this));
     }
 
     private NotebookButton desktopOption(LinearLayout card, String label, NotebookIconDrawable.Icon icon, Runnable action) {

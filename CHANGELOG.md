@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.56.0-alpha.7 — Sleep clock in deep idle (2026-12-20)
+
+- Open **Settings → Desktop → Lock screen → Allow minute updates** to request Android’s battery exception. Without it, Android can defer the next alarm after a single clock update. This optional setting affects all of Scriflow and may increase standby battery use.
+- Schedule an idle-capable alarm from the first minute and arm the next one before drawing the clock and calendar.
+- Keep **Last sleep** across app restarts, including a partial report if the clock was interrupted.
+- Android versionCode 191. Physical MatePad Paper panel refresh and standby consumption remain unverified.
+
 ## 0.56.0-alpha.6 — Sleep clock refresh (2026-12-20)
 
 - Send the clock and calendar directly to the Android display surface on each minute change. Briefly hold the CPU awake for the update and retry a failed post once.

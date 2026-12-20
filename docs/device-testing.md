@@ -4,6 +4,49 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Sleep clock in deep idle 0.56.0-alpha.7 (2026-12-20)
+
+The alpha.6 screen-off test ran under the Android shell account. That account
+is exempt from the [Android 10 idle alarm limit](https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/android10-release/services/core/java/com/android/server/AlarmManagerService.java#2105).
+With an ordinary app account and the emulator configured for
+[one idle alarm per nine minutes](https://developer.android.com/training/monitoring-device-state/doze-standby),
+alpha.6 received the 13:15 alarm. Android scheduled the requested 13:16 alarm
+for 13:24. With the per-app exception, alarms arrived every minute. This
+reproduces one cause of a clock advancing once and then stalling. The
+MatePad's actual alarm queue and optical panel behavior remain unmeasured.
+
+Run these checks on a fresh disposable API 34 emulator with ARM translation
+and the matching signed ARM64 release installed.
+
+```bash
+export ANDROID_SERIAL=emulator-5584
+bash scripts/check-sleep-clock.sh
+bash scripts/check-sleep-clock.sh --live
+```
+
+Both checks run the installed clock code and artwork in a temporary test app
+under its own UID, without enabling accessibility. The first compares ten
+PixelCopy captures across local midnight, Lunar New Year and a simulated
+display suspension. The live check applies the nine-minute quota and gives
+only the test app the battery exception. It arms the first alarm before
+turning the screen off and forcing deep idle. Each of the next five alarms
+must reach the next consecutive minute while the device is asleep and the
+hands and digits must both change. A backup timer firing fails the test.
+The script removes its test app and resets its temporary battery, idle and
+alarm settings on exit. Captures and logs go to `build/sleep-clock-check/`.
+
+The signed alpha.7 APK passed all ten midnight captures. Its live run started
+at 13:28 and produced distinct clock hands and digits at 13:29, 13:30, 13:31,
+13:32 and 13:33 in deep idle. Android recorded a release of the partial CPU
+lock after each frame. The host test separately simulated 1,440 consecutive
+alarms starting at 12:21:56 across New Year.
+
+The system battery prompt was also checked separately with the packaged
+settings dialog in the test host. Denying the exception left **Allow minute
+updates** available. Accepting it changed the status and showed **Battery
+settings**. The physical tablet is still needed to assess Huawei background
+rules, panel refresh, normal unlocking and standby battery use.
+
 ## Sleep clock refresh 0.56.0-alpha.6 (2026-12-20)
 
 The local API 34 emulator runs the signed ARM64 APK using ARM translation.
@@ -12,20 +55,11 @@ surface under the shell UID. It uses default fonts and a 24-hour clock.
 The Huawei-only accessibility service stays disabled. This checks Android
 alarm delivery and submitted pixels independently of Huawei firmware.
 
-With the matching signed APK installed on that disposable emulator, run
-
-```bash
-export ANDROID_SERIAL=emulator-5584  # select the test emulator
-bash scripts/check-sleep-clock.sh
-adb shell input keyevent KEYCODE_SLEEP
-bash scripts/check-sleep-clock.sh --live
-```
-
-The first check compares ten PixelCopy captures spanning 23:58 to 00:16,
+The original check compared ten PixelCopy captures spanning 23:58 to 00:16,
 including Lunar New Year, a missed interval and repeated callbacks. The hands
 and digits must change every minute. Only midnight should change the date
-caption and calendar. The live check waits for three consecutive real alarms
-while the emulator is noninteractive and fails if the backup timer is needed.
+caption and calendar. The original live check waited for three consecutive real alarms
+while the emulator was noninteractive and failed if the backup timer was needed.
 Captures go to `build/sleep-clock-check/`.
 
 On the MatePad, check the panel against another clock after several minutes

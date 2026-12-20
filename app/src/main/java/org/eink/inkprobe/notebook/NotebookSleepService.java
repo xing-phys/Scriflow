@@ -30,7 +30,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
     private long started;
     private int deliveries;
     private boolean suspended;
-    private static String lastSleep;
+    private static final String REPORTS = "sleep-clock", LAST_SLEEP = "last";
     private int rotation;
     private static final String MINUTE = "org.eink.inkprobe.SLEEP_CLOCK_MINUTE";
     private final BroadcastReceiver changes = new BroadcastReceiver() {
@@ -41,7 +41,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 hide();
             } else {
-                refresh(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action));
+                refresh(false);
             }
         }
     };
@@ -76,6 +76,9 @@ public final class NotebookSleepService extends AccessibilityService implements 
         if (ticker == null) return; // Delivery already in flight at dismissal.
         deliveries++;
         refresh(true);
+        // Preserve evidence of a stall across process death without writing to
+        // storage every minute all night. Save the final counts on dismissal.
+        if (paper != null && deliveries <= 2) saveReport(false);
     }
 
     private void refresh(boolean reschedule) {
@@ -92,8 +95,11 @@ public final class NotebookSleepService extends AccessibilityService implements 
         // In DOZE_SUSPEND the CPU cannot drive the display. Preserve the last
         // frame and repaint immediately when the panel returns to DOZE.
         if (state == Display.STATE_DOZE_SUSPEND) {
-            suspended = true;
-            pause();
+            if (paper != null && ticker != null) {
+                suspended = true;
+                pause();
+                saveReport(false);
+            }
             return;
         }
         if (paper == null) show();
@@ -120,6 +126,7 @@ public final class NotebookSleepService extends AccessibilityService implements 
             started = SystemClock.elapsedRealtime();
             deliveries = 0;
             suspended = false;
+            saveReport(false);
         } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException | SecurityException unavailable) {
             // A disconnected service or unavailable panel leaves the native sleep screen in place.
         }
@@ -133,18 +140,23 @@ public final class NotebookSleepService extends AccessibilityService implements 
         wakeups.releaseCpu();
     }
 
-    static String setupMessage(Context context) {
-        String setup = context.getString(R.string.sleep_clock_setup);
-        return lastSleep == null ? setup : setup + "\n\n" + lastSleep;
+    static String lastSleep(Context context) {
+        return context.getSharedPreferences(REPORTS, MODE_PRIVATE)
+            .getString(LAST_SLEEP, context.getString(R.string.sleep_clock_no_report));
+    }
+
+    private void saveReport(boolean complete) {
+        String report = getString(R.string.sleep_clock_last, (SystemClock.elapsedRealtime() - started) / 60000,
+            deliveries, paper.frames, paper.failures, paper.lastTime == null ? "—" : paper.lastTime);
+        if (suspended) report += "\n" + getString(R.string.sleep_clock_suspended);
+        if (!complete) report += "\n" + getString(R.string.sleep_clock_incomplete);
+        getSharedPreferences(REPORTS, MODE_PRIVATE).edit().putString(LAST_SLEEP, report).apply();
     }
 
     private void hide() {
         if (paper == null) return;
         pause();
-        // Keep only the last session in memory, without a background disk write.
-        lastSleep = getString(R.string.sleep_clock_last, (SystemClock.elapsedRealtime() - started) / 60000,
-            deliveries, paper.frames, paper.failures, paper.lastTime == null ? "—" : paper.lastTime);
-        if (suspended) lastSleep += "\n" + getString(R.string.sleep_clock_suspended);
+        saveReport(true);
         try { windows.removeViewImmediate(paper); }
         catch (IllegalArgumentException detached) { /* Window already removed on disconnect. */ }
         paper = null;

@@ -7,6 +7,8 @@
     <!-- Already included by GeckoView. The optional sleep clock also uses a
          short, timed CPU lock while submitting a new frame. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Only the opt-in MatePad Paper clock offers Android's per-app consent dialog. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />

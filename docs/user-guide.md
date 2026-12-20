@@ -74,11 +74,27 @@ see the clock and calendar. Tap the preview to close it. The desktop clock
 still shows seconds. The sleep clock uses the tablet’s 12- or 24-hour format,
 omits seconds and highlights today in the monthly calendar.
 
-To try the sleep display, tap **Accessibility → Installed services →
-Scriflow sleep clock** and enable it. The separate floating app controls
-service is unnecessary. Turn off the sleep clock in the same place to return
-to the standard Huawei display. The clock does not replace your wallpaper
-or change how you unlock the tablet.
+In **Settings → Desktop → Lock screen**, set up the clock once.
+
+1. Tap **Allow minute updates** and confirm **Allow** in Android. When you
+   return, check for **Battery optimization is off for Scriflow**. If you
+   already see that message, this step is complete.
+2. Tap **Accessibility → Installed services → Scriflow sleep clock** and
+   enable it if needed. The separate floating app controls service is
+   unnecessary. Turn off the sleep clock in the same place to return to the
+   standard Huawei display. Your wallpaper and unlocking method stay the same.
+
+The battery exception is optional. Without it, the clock can advance once
+and then miss several minutes in [deep idle](https://developer.android.com/training/monitoring-device-state/doze-standby).
+The exception applies to **all of Scriflow** and can increase standby power
+use. To undo it, tap **Battery settings** and restore optimization for
+Scriflow. Turning off the accessibility service alone leaves the battery
+setting unchanged.
+
+If the tablet opens a list or the status stays on, search Android Settings
+for **Battery optimization**. Choose **All apps → Scriflow** and disallow
+optimization. Some [Huawei firmware](https://consumer.huawei.com/nz/support/content/en-us00428704/)
+also has **App launch → Scriflow → Manage manually → Run in background**.
 
 The clock keeps the orientation at sleep. While the display accepts updates,
 Scriflow asks Android to wake the CPU briefly just after each minute starts.
@@ -87,8 +103,6 @@ day and lunar information advance at local midnight. Waking the tablet or
 closing the clock cancels the alarm. The Settings preview uses only ordinary
 time broadcasts.
 
-Minute updates can increase standby battery use. Android may delay alarms
-in [deep idle](https://developer.android.com/training/monitoring-device-state/doze-standby).
 If the firmware [suspends the display](https://developer.android.com/reference/android/view/Display#STATE_DOZE_SUSPEND),
 Scriflow pauses until the display accepts updates again. It then shows the
 current local time and date, skipping any missed minutes.
@@ -98,7 +112,8 @@ Open **Settings → Desktop → Lock screen** and compare it with **Last sleep**
 The report shows alarm deliveries, frames sent to Android, failed attempts
 and the time on the last frame. An ordinary time broadcast can also send a
 frame. The counts cannot confirm what appeared on the physical E Ink panel.
-Only the last session is kept, and the report clears when the app process exits.
+Only the latest session is kept on the device. If the service stopped
+unexpectedly, the report may show an earlier count and is marked incomplete.
 
 ## Agenda and To-do
 

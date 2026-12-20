@@ -46,7 +46,48 @@ public final class NotebookSleepClockTest {
             }
         }
         checkSleepUpdates();
+        checkUninterruptedSleep();
         System.out.println("Sleep clock passed alarm, rollover, late delivery, calendar, 12/24 hour and rotation checks.");
+    }
+
+    private static void checkUninterruptedSleep() {
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        LocalDate date = LocalDate.of(2026, 12, 31);
+        long lock = date.atTime(12, 21, 56).atZone(zone).toInstant().toEpochMilli();
+        class Screen {
+            NotebookSleepClock clock;
+            long alarm;
+            int frames;
+            void draw(long now) {
+                assert alarm > now : "Next minute must already be armed when painting";
+                NotebookSleepClock next = NotebookSleepClock.at(now, zone, Locale.US, true, clock);
+                assert next != clock;
+                clock = next;
+                frames++;
+            }
+            void schedule(long at) {
+                assert alarm == 0 : "Two outstanding alarms";
+                alarm = at;
+            }
+        }
+        Screen screen = new Screen();
+        NotebookSleepTicker ticker = new NotebookSleepTicker(screen::draw, screen::schedule, () -> screen.alarm = 0);
+        ticker.refresh(lock, false);
+        assert screen.clock.time.equals("12:21");
+        // The only input after lock is the previously armed one-shot alarm.
+        // Keep going through midnight and the next month without a system time tick.
+        for (int minute = 1; minute <= 24 * 60; minute++) {
+            long delivered = screen.alarm;
+            assert delivered == lock + minute * 60000L - 56000L + 250;
+            screen.alarm = 0;
+            ticker.refresh(delivered, true);
+            if (minute == 1) assert screen.clock.time.equals("12:22");
+            if (minute == 2) assert screen.clock.time.equals("12:23");
+            assert screen.clock.date.equals(date.atTime(12, 21).plusMinutes(minute).toLocalDate());
+        }
+        assert screen.frames == 1441 && screen.clock.time.equals("12:21");
+        ticker.stop();
+        assert screen.alarm == 0;
     }
 
     private static void checkSleepUpdates() {

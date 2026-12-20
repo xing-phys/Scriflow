@@ -1,31 +1,27 @@
 package org.eink.inkprobe.notebook;
 
+import android.app.Activity;
 import android.app.PendingIntent;
-import android.content.ContentResolver;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
+import android.content.IntentFilter;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
-import android.graphics.Typeface;
-import android.hardware.display.DisplayManager;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.test.mock.MockContentProvider;
-import android.test.mock.MockContentResolver;
+import android.util.Log;
 import android.view.Display;
 import android.view.PixelCopy;
 import android.view.SurfaceControlViewHost;
-import android.view.WindowManager;
+import dalvik.system.PathClassLoader;
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -43,32 +39,56 @@ public final class NotebookSleepSurfaceCheck {
     private int index;
     private long simulatedTime;
     private boolean live;
+    private long lastMinute;
+    private File output;
+    private static final String TAG = "ScriflowClockCheck";
+    private static final String ACTION = "org.scriflow.clockcheck.MINUTE";
+    private static final int LIVE_FRAMES = 6;
 
-    public static void main(String[] args) throws Exception {
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            error.printStackTrace(System.err);
-            System.exit(1);
-        });
-        Looper.prepareMainLooper();
-        new NotebookSleepSurfaceCheck().run(args[0].equals("live"));
-        Looper.loop();
+    // Run as an ordinary app. The shell UID is exempt from idle alarm quotas.
+    // Load the check and the installed APK in one class loader for package access.
+    public static final class Host extends Activity {
+        @Override protected void onCreate(Bundle saved) {
+            super.onCreate(saved);
+            Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+                Log.e(TAG, "FAIL", error);
+                System.exit(1);
+            });
+            try {
+                Context apk = createPackageContext("org.eink.inkprobe", 0);
+                String path = getPackageCodePath() + File.pathSeparator + apk.getPackageCodePath();
+                ClassLoader loader = new PathClassLoader(path, getClassLoader().getParent());
+                loader.loadClass(NotebookSleepSurfaceCheck.class.getName())
+                    .getMethod("start", Activity.class, Resources.class).invoke(null, this, apk.getResources());
+            } catch (Exception error) { throw new AssertionError(error); }
+        }
     }
 
-    private void run(boolean live) throws Exception {
-        this.live = live;
-        Context shell = shellContext();
-        Display display = shell.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        Context context = shell.createDisplayContext(display)
-            .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
-        Context resources = clockResources(context);
+    public static void start(Activity context, Resources app) {
+        new NotebookSleepSurfaceCheck().run(context, app);
+    }
+
+    private void run(Activity context, Resources app) {
+        live = context.getIntent().getBooleanExtra("live", false);
+        Display display = context.getDisplay();
+        output = context.getFilesDir();
+        Context resources = new ContextWrapper(context) {
+            @Override public Resources getResources() { return app; }
+        };
         if (live) {
             power = context.getSystemService(PowerManager.class);
-            require(!power.isInteractive(), "Put the disposable emulator to sleep before --live");
+            require(android.os.Process.myUid() >= 10000, "Need an ordinary app UID");
+            require(power.isIgnoringBatteryOptimizations(context.getPackageName()), "Missing battery exception");
             PendingIntent minute = PendingIntent.getBroadcast(context, 47,
-                new Intent("org.eink.inkprobe.test.CLOCK").setPackage(context.getPackageName())
-                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY), PendingIntent.FLAG_IMMUTABLE);
+                new Intent(ACTION).setPackage(context.getPackageName())
+                    .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY | Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_IMMUTABLE);
             wakeups = new NotebookSleepWakeups(context, minute, this::onAlarm,
-                () -> { throw new AssertionError("No direct alarm by the backup deadline"); });
+                () -> { throw new AssertionError("No alarm by the backup deadline"); });
+            // Deliberately ignore TIME_TICK and idle transitions. The very first
+            // alarm has to survive entry into deep idle on its own.
+            context.registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) { wakeups.onBroadcast(); }
+            }, new IntentFilter(ACTION), Context.RECEIVER_NOT_EXPORTED);
             view = new NotebookSleepView(resources, display.getRotation(), wakeups::prepareFrame);
             ticker = new NotebookSleepTicker(view::update, wakeups::schedule, wakeups::cancelMinute);
         } else {
@@ -81,16 +101,21 @@ public final class NotebookSleepSurfaceCheck {
         main.postDelayed(() -> {
             require(view.frames > 0, "Missing initial frame");
             if (live) {
-                ticker.refresh(System.currentTimeMillis(), false);
+                long now = System.currentTimeMillis();
+                lastMinute = now / 60000;
+                ticker.refresh(now, false);
                 capture();
             } else simulate();
-        }, live && untilMinute < 7000 ? untilMinute + 500 : 500);
-        main.postDelayed(() -> { throw new AssertionError("Clock stalled"); }, live ? 200000 : 15000);
+        }, live && untilMinute < 12000 ? untilMinute + 500 : 500);
+        main.postDelayed(() -> { throw new AssertionError("Clock stalled"); }, live ? LIVE_FRAMES * 60000L : 15000);
     }
 
     private void onAlarm() {
         require(!power.isInteractive(), "Emulator woke up");
-        ticker.refresh(System.currentTimeMillis(), true);
+        require(power.isDeviceIdleMode(), "Emulator left deep idle");
+        long now = System.currentTimeMillis();
+        require(now / 60000 == ++lastMinute, "Missed or repeated a minute");
+        ticker.refresh(now, true);
         capture();
     }
 
@@ -115,10 +140,10 @@ public final class NotebookSleepSurfaceCheck {
         Bitmap frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         PixelCopy.request(view, frame, result -> {
             require(result == PixelCopy.SUCCESS, "PixelCopy failed " + result);
-            try (FileOutputStream out = new FileOutputStream("frame-" + index + ".png")) {
+            try (FileOutputStream out = new FileOutputStream(new File(output, "frame-" + index + ".png"))) {
                 frame.compress(Bitmap.CompressFormat.PNG, 100, out);
             } catch (IOException error) { throw new AssertionError(error); }
-            System.out.println(view.lastTime + " frame " + index);
+            Log.i(TAG, view.lastTime + " frame " + index);
             if (previous != null) {
                 require(changed(frame, 80, 530), "Clock hands frozen");
                 require(changed(frame, 550, 700), "Digits frozen");
@@ -129,7 +154,7 @@ public final class NotebookSleepSurfaceCheck {
                 previous.recycle();
             }
             previous = frame;
-            if (++index == (live ? 4 : MINUTES.length)) {
+            if (++index == (live ? LIVE_FRAMES : MINUTES.length)) {
                 if (live) {
                     ticker.stop();
                     wakeups.releaseCpu();
@@ -141,7 +166,8 @@ public final class NotebookSleepSurfaceCheck {
                     require(view.frames == before + 1, "No same-minute repaint after resume");
                 }
                 host.release();
-                System.exit(0);
+                Log.i(TAG, "PASS " + index);
+                return;
             }
             if (!live) simulate();
         }, main);
@@ -160,44 +186,5 @@ public final class NotebookSleepSurfaceCheck {
 
     private static void require(boolean ok, String why) {
         if (!ok) throw new AssertionError(why);
-    }
-
-    // app_process has no Application. Bootstrap the shell's own context and fonts
-    // on this test image. No test hooks or framework reflection in the sleep service.
-    private static Context shellContext() throws Exception {
-        Class<?> at = Class.forName("android.app.ActivityThread");
-        Object thread = at.getMethod("systemMain").invoke(null);
-        Context system = (Context) at.getMethod("getSystemContext").invoke(thread);
-        Class<?> compat = Class.forName("android.content.res.CompatibilityInfo");
-        Object pkg = at.getMethod("getPackageInfoNoCheck", ApplicationInfo.class, compat)
-            .invoke(thread, system.getPackageManager().getApplicationInfo("com.android.shell", 0),
-                    compat.getField("DEFAULT_COMPATIBILITY_INFO").get(null));
-        Method create = Class.forName("android.app.ContextImpl")
-            .getDeclaredMethod("createAppContext", at, Class.forName("android.app.LoadedApk"));
-        create.setAccessible(true);
-        Typeface.class.getDeclaredMethod("loadPreinstalledSystemFontMap").invoke(null);
-        return (Context) create.invoke(null, thread, pkg);
-    }
-
-    // Use packaged artwork and fonts with default preferences and a 24-hour clock.
-    private static Context clockResources(Context context) throws Exception {
-        Resources app = context.createPackageContext("org.eink.inkprobe", 0).getResources();
-        MockContentResolver resolver = new MockContentResolver(context);
-        resolver.addProvider("settings", new MockContentProvider(context) {
-            @Override public Bundle call(String method, String arg, Bundle extras) {
-                Bundle reply = new Bundle();
-                reply.putString("value", "time_12_24".equals(arg) ? "24" : null);
-                return reply;
-            }
-        });
-        return new ContextWrapper(context) {
-            @Override public ContentResolver getContentResolver() { return resolver; }
-            @Override public Resources getResources() { return app; }
-            @Override public Context getApplicationContext() { return this; }
-            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
-                return (SharedPreferences) Proxy.newProxyInstance(getClassLoader(),
-                    new Class[]{SharedPreferences.class}, (p, m, a) -> a[1]);
-            }
-        };
     }
 }

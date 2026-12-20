@@ -46,6 +46,7 @@ PERMISSIONS = {'android.permission.ACCESS_NETWORK_STATE', 'android.permission.AC
                'android.permission.EXPAND_STATUS_BAR', 'android.permission.INTERNET',
                'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
                'android.permission.RECORD_AUDIO', 'android.permission.REQUEST_INSTALL_PACKAGES',
+               'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
                'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
                'android.permission.MANAGE_EXTERNAL_STORAGE',
                'android.permission.WAKE_LOCK', 'android.permission.MODIFY_AUDIO_SETTINGS',
@@ -257,6 +258,9 @@ def verify_manifest(manifest, badging, variant, version):
                    if element.tag.startswith('uses-permission')}
     require(permissions == PERMISSIONS, f'Unexpected permissions: {sorted(permissions, key=str)}; expected {sorted(PERMISSIONS)}.')
     for element in manifest.walk():
+        if element.tag == 'uses-permission' and element.attributes.get('android:name') == 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS':
+            require(element.attributes.get('android:maxSdkVersion') == 29,
+                    'Only the Android 10 MatePad sleep clock may request a battery exception.')
         if element.tag == 'uses-permission' and element.attributes.get('android:name') in {
                 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'}:
             require(element.attributes.get('android:maxSdkVersion') == 29,
