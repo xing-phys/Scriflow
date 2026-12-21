@@ -6,6 +6,11 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.57.0-alpha.2 — Desk Clock brightness (2026-12-21)
+
+- Desk Clock leaves the frontlight under system control and follows your brightness setting.
+- ARM64 · Android versionCode 196.
+
 ## 0.57.0-alpha.1 — Desk Clock (2026-12-21)
 
 - Tap the Home clock to show the full-screen dial, time and lunar calendar. Tap anywhere or press Back to return.

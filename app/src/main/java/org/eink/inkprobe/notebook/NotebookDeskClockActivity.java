@@ -33,7 +33,7 @@ public final class NotebookDeskClockActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        setClockWindow(true);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_DATE_CHANGED);
@@ -44,18 +44,8 @@ public final class NotebookDeskClockActivity extends Activity {
     @Override protected void onPause() {
         main.removeCallbacks(minute);
         unregisterReceiver(timeChanged);
-        setClockWindow(false);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         super.onPause();
-    }
-
-    private void setClockWindow(boolean active) {
-        // These hints apply to this window alone. Power and cover sleep stay with Android.
-        WindowManager.LayoutParams layout = getWindow().getAttributes();
-        if (active) layout.flags |= WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
-        else layout.flags &= ~WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
-        layout.screenBrightness = active ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
-            : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-        getWindow().setAttributes(layout);
     }
 
     private void refresh() {

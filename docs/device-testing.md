@@ -4,6 +4,17 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Desk Clock brightness on 0.57.0-alpha.2 (2026-12-21)
+
+Signed ARM64 build 196 upgraded build 195 on the MatePad Paper HMW-W09.
+On Home, in Desk Clock, after the minute changed and back on Home, Android
+reported `mScreenBrightnessOverrideFromWindowManager=-1` and
+`mAppliedScreenBrightnessOverride=false`. System brightness stayed at 4
+in manual mode and the driver reading stayed at 156. These readings verify
+that the app left brightness under system control. They do not measure
+light output. Desk Clock advanced from 14:47 to 14:48 and stayed awake
+past the 30-second timeout. Tapping the dial returned to Home.
+
 ## Desk Clock on 0.57.0-alpha.1 (2026-12-21)
 
 ### MatePad Paper HMW-W09

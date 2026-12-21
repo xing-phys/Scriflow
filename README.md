@@ -70,7 +70,7 @@ browser security update. [Release candidate notes](docs/releases/0.54.4-rc.1.md)
 
 Scriflow can be your MatePad Paper Home launcher. Open **Settings → Desktop → Default Home app** to choose it. Swipe left from Home and touch and hold an icon on the Apps page to open a floating window. Repeat for another app in portrait or landscape. Android asks you to enable Scriflow’s floating app controls in Accessibility settings. Huawei’s title bar provides Full screen and Close. [Desktop and floating window controls](docs/releases/0.51.0-rc.1.md)
 
-Tap the Home clock to open [Desk Clock](docs/user-guide.md#desk-clock-and-system-sleep) with a full-screen dial and lunar calendar. It keeps the display awake, requests minimum brightness and updates once a minute. Tap anywhere to return to Home. Press Power to use the system lock screen.
+Tap the Home clock to open [Desk Clock](docs/user-guide.md#desk-clock-and-system-sleep) with a full-screen dial and lunar calendar. It keeps the display awake, follows the system brightness setting and updates once a minute. Tap anywhere to return to Home. Press Power to use the system lock screen.
 
 ## Install and update
 

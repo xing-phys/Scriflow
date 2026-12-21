@@ -74,10 +74,10 @@ time and lunar calendar. Tap anywhere on that screen or press Back to return
 to Home. The clock follows the tablet’s 12- or 24-hour format and the lunar
 lettering selected in **Settings → Desktop**.
 
-Desk Clock keeps the tablet awake and unlocked. It requests the lowest
-window brightness, pauses Home’s seconds display and updates once a minute.
+Desk Clock keeps the tablet awake and unlocked. It leaves the frontlight
+under system control, pauses Home’s seconds display and updates once a minute.
 At local midnight the date, lunar information and highlighted day change
-together. Exiting restores the normal display settings. Use system sleep
+together. Exiting restores the usual screen timeout. Use system sleep
 when you want to lock the tablet or save the most battery.
 
 Press Power or close the cover to use Huawei’s lock screen. Scriflow no
