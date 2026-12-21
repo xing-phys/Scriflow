@@ -74,6 +74,13 @@ see the clock and calendar. Tap the preview to close it. The desktop clock
 still shows seconds. The sleep clock uses the tablet’s 12- or 24-hour format,
 omits seconds and highlights today in the monthly calendar.
 
+**On battery, the picture can stop showing the current time.** On MatePad
+Paper HMW-W09 firmware 2.1.0.222, starting sleep on battery turns the display
+fully off after about 30 seconds. The e-ink panel retains its last image,
+including the date. Depending on when you locked it, the clock can advance
+once before it stops. Waking the tablet shows the current time. While charging,
+the same firmware keeps the sleep display available for updates.
+
 In **Settings → Desktop → Lock screen**, set up the clock once.
 
 1. Tap **Allow minute updates** and confirm **Allow** in Android. When you
@@ -84,7 +91,8 @@ In **Settings → Desktop → Lock screen**, set up the clock once.
    unnecessary. Turn off the sleep clock in the same place to return to the
    standard Huawei display. Your wallpaper and unlocking method stay the same.
 
-The battery exception is optional. Without it, the clock can advance once
+The battery exception is optional. It affects alarm delivery and cannot
+keep the display powered. Without it, the clock can advance once
 and then miss several minutes in [deep idle](https://developer.android.com/training/monitoring-device-state/doze-standby).
 The exception applies to **all of Scriflow** and can increase standby power
 use. To undo it, tap **Battery settings** and restore optimization for

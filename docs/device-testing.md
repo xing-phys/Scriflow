@@ -4,6 +4,98 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Battery-only sleep clock cutoff on 0.56.2-rc.1 (2026-12-21)
+
+On HMW-W09 firmware `2.1.0.222(C00E170R1P8)`, build 194 had its sleep
+service and per-app battery exception enabled. Android's overnight battery
+history showed a clock wake 25.5 seconds into sleep and the end of the
+dozing display at 30 seconds. A later unplugged session showed the same
+cutoff after a clock wake at 28.5 seconds.
+
+With USB attached, simulating discharge **before** sleep reproduced the
+cutoff. At 09:41:27.430 Huawei started `SmartBookDreamKeyguard`. At
+09:41:57.479 the built-in display changed to `OFF`. Scriflow canceled its
+09:42 alarm at 09:41:57.499 and removed its window at 09:41:57.516. The
+process stayed alive and Android device idle was false. The firmware's
+lock screen selects a 30-second timer when started off charge. Starting
+sleep while charging and then simulating disconnection woke the tablet.
+
+A temporary signed test retained the window and alarm through `OFF`.
+The e-ink controller's power reading went from 3 to 0. At 34 seconds a
+successful canvas submission advanced the requested time in SurfaceFlinger
+but left its presentation time unchanged. Huawei's drawing surface accepted
+updates at 38 and 43 seconds. No new driver buffer copy was logged before
+the end of sleep. A successful draw or alarm alone cannot verify this fix.
+
+### Reproducing the display cutoff
+
+Start on the Scriflow desktop, with the sleep clock enabled and USB charging.
+Run each command separately, returning to the desktop between runs.
+
+```bash
+export ANDROID_SERIAL='your-MatePad-serial'
+bash scripts/check-matepad-sleep-clock.sh --charging
+bash scripts/check-matepad-sleep-clock.sh --simulate-unplugged
+```
+
+The script checks the display, presentation time of the sleep surface and
+pending alarm at 3 and 35 seconds and again after two minute boundaries.
+The simulated run temporarily changes Android's battery reporting, restores
+it on exit and wakes the tablet. After an interruption check
+`adb shell dumpsys battery` and run `adb shell dumpsys battery reset` if
+updates remain stopped.
+The charging test should pass on build 194. The simulation should fail at
+35 seconds. The script checks firmware behavior with the cable connected.
+Unplugged power consumption and physical display updates need separate checks.
+
+### Temporary wake and re-lock experiments
+
+The stock signed build passed the charging check, with distinct presentation
+times at 09:58, 09:59 and 10:00. The following trials used separate local
+builds without changing the published APK. They requested a screen wake from
+`OFF`, then asked Android to lock the device again. None dismissed the
+keyguard. These trials are outside the passive clock's normal behavior.
+
+| Simulated discharge trial | Observed result |
+| --- | --- |
+| Re-lock immediately | Android began sleeping 7 ms after wake. The driver never logged a new buffer copy. |
+| Request re-lock after 170 ms | The callback ran after the 250 ms test deadline, so the trial aborted and returned to the desktop. |
+| Request re-lock after 1.9 s | Clock captures showed 10:07, 10:08 and 10:09. Driver copies resumed twice. Android re-locked after 2.082 s and 1.931 s. |
+
+The longer trial returned to `DOZE` after each re-lock. At 10:08:32 the
+display turned fully off again before the next alarm. Normal wake at
+10:09:12 cleared the window, alarm and clock wake locks. A short gap between
+the removal and recreation of the window led to a subsequent test that
+retained it across the transition and capped the run at three automatic
+wakes.
+
+This approach wakes the whole tablet. The ordinary display brightness
+target returned during the wake. An automatic re-lock can coincide with
+a user's power-button press. The charging comparison below measured the
+passive clock and cannot estimate the cost of these wakes.
+
+### Physical disconnection
+
+With USB unplugged **before** locking, the capped trial started at 10:11.
+The first automatic screen wake occurred around 10:12:52, and the owner
+observed a full refresh and 10:12. Android re-locked at 10:12:54. The
+10:13 alarm arrived at 10:13:00.256, while the display was still dozing.
+The owner saw 10:13 on time. The display turned off at 10:13:24.846 and
+the clock remained at 10:13 until a manual wake at 10:16:33. The service
+process survived. There was only one automatic screen wake, so the
+three-wake cap was never reached.
+
+The battery history shows the CPU suspending soon after the display turned
+off. No subsequent minute alarm reached the service before manual wake.
+The evidence does not identify which scheduling policy delayed delivery.
+USB power with simulated discharge reproduced the display cutoff but
+missed the alarm delivery failure. Future acceptance requires multiple
+updates after the panel shuts down with the cable physically removed.
+
+The original signed ARM64 build 194 was restored and its installed SHA-256
+matched the original APK. The sleep service and battery exception remained
+enabled. The experiment did not change the released app.
+
 ## Lock screen settings 0.56.0-alpha.8 (2026-12-20)
 
 The signed ARM64 build (192) replaced alpha.7 on the MatePad Paper HMW-W09.
