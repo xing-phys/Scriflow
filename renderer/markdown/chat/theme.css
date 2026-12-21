@@ -161,6 +161,22 @@
 }
 .spectrum span { width: 3px; min-width: 2px; border-radius: 4px; background: currentColor; }
 .spectrum time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.chatgpt-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.chatgpt-plan button {
+  padding: 5px 0;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  background: none;
+  border: none;
+}
 .composer-actions, .composer-right { display: flex; align-items: center; gap: 4px; }
 .composer-actions { justify-content: space-between; padding: 2px 7px 6px; }
 .composer-right { flex: none; }

@@ -113,7 +113,7 @@ final class NotebookAiModel {
         if(outputs!=null)data.put("chat",contains(outputs,"text")?1:0);
         JSONArray methods=row.optJSONArray("supportedGenerationMethods");
         if(methods!=null)data.put("chat",contains(methods,"generateContent")?1:0);
-        if(provider==NotebookAiConfig.Provider.ANTHROPIC)data.put("chat",1);
+        if(provider==NotebookAiConfig.Provider.ANTHROPIC || provider==NotebookAiConfig.Provider.CHATGPT && outputs==null)data.put("chat",1);
         JSONArray params=row.optJSONArray("supported_parameters");
         data.put("outputParameter",provider==NotebookAiConfig.Provider.OPENAI||contains(params,"max_completion_tokens")?"max_completion_tokens":"max_tokens");
         data.put("efforts",levels);

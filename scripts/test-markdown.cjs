@@ -355,6 +355,33 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForSelector('.welcome');
     assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
     assert(await page.$(selector('Add attachments')), 'Basic chat keeps notebook attachments');
+    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false});
+    await page.waitForSelector(selector('ChatGPT web search'));
+    assert.equal(await page.$(selector('Dictate')),null,'ChatGPT search works independently of speech tools');
+    assert.equal(await page.$eval('.chatgpt-plan span',n=>n.textContent),'Using ChatGPT plan');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.querySelector('.chatgpt-plan button').getBoundingClientRect().right<=innerWidth));
+    await page.click('.chatgpt-plan button');
+    await sent('manage-usage');
+    await page.evaluate(()=>{window.chatActions=[];});
+    await page.click(selector('ChatGPT web search'));
+    await sent('toggle-search');
+    await page.setViewport({width:455,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    history.push(turn(8,'user','Why does a density wave decay more slowly at long wavelengths?'),
+      turn(9,'assistant','For diffusion, the density obeys $\\partial_t n = D\\nabla^2 n$. A sinusoidal mode with wave number $q$ evolves as\n\n$$n_q(t) = n_q(0)\\,e^{-Dq^2 t}.$$\n\nIts relaxation time is $\\tau_q=1/(Dq^2)$. **Doubling the wavelength** halves $q$, so the mode takes four times as long to decay.',
+      {origin:'ChatGPT · GPT-6.2 Sol'}));
+    await show('chatgpt-reply',{textSize:16});
+    await page.waitForSelector('.assistant-content mjx-container[display="true"]');
+    await page.evaluate(()=>document.fonts.ready);
+    await page.screenshot({path:path.join(output,'chatgpt-preview.png')});
+    await show('chatgpt-limit',{status:'ChatGPT plan or app limit reached. Open Manage usage to review limits.'});
+    await page.waitForSelector('.session-status');
+    assert(await page.$('.chatgpt-plan button'));
+    await show('chatgpt-offline',{planActive:false});
+    await page.waitForFunction(()=>!document.querySelector('.search-toggle'));
+    history.length=0;
+    await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:''});
+    await page.waitForFunction(()=>!document.querySelector('.chatgpt-plan'));
     history.push(turn(6,'user','Test'),turn(7,'assistant',
       '<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'));
     await show('chat-sanitized');

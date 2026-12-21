@@ -3,6 +3,17 @@
     <string name="desk_clock_open">Open Desk Clock</string>
     <string name="desk_clock_close">%1$s, %2$s, %3$s. Tap to return to Home.</string>
     <string name="app_name">Scriflow</string>
+    <string name="chatgpt_connect">Continue with ChatGPT</string>
+    <string name="chatgpt_cancel">Cancel sign-in</string>
+    <string name="chatgpt_cancelled">Sign-in cancelled. You can start again.</string>
+    <string name="chatgpt_reconnect">Reconnect ChatGPT</string>
+    <string name="chatgpt_consent">Allow ChatGPT plan usage</string>
+    <string name="chatgpt_browser">Sign in through your system browser</string>
+    <string name="chatgpt_connected">%1$s · Plan connected</string>
+    <string name="chatgpt_disabled">%1$s · Plan access off</string>
+    <string name="chatgpt_privacy">Use your ChatGPT allowance or enabled credits. Scriflow saves your encrypted account details on this device when you sign in. Send shares the active conversation and attachments with OpenAI. Sign out here or disconnect in ChatGPT settings.</string>
+    <string name="chatgpt_identity_only">Signed in. Allow plan usage to request replies from ChatGPT.</string>
+    <string name="chatgpt_fetch">Connected. Fetch models to get started.</string>
     <string name="desktop_open">Desktop</string>
     <string name="desktop_home">Home</string>
     <string name="desktop_bookshelf">Notebooks</string>

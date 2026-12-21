@@ -111,6 +111,7 @@ final class NotebookAiChat {
         },"chat",true);
         controls.useGestures(title,resizeBottom,resizeRight);
         tools=new NotebookAiToolActions((NotebookActivity)activity,new NotebookAiToolActions.Host(){
+            public boolean chatGpt(){return configuration().provider==NotebookAiConfig.Provider.CHATGPT;}
             public String draft(){return draftText;}
             public String sessionId(){return NotebookAiChat.this.sessionId();}
             public void transcript(String text,String origin){
@@ -209,9 +210,12 @@ final class NotebookAiChat {
                 :new NotebookAiConfig(destination.provider,profile.id,NotebookAiSettings.baseUrl(activity,profile),destination.model,"",null);
             if(!destination.sameEndpoint(configured)) {
                 canSend=false;problem="Saved endpoint: "+destination.baseUrl+". Restore this provider and endpoint in Settings to send. History is readable.";
+            } else if(destination.provider==NotebookAiConfig.Provider.CHATGPT){
+                if(!new ChatGptAccount(activity,profile.id).enabled()){canSend=false;problem=ChatGptAccount.SIGN_IN;}
             } else try {credential=NotebookAiSettings.apiKey(activity,profile);}
             catch(java.security.GeneralSecurityException|java.io.IOException error){canSend=false;problem="Cannot unlock this provider's key. You can read history; enter the key again in Settings to send.";}
-            if(credential.isEmpty()&&destination.provider!=NotebookAiConfig.Provider.CUSTOM&&problem.isEmpty())
+            if(credential.isEmpty()&&destination.provider!=NotebookAiConfig.Provider.CUSTOM
+                    &&destination.provider!=NotebookAiConfig.Provider.CHATGPT&&problem.isEmpty())
                 problem="Set this provider's API key in Settings to send. Saved chats remain available.";
             final NotebookAiConfig connection=profile==null||profile.provider!=destination.provider
                 ?new NotebookAiConfig(destination.provider,destination.providerId,destination.baseUrl,destination.model,credential,null)
@@ -258,6 +262,8 @@ final class NotebookAiChat {
             JSONObject state=new JSONObject()
                 .put("model",config.specs==null?config.model:config.specs.name)
                 .put("provider",NotebookAiSettings.name(activity,config.providerId,config.provider))
+                .put("chatGpt",config.provider==NotebookAiConfig.Provider.CHATGPT)
+                .put("planActive",config.account!=null&&config.account.enabled())
                 .put("draft",new JSONObject().put("revision",draftRevision).put("text",publishedDraft).put("cursor",draftCursor))
                 .put("evidence",chat.draftEvidence).put("status",text).put("stream",session==null?"":session.streamText)
                 .put("streamEvidence",session==null?"":session.streamEvidence).put("webSearch",session!=null&&session.webSearch!=null)
@@ -293,9 +299,17 @@ final class NotebookAiChat {
                 case "model":
                     if(ready()&&(!drafting()||acceptDraft(command)))chooseModel();
                     break;
+                case "manage-usage":
+                    if(session.config.provider==NotebookAiConfig.Provider.CHATGPT){
+                        saveDraft();hideKeyboard();NotebookChatGptBrowser.usage(activity);
+                    }
+                    break;
                 case "toggle-search":
                     if(ready()&&(!drafting()||acceptDraft(command))){
                         if(session.webSearch!=null){session.webSearch=null;refresh();}
+                        else if(session.config.provider==NotebookAiConfig.Provider.CHATGPT){
+                            session.webSearch=NotebookAiSearch.CHATGPT;refresh();
+                        }
                         else tools.chooseWebSearch(session.config,lookup->{session.webSearch=lookup;refresh();});
                     }
                     break;
@@ -444,7 +458,9 @@ final class NotebookAiChat {
                 NotebookAiConfig destination=NotebookAiSettings.connection(activity,profile,config.baseUrl,config.model,"");
                 NotebookAiSettings.selectModel(activity,config);
                 NotebookAiConfig selected=NotebookAiSettings.configuration(activity,profile,destination.baseUrl,destination.model,destination.apiKey);
-                main.post(()->{if(closed)return;session.switching=false;session.config=selected;session.providerName=profile.name;session.sendProblem="";
+                main.post(()->{if(closed)return;session.switching=false;
+                    if(!selected.providerId.equals(session.config.providerId))session.webSearch=null;
+                    session.config=selected;session.providerName=profile.name;session.sendProblem="";
                     displayProblem="";session.updateChat(session.chat);});
             }catch(Exception error){main.post(()->{if(!closed){session.switching=false;session.status="Could not select the model. Check its provider settings.";refresh();}});}
         },"ai-model-select").start();

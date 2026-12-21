@@ -152,6 +152,9 @@ final class NotebookAiSession {
     void send(String text) {
         if (closed||!loaded||loadFailed||busy||switching) return;
         if(!sendProblem.isEmpty()){status=sendProblem;changed.run();return;}
+        if(config.provider==NotebookAiConfig.Provider.CHATGPT&&(config.account==null||!config.account.enabled())){
+            status=ChatGptAccount.SIGN_IN;changed.run();return;
+        }
         try { config.validate();NotebookAiConversation candidate=chat.awaitingReply()?chat:chat.question(text);
             config.specs.validateRequest(candidate.requestMessages(),config.specs.replyBudget(config.provider));NotebookAiClient.validateAttachments(config,candidate.messages);chat=candidate; }
         catch (IllegalArgumentException|IOException error) { status=error.getMessage(); changed.run(); return; }

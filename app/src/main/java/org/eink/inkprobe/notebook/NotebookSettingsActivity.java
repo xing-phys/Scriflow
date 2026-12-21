@@ -411,7 +411,8 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
 
     @Override protected void onResume() { super.onResume(); updateChoices(); if(about!=null)about.resume(); }
     @Override protected boolean allowScreenCast() { return false; }
-    @Override protected void onPause() { if (aiSettings!=null) aiSettings.cancelModels(); if(about!=null)about.pause(); super.onPause(); }
+    @Override protected void onPause() { if (aiSettings!=null) aiSettings.pause(); if(about!=null)about.pause(); super.onPause(); }
+    @Override protected void onDestroy() { if(aiSettings!=null)aiSettings.cancelModels(); super.onDestroy(); }
 
     private void updateChoices() {
         if (pinchChoice != null) pinchChoice.setText("Two-finger zoom: " + (NotebookSettings.pinchZoomEnabled(this) ? "On" : "Off"));

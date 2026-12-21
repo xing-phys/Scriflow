@@ -3,7 +3,8 @@
 Notebooks work locally on the tablet. Scriflow has no app account, analytics,
 advertising, crash-reporting service, or cloud sync. Optional [AI chat](ai-chat.md)
 uses Android's `INTERNET` permission to contact the provider you configure when
-you explicitly send/retry a chat message or fetch/add models. Ordinary notebook editing and
+you connect or disconnect a provider, send or retry a chat message, use a tool
+or fetch models. Ordinary notebook editing and
 Markdown rendering do not make network requests. The optional
 [Browser](browser.md) contacts the websites and resources you visit.
 Optional [Screen cast](screen-cast.md) serves the visible Scriflow screen to
@@ -159,6 +160,22 @@ website data. Scriflow adds no encryption to saved page files.
 
 ## Optional AI chat
 
+**ChatGPT** uses OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
+flow. Your system browser handles sign-in. Scriflow creates a random installation
+identifier and listens temporarily on this device's loopback interface for
+the authorization code. The connection uses a verified account ID, email when
+provided, client registration, permissions and tokens. These are encrypted with
+an Android Keystore key in app-private storage. The installation ID, connection
+status, provider name and model preferences are stored locally outside that
+encrypted record. Avoid personal information in provider names if you share a tablet.
+
+Scriflow renews access when needed for an authorized request. ChatGPT requests
+go directly to OpenAI. ChatGPT plan usage requires your separate permission.
+**Sign out** clears tokens and requests remote revocation. **Delete provider**
+also removes the saved registration. If revocation cannot be confirmed, disconnect
+in ChatGPT settings. Sign-out leaves your local chat history intact.
+The account does not sync ChatGPT history into Scriflow.
+
 Send shares the chat's text, explicitly appended image history and Markdown formatting instructions directly
 with the configured provider over HTTPS. Notebook pages, handwriting, figures
 and PDFs are not attached automatically. Content pasted into chat becomes part
@@ -287,6 +304,9 @@ logs for personal information. Use a disposable notebook whenever possible.
 
 The notebook chat uses the official DeepSeek tools API for speech, link and document actions, manual searches, and the optional search function for other models. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
 
+For ChatGPT, the globe allows OpenAI to search the web. The separate DeepSeek
+tools ask you to select a DeepSeek account before sending content from a
+ChatGPT chat. Changing provider profiles turns web search off.
 With the globe enabled, official DeepSeek Flash can search as part of the
 model request. Other tool-capable models can ask Scriflow to send a generated
 query to the selected DeepSeek account. The query may include words from the

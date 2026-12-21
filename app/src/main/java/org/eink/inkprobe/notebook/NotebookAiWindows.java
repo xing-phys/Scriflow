@@ -40,7 +40,7 @@ final class NotebookAiWindows {
         saved=restored==null?(independent?null:prefs.getString("aiWindows",null)):restored;workspace.restore(saved);
         // Discard invalid destinations from damaged local preferences, never guessed credentials.
         for(NotebookAiWorkspace.Window window:workspace.windows())try{
-            new NotebookAiConfig(NotebookAiConfig.Provider.valueOf(window.provider),window.providerId,window.url,window.model,"local-validation",null).validate();
+            new NotebookAiConfig(NotebookAiConfig.Provider.valueOf(window.provider),window.providerId,window.url,window.model,"",null).validatePublic();
             if(NotebookAiHistory.deleted(activity.getFilesDir(),window.sessionId))workspace.close(window);
         }
         catch(IllegalArgumentException error){workspace.close(window);}
@@ -136,7 +136,7 @@ final class NotebookAiWindows {
             Toast.makeText(activity,"Fetch and select models in Settings → AI chat first",Toast.LENGTH_LONG).show();activity.startActivity(new Intent(activity,NotebookSettingsActivity.class));return;
         }
         try{
-            new NotebookAiConfig(config.provider,config.baseUrl,config.model,"local-validation").validate();
+            config.validatePublic();
             NotebookAiWorkspace.Window existing=workspace.session(sessionId);
             if(existing!=null){restore(existing);return;}
             NotebookAiWorkspace.Window window=workspace.add(config.provider.name(),config.providerId,config.baseUrl,config.model,sessionId==null?NotebookAiHistory.newId():sessionId,rebind);

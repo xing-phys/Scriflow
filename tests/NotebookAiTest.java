@@ -25,8 +25,12 @@ public final class NotebookAiTest {
         configuration(); persistence(); protocols(); transport(); lifecycle(); models(); attachments();
         System.out.println("NotebookAi: "+assertions+" assertions passed (provider protocols, HTTP failures/cancellation, private storage, worker ordering and lifecycle). No live API calls.");
     }
+    // ChatGPT uses a distinct OAuth grant and streaming wire format, covered by ChatGptTest.
+    private static Set<NotebookAiConfig.Provider> keyProviders() {
+        return EnumSet.complementOf(EnumSet.of(NotebookAiConfig.Provider.CHATGPT));
+    }
     private static void configuration() throws Exception {
-        for (NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values()) {
+        for (NotebookAiConfig.Provider provider:keyProviders()) {
             NotebookAiConfig config=config(provider); config.validate();
             check(config.endpoint().endsWith(provider==NotebookAiConfig.Provider.ANTHROPIC?"/messages":"/chat/completions"),"Provider-specific endpoint");
             NotebookAiConfig full=new NotebookAiConfig(provider,config.endpoint()+"/",config.model,"rotated-key");
@@ -76,7 +80,7 @@ public final class NotebookAiTest {
     }
     private static void protocols() throws Exception {
         NotebookAiConversation chat=new NotebookAiConversation().question("one").answer("**two**").question("three");
-        for (NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values()) {
+        for (NotebookAiConfig.Provider provider:keyProviders()) {
             NotebookAiConfig config=config(provider); JSONObject request=NotebookAiClient.request(config,chat.messages);
             boolean anthropic=provider==NotebookAiConfig.Provider.ANTHROPIC;
             check(request.getString("model").equals(config.model)&&!request.getBoolean("stream"),"Editable model with one complete e-ink reply");
@@ -110,7 +114,7 @@ public final class NotebookAiTest {
     }
     private static void transport() throws Exception {
         NotebookAiConversation history=new NotebookAiConversation().question("question");
-        for (NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values()) {
+        for (NotebookAiConfig.Provider provider:keyProviders()) {
             Connection connection=new Connection();
             if (provider==NotebookAiConfig.Provider.ANTHROPIC) connection.response="{\"content\":[{\"type\":\"text\",\"text\":\"**Success**\"}],\"stop_reason\":\"end_turn\"}";
             NotebookAiClient client=new NotebookAiClient(url->{check(url.toString().equals(config(provider).endpoint()),"Request reaches configured endpoint only"); return connection;});
@@ -181,7 +185,7 @@ public final class NotebookAiTest {
         } finally { delete(directory.toPath()); }
     }
     private static void models() throws Exception {
-        for (NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values()) {
+        for (NotebookAiConfig.Provider provider:keyProviders()) {
             NotebookAiConfig config=config(provider); Connection connection=new Connection();
             connection.response="{\"data\":[{\"id\":\"z-model\"},{\"id\":\"a-model\"},{\"id\":\"z-model\"}]}";
             NotebookAiClient client=new NotebookAiClient(url->{check(url.toString().equals(config.modelsEndpoint()),"Model fetch uses base /models, including full chat URLs");return connection;});
@@ -253,7 +257,7 @@ public final class NotebookAiTest {
             restored=restored.question("What is written here?").answer("Answer").question("Explain the image again");
             NotebookAiConversation.write(directory,profile,restored); restored=NotebookAiConversation.read(directory,profile);
             check(restored.draftImages.isEmpty()&&restored.messages.get(0).images.size()==1,"Send moves draft attachments into persistent user history");
-            for (NotebookAiConfig.Provider provider:NotebookAiConfig.Provider.values()) {
+            for (NotebookAiConfig.Provider provider:keyProviders()) {
                 JSONArray history=NotebookAiClient.request(config(provider),restored.messages).getJSONArray("messages");
                 JSONArray parts=history.getJSONObject(provider==NotebookAiConfig.Provider.ANTHROPIC?0:1).getJSONArray("content");
                 check(parts.getJSONObject(0).getString("text").equals("What is written here?"),"Images keep the accompanying user prompt");

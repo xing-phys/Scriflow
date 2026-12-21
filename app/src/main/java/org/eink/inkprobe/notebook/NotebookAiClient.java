@@ -49,6 +49,8 @@ final class NotebookAiClient {
     }
     List<NotebookAiModel> catalog(NotebookAiConfig config,Cancellation cancellation)throws IOException{return catalog(config,cancellation,true);}
     private List<NotebookAiModel> catalog(NotebookAiConfig config,Cancellation cancellation,boolean nativeMetadata) throws IOException {
+        if(config.provider==NotebookAiConfig.Provider.CHATGPT)
+            return new ChatGptResponses(config,connections).models(cancellation);
         config.validateConnection(); TreeMap<String,NotebookAiModel> result=new TreeMap<>(); String cursor="";
         boolean gemini=nativeMetadata&&config.provider==NotebookAiConfig.Provider.GEMINI&&config.modelsEndpoint().equals("https://generativelanguage.googleapis.com/v1beta/openai/models");
         for (int page=0;page<10;page++) {
@@ -114,6 +116,8 @@ final class NotebookAiClient {
     }
     private Reply complete(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancel,Consumer<String> progress) throws IOException {
         validate(config,history,cancel);
+        if(config.provider==NotebookAiConfig.Provider.CHATGPT)
+            return new ChatGptResponses(config,connections).reply(history,cancel,progress,null);
         boolean gemini=usesNativeGemini(config,history);
         try {
             JSONObject payload=gemini?geminiRequest(config,history):request(config,history);
@@ -124,6 +128,8 @@ final class NotebookAiClient {
     Reply web(NotebookAiConfig config,List<NotebookAiConversation.Message> history,Cancellation cancel,
               Consumer<String> progress,NotebookAiSearch.Lookup lookup,BiConsumer<String,String> update) throws IOException {
         validate(config,history,cancel);
+        if(config.provider==NotebookAiConfig.Provider.CHATGPT)
+            return new ChatGptResponses(config,connections).reply(history,cancel,progress,update);
         boolean nativeDeepSeek=NotebookAiSearch.nativeSearch(config);
         boolean gemini=usesNativeGemini(config,history)||officialGemini(config);
         NotebookAiSearch search=new NotebookAiSearch(lookup,update);
@@ -223,7 +229,7 @@ final class NotebookAiClient {
         } finally { cancellation.release(); connection.disconnect(); }
     }
     /** Read bounded SSE lines without buffering the entire response or provider error bodies. */
-    private static final class EventReader {
+    static final class EventReader {
         final Reader in;int total;
         EventReader(InputStream input){in=new BufferedReader(new InputStreamReader(input,StandardCharsets.UTF_8));}
         String line(Cancellation cancel)throws IOException{
@@ -397,7 +403,7 @@ final class NotebookAiClient {
         }
         return text.toString();
     }
-    private static String read(InputStream in,Cancellation cancellation) throws IOException {
+    static String read(InputStream in,Cancellation cancellation) throws IOException {
         ByteArrayOutputStream out=new ByteArrayOutputStream(); byte[] buffer=new byte[8192]; int count;
         while ((count=in.read(buffer))!=-1) {
             cancellation.check();

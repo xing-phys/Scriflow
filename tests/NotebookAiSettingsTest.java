@@ -84,7 +84,7 @@ public final class NotebookAiSettingsTest {
     }
     private static void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
 
-    private static final class FakeContext extends Context {
+    static final class FakeContext extends Context {
         final FakePreferences preferences=new FakePreferences();
         @Override public SharedPreferences getSharedPreferences(String name,int mode){return preferences;}
     }

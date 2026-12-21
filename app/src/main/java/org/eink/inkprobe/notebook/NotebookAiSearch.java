@@ -20,6 +20,52 @@ final class NotebookAiSearch {
         List<NotebookAiTools.SearchResult> search(String query, NotebookAiClient.Cancellation cancel) throws IOException;
     }
 
+    // The globe enables a hosted tool for this provider. It never authorizes a DeepSeek request.
+    static final Lookup CHATGPT = (query,cancel) -> { throw new IOException("Select a search provider again."); };
+
+    void responsesEvent(String type, JSONObject packet) throws IOException {
+        if (type.equals("response.web_search_call.in_progress") || type.equals("response.web_search_call.searching")) {
+            update.accept("Searching the web with ChatGPT…",evidence());
+        } else if (type.equals("response.output_item.done")) {
+            responsesItem(packet.optJSONObject("item"));
+            update.accept("",evidence());
+        } else if (type.equals("response.output_text.annotation.added")) {
+            responsesCitation(packet.optJSONObject("annotation"));
+            update.accept("",evidence());
+        } else if (type.equals("response.completed")) {
+            JSONObject response=packet.optJSONObject("response");
+            JSONArray items=response==null?null:response.optJSONArray("output");
+            if(items!=null)for(int i=0;i<items.length();i++)responsesItem(items.optJSONObject(i));
+        }
+    }
+
+    private void responsesItem(JSONObject item) throws IOException {
+        if(item==null)return;
+        if("web_search_call".equals(item.optString("type"))){
+            if(nativeCalls.add(item.optString("id")) && nativeCalls.size()>MAX_NATIVE_CALLS)
+                throw new IOException("ChatGPT reached this reply’s web search limit. Try a narrower question.");
+            nativeCall(item);
+            JSONObject action=item.optJSONObject("action");
+            if(action!=null){
+                String query=oneLine(action.optString("query",""),240);
+                if(!query.isEmpty()&&queries.size()<12)queries.add(query);
+                addSource(results,action);
+                JSONArray sources=action.optJSONArray("sources");
+                if(sources!=null)for(int i=0;i<sources.length();i++)addSource(results,sources.optJSONObject(i));
+            }
+        }
+        JSONArray content=item.optJSONArray("content");
+        if(content!=null)for(int i=0;i<content.length();i++){
+            JSONObject part=content.optJSONObject(i);
+            JSONArray annotations=part==null?null:part.optJSONArray("annotations");
+            if(annotations!=null)for(int j=0;j<annotations.length();j++)responsesCitation(annotations.optJSONObject(j));
+        }
+    }
+
+    private void responsesCitation(JSONObject item) {
+        if(item!=null&&"url_citation".equals(item.optString("type")))addSource(citations,item);
+    }
+
     private final Lookup lookup;
     private final BiConsumer<String,String> update;
     private final Map<String,String> results = new LinkedHashMap<>(), citations = new LinkedHashMap<>();

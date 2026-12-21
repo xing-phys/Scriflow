@@ -304,17 +304,20 @@ for syntax, recovery, size limits and compatibility.
 
 ## AI chat
 
-Open **Settings → AI providers**, select a saved provider or tap **Add provider** to
-create a named profile, enter its API key, check the
-API base URL, then tap **Fetch available models**. Models appear directly below
-the button as names with checkboxes and settings gears. Check the ones you
-want and tap **Save AI settings**. Uncheck a model to remove it from the chat
-picker without deleting its history. There is no Model ID entry or separate
-Manage saved models screen.
+Open **Settings → AI providers** and choose a provider or tap **Add provider**.
+For **ChatGPT**, tap **Continue with ChatGPT** and allow plan usage in your
+system browser. Return to Scriflow and tap **Fetch models**, select your models
+and tap **Save**. Use **Manage usage** in chat to check limits. See
+[ChatGPT setup and sign-out](ai-chat.md#connect-a-chatgpt-plan).
+**OpenAI (API key)** uses separate API billing.
 
-Tap a model's gear for its automatically filled context/input limits, output
+For API-key profiles, enter your key, check the API base URL and tap **Fetch
+models** or **Add model**. Tap **Save** after choosing models. Removing a model
+from the picker keeps its history.
+
+Tap an API model and choose **Model settings** for its context/input limits, output
 maximum, reply budget, image support and thinking settings. Manual edits are
-optional. **Apply** stages changes; **Save AI settings** saves them. **Use fetched
+optional. Tap **Apply**, then **Save** to keep the changes. **Use fetched
 defaults** resets the form to its latest fetched values. Fetching again keeps
 your overrides. Thinking defaults to Automatic; unavailable specifications use
 provider defaults. The connection can also be saved before choosing a model.

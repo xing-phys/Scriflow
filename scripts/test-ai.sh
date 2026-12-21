@@ -17,6 +17,7 @@ javac -encoding UTF-8 -source 8 -target 8 -cp "$JSON" -d build/ai-tests \
   tests/ai-support/android/security/keystore/KeyProperties.java tests/ai-support/android/security/keystore/KeyGenParameterSpec.java \
   tests/ai-support/android/util/Base64.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiConfig.java \
+  app/src/main/java/org/eink/inkprobe/notebook/ChatGpt*.java tests/ChatGptTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookCredentials.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXiv.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAlphaXivStore.java \
@@ -38,6 +39,7 @@ java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiHistoryTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiModelsTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiSettingsTest
+java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.ChatGptTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiStreamingTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAiUnifiedTest
 java -ea -cp "build/ai-tests:$JSON" org.eink.inkprobe.notebook.NotebookAlphaXivTest

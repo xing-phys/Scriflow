@@ -96,7 +96,7 @@ final class NotebookAiHistory {
             NotebookAiConfig config=null;
             if (!provider.isEmpty()) {
                 config=new NotebookAiConfig(NotebookAiConfig.Provider.valueOf(provider),providerId,url,model,"",null);
-                new NotebookAiConfig(config.provider,url,model,"local-validation").validate();
+                config.validatePublic();
                 if (!config.profile().equals(profile)) throw new IOException("Saved chat destination does not match its metadata");
             }
             return new Entry(id,title,config,profile,created,updated,count,draft,"");

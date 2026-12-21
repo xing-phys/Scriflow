@@ -83,6 +83,10 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
         </div>}
         <div className="textarea-mirror" aria-hidden="true">{recording ? '\n' : `${draft}\n`}</div>
       </div>
+      {session.chatGpt && <div className="chatgpt-plan">
+        <span>{session.planActive ? 'Using ChatGPT plan' : 'ChatGPT plan offline'}</span>
+        <button type="button" onClick={() => dispatch({ action: 'manage-usage' })}>Manage usage</button>
+      </div>}
       <div className="composer-actions">
         <button className="model-picker" type="button" disabled={!session.ready}
           title={`${session.provider} · ${session.model}`}
@@ -91,14 +95,13 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
           <span>{session.model || 'Choose model'}</span><IconChevronDownOutline14 />
         </button>
         <div className="composer-right">
-          {session.onlineTools && <>
-            <button className="icon-button search-toggle" type="button" title="Web search"
-              aria-label="Web search" aria-pressed={session.webSearch}
+          {(session.chatGpt ? session.planActive : session.onlineTools) &&
+            <button className="icon-button search-toggle" type="button" title={session.chatGpt ? 'ChatGPT web search' : 'Web search'}
+              aria-label={session.chatGpt ? 'ChatGPT web search' : 'Web search'} aria-pressed={session.webSearch}
               disabled={!session.ready} onClick={() => withDraft('toggle-search')}>
               <IconGlobeLanguageOutline14 />
-            </button>
-            <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />
-          </>}
+            </button>}
+          {session.onlineTools && <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />}
           <div className="attachment-menu">
             <button className="icon-button" ref={paperclip} type="button" title="Add attachments"
               aria-label="Add attachments" aria-expanded={attachmentsOpen && session.drafting}

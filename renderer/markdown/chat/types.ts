@@ -36,6 +36,8 @@ export type Session = {
   stream: string
   streamEvidence: string
   webSearch: boolean
+  chatGpt: boolean
+  planActive: boolean
   sendMode: 'send' | 'stop' | 'retry' | 'save'
   ready: boolean
   drafting: boolean

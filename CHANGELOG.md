@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.0-alpha.1 — ChatGPT provider (2026-12-21)
+
+- Open **Settings → AI providers → Add provider → ChatGPT** to connect an eligible ChatGPT plan in your system browser. Plan access requires separate consent. OpenAI API keys and DeepSeek accounts keep their existing billing.
+- Choose from the account’s models, stream replies, and send selected handwriting or notebook PDFs to models that accept them. The globe offers ChatGPT web search where available. **Manage usage** opens your ChatGPT limits.
+- Sign out to remove tokens while keeping local chats. DeepSeek tools ask for an account when used in a ChatGPT chat.
+- Tablet testing is pending for live sign-in, plan access and replies. [Setup guide](docs/ai-chat.md#connect-a-chatgpt-plan)
+- ARM64 · Android versionCode 198.
+
 ## 0.57.0-rc.1 — Desk Clock (2026-12-21)
 
 - Tap the Home clock to open a full-screen dial, digital time and lunar calendar. Tap anywhere or press Back to return.

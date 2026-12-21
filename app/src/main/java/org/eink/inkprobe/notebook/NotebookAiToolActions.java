@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 /** Each floating conversation owns its requests, recorder, dialogs and playback. */
 final class NotebookAiToolActions {
     interface Host {
+        boolean chatGpt();
         String draft();
         void transcript(String text,String service);
         void evidence(String text);
@@ -53,9 +54,10 @@ final class NotebookAiToolActions {
         List<NotebookAiSettings.Profile> profiles=new ArrayList<>();
         for(NotebookAiSettings.Profile p:NotebookAiSettings.profiles(activity))if(NotebookAiSettings.fullAiAvailable(activity,p))profiles.add(p);
         if(profiles.isEmpty()){notice("Save an official DeepSeek key in Settings → AI chat.");return;}
-        if(profiles.size()==1){action.accept(profiles.get(0));return;}
+        if(profiles.size()==1&&!host.chatGpt()){action.accept(profiles.get(0));return;}
         String[] names=profiles.stream().map(p->p.name).toArray(String[]::new);
-        show(new AlertDialog.Builder(activity).setTitle("DeepSeek account for this tool").setItems(names,(d,i)->action.accept(profiles.get(i))));
+        show(new AlertDialog.Builder(activity).setTitle(host.chatGpt()?"Send to DeepSeek and use its balance?":"DeepSeek account for this tool")
+            .setItems(names,(d,i)->action.accept(profiles.get(i))).setNegativeButton("Cancel",null));
     }
     void chooseWebSearch(NotebookAiConfig model,Consumer<NotebookAiSearch.Lookup> enabled){
         NotebookAiSettings.Profile profile=NotebookAiSettings.profile(activity,model.providerId);

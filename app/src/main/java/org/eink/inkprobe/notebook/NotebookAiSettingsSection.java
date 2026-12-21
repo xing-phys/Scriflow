@@ -8,6 +8,7 @@ import android.text.*;
 import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.widget.*;
+import org.eink.inkprobe.R;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.*;
@@ -32,7 +33,7 @@ final class NotebookAiSettingsSection {
         body.addView(heading,space);
         providers=column();
         body.addView(providers,new LinearLayout.LayoutParams(-1,-2));
-        TextView hint=label("An official DeepSeek key enables web search, voice, and file tools in chat. Tap a provider to manage its connection and models.",13);
+        TextView hint=label("Connect ChatGPT to use an eligible plan. A DeepSeek key enables speech, link reading and file recognition. Tap a provider to manage its connection and models.",13);
         hint.setPadding(0,dp(10),0,dp(12));
         body.addView(hint);
         showProviders();
@@ -48,7 +49,10 @@ final class NotebookAiSettingsSection {
             String detail=(profile.name.equals(profile.provider.label)?"":profile.provider.label+" · ")
                 +(count==0?"No models":count==1?"1 model":count+" models");
             if(profile.id.equals(active)&&NotebookAiSettings.configured(activity,profile))detail+=" · Default";
-            if(profile.provider!=NotebookAiConfig.Provider.CUSTOM&&!NotebookAiSettings.hasKey(activity,profile))detail+=" · API key needed";
+            if(profile.provider==NotebookAiConfig.Provider.CHATGPT){
+                ChatGptAccount account=new ChatGptAccount(activity,profile.id);
+                detail+=account.enabled()?" · Plan connected":account.signedIn()?" · Plan access off":" · Sign in";
+            }else if(profile.provider!=NotebookAiConfig.Provider.CUSTOM&&!NotebookAiSettings.hasKey(activity,profile))detail+=" · API key needed";
             divider(providers);
             providers.addView(entry(profile.name,detail,()->open(profile,false)),new LinearLayout.LayoutParams(-1,dp(59)));
         }
@@ -65,12 +69,18 @@ final class NotebookAiSettingsSection {
         if(secondary!=null||editor!=null)return;
         NotebookAiConfig.Provider[] types=NotebookAiConfig.Provider.values();
         String[] names=new String[types.length];
-        for(int i=0;i<types.length;i++)names[i]=types[i].label;
+        for(int i=0;i<types.length;i++)names[i]=types[i]==NotebookAiConfig.Provider.OPENAI?"OpenAI (API key)":types[i].label;
         showSecondary(new AlertDialog.Builder(activity).setTitle("Add AI provider")
             .setItems(names,(dialog,which)->{
                 NotebookAiConfig.Provider type=types[which];
                 try{
-                    NotebookAiSettings.Profile created=NotebookAiSettings.addProfile(activity,type,type.label);
+                    String label=type.label;
+                    if(type==NotebookAiConfig.Provider.CHATGPT){
+                        Set<String> used=new HashSet<>();
+                        for(NotebookAiSettings.Profile item:NotebookAiSettings.profiles(activity))used.add(item.name);
+                        for(int i=2;used.contains(label);i++)label=type.label+" "+i;
+                    }
+                    NotebookAiSettings.Profile created=NotebookAiSettings.addProfile(activity,type,label);
                     showProviders();
                     open(created,true);
                 }catch(IOException error){toast(error.getMessage());}
@@ -82,12 +92,15 @@ final class NotebookAiSettingsSection {
         final LinearLayout models;
         final TextView status;
         final EditText name,url,key;
+        final ChatGptAccount account;
+        final TextView identity;
+        final NotebookButton connect,usage;
         final NotebookButton fetch,add,makeDefault,removeKey,delete;
         final AlertDialog dialog;
         final LinkedHashMap<String,NotebookAiModel> selected=new LinkedHashMap<>();
         List<NotebookAiModel> catalog;
         String defaultModel="", modelEndpoint="";
-        boolean preferDefault;
+        boolean preferDefault,authorizing;
         NotebookAiClient.Cancellation pending;
 
         ProviderEditor(NotebookAiSettings.Profile profile,boolean fresh) {
@@ -96,12 +109,30 @@ final class NotebookAiSettingsSection {
             body.setPadding(dp(20),dp(5),dp(20),dp(16));
             name=field(body,"Provider name","",InputType.TYPE_CLASS_TEXT);
             name.setText(profile.name);
-            url=field(body,"API base URL","https://…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-            url.setText(NotebookAiSettings.baseUrl(activity,profile));
-            key=field(body,"API key","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            key.setSaveEnabled(false);
-            key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-            keyHint();
+            status=label("",13);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            status.setPadding(0,dp(10),0,0);
+            if(profile.provider==NotebookAiConfig.Provider.CHATGPT){
+                account=new ChatGptAccount(activity,profile.id);
+                url=null;key=null;
+                identity=label("",15);
+                identity.setPadding(0,dp(12),0,dp(6));
+                body.addView(identity);
+                body.addView(label(activity.getString(R.string.chatgpt_privacy),13));
+                connect=action(activity.getString(R.string.chatgpt_connect),this::signIn);
+                usage=action("Manage usage",()->NotebookChatGptBrowser.usage(activity));
+                body.addView(singleAction(connect));
+                body.addView(singleAction(usage));
+                body.addView(status);
+            }else{
+                account=null;identity=null;connect=null;usage=null;
+                url=field(body,"API base URL","https://…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+                url.setText(NotebookAiSettings.baseUrl(activity,profile));
+                key=field(body,"API key","",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+                key.setSaveEnabled(false);
+                key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+                keyHint();
+            }
             TextView modelHeading=heading("Models");
             modelHeading.setPadding(0,dp(16),0,dp(4));
             body.addView(modelHeading);
@@ -109,27 +140,24 @@ final class NotebookAiSettingsSection {
             body.addView(models);
             fetch=action("Fetch models",this::fetch);
             add=action("Add model",this::addModel);
-            body.addView(buttonRow(fetch,add));
+            body.addView(account==null?buttonRow(fetch,add):singleAction(fetch));
             makeDefault=action("",()->{
                 preferDefault=!preferDefault;
                 updateControls();
             });
             body.addView(singleAction(makeDefault));
-            removeKey=action("Remove saved key",this::removeKey);
+            removeKey=account==null?action("Remove saved key",this::removeKey):action("Sign out",this::signOut);
             delete=action("Delete provider",this::delete);
             body.addView(buttonRow(removeKey,delete));
-            status=label("",13);
-            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            status.setPadding(0,dp(10),0,0);
-            body.addView(status);
+            if(account==null)body.addView(status);
             ScrollView scroll=new ScrollView(activity);
             scroll.setVerticalScrollBarEnabled(false);
             scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
             scroll.addView(body);
             dialog=new AlertDialog.Builder(activity).setTitle(profile.name).setView(scroll)
-                .setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+                .setNegativeButton(account==null?"Cancel":"Close",null).setPositiveButton("Save",null).create();
             loadModels(fresh);
-            url.addTextChangedListener(watch(()->{
+            if(url!=null)url.addTextChangedListener(watch(()->{
                 if(!modelEndpoint.equals(endpoint()))loadModels(false);
             }));
         }
@@ -145,14 +173,19 @@ final class NotebookAiSettingsSection {
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 |WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->save());
+            updateControls();
+            if(account!=null&&account.signedIn())
+                work("Reading account…",cancel->account.label(),label->{showIdentity(label);status.setText("");});
         }
 
+        private String baseUrl(){return url==null?ChatGptHttp.API:url.getText().toString();}
+        private String apiKey(){return key==null?"":key.getText().toString();}
         private String endpoint() {
-            return new NotebookAiConfig(profile.provider,url.getText().toString(),"","").endpoint();
+            return new NotebookAiConfig(profile.provider,baseUrl(),"","").endpoint();
         }
 
         private void loadModels(boolean fresh) {
-            String base=url.getText().toString();
+            String base=baseUrl();
             modelEndpoint=endpoint();
             catalog=NotebookAiSettings.catalog(activity,profile,base);
             selected.clear();
@@ -176,7 +209,8 @@ final class NotebookAiSettingsSection {
         private void renderModels() {
             models.removeAllViews();
             if(selected.isEmpty()){
-                TextView empty=label("Add a model to use this provider for replies.",13);
+                TextView empty=label(account==null?"Add a model to use this provider for replies."
+                    :account.enabled()?"Fetch models to choose a model.":"Models become available after you allow ChatGPT plan usage.",13);
                 empty.setPadding(0,dp(6),0,dp(6));
                 models.addView(empty);
             }
@@ -210,25 +244,89 @@ final class NotebookAiSettingsSection {
             boolean active=profile.id.equals(NotebookAiSettings.activeProfile(activity).id)&&NotebookAiSettings.configured(activity,profile);
             makeDefault.setText(active?"Default provider":preferDefault?"Use as default on save ✓":"Use as default provider");
             boolean ready=pending==null;
-            makeDefault.setAvailable(ready&&!active&&!selected.isEmpty());
+            boolean connected=account==null||account.enabled();
+            makeDefault.setAvailable(ready&&connected&&!active&&!selected.isEmpty());
             makeDefault.setVisibility(selected.isEmpty()?View.GONE:View.VISIBLE);
-            removeKey.setVisibility(NotebookAiSettings.hasKey(activity,profile)?View.VISIBLE:View.GONE);
+            removeKey.setVisibility((account==null?NotebookAiSettings.hasKey(activity,profile):account.signedIn())?View.VISIBLE:View.GONE);
             removeKey.setAvailable(ready);
             delete.setAvailable(ready);
-            fetch.setAvailable(ready);
+            fetch.setAvailable(ready&&connected);
             add.setAvailable(ready);
-            url.setEnabled(ready);
             name.setEnabled(ready);
-            key.setEnabled(ready);
-            if(dialog.isShowing())dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready);
+            if(account==null){
+                url.setEnabled(ready);
+                key.setEnabled(ready);
+            }else{
+                if(!account.signedIn())identity.setText(R.string.chatgpt_browser);
+                connect.setText(authorizing?R.string.chatgpt_cancel:account.enabled()?R.string.chatgpt_reconnect:
+                    account.signedIn()?R.string.chatgpt_consent:R.string.chatgpt_connect);
+                connect.setAvailable(ready||authorizing);
+                ((View)usage.getParent()).setVisibility(account.signedIn()?View.VISIBLE:View.GONE);
+                usage.setAvailable(ready);
+            }
+            if(dialog.isShowing())dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(ready&&connected);
         }
 
         private void keyHint() {
             key.setHint(NotebookAiSettings.hasKey(activity,profile)?"Saved · leave blank to keep":"Enter API key");
         }
 
+        private void showIdentity(String label) {
+            identity.setText(activity.getString(account.enabled()?R.string.chatgpt_connected:R.string.chatgpt_disabled,label));
+        }
+
+        private void signIn() {
+            if(authorizing){
+                cancel();
+                updateControls();
+                status.setText(R.string.chatgpt_cancelled);
+                return;
+            }
+            authorizing=true;
+            work("Complete sign-in in your browser, then return to Scriflow.",cancel->{
+                account.signIn(url->{
+                    java.util.concurrent.FutureTask<Void> open=new java.util.concurrent.FutureTask<>(()->{
+                        cancel.check();
+                        if(editor!=this||activity.isDestroyed()||activity.isFinishing())throw new IOException("Sign-in stopped.");
+                        NotebookChatGptBrowser.open(activity,url);
+                        return null;
+                    });
+                    activity.runOnUiThread(open);
+                    try{open.get();}
+                    catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Sign-in stopped.");}
+                    catch(java.util.concurrent.ExecutionException e){throw new IOException("Enable a system browser to sign in to ChatGPT.");}
+                },cancel);
+                return account.label();
+            },label->{
+                showIdentity(label);
+                showProviders();
+                renderModels();
+                if(!account.enabled()){
+                    status.setText(R.string.chatgpt_identity_only);
+                    return;
+                }
+                if(account.firstWelcome()){
+                    status.setText(R.string.chatgpt_fetch);
+                    showSecondary(new AlertDialog.Builder(activity).setTitle("Using your ChatGPT plan")
+                        .setMessage("Eligible requests in Scriflow use your ChatGPT allowance or enabled credits. Manage usage opens ChatGPT settings. Other providers keep their own billing.")
+                        .setPositiveButton("Fetch models",(d,w)->fetch()).setNegativeButton("Later",null).create());
+                }else fetch();
+            });
+        }
+
+        private void signOut() {
+            showSecondary(new AlertDialog.Builder(activity).setTitle("Sign out of ChatGPT?")
+                .setMessage("This stops requests for this account and removes its tokens. Your saved chats and model choices stay on this device.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Sign out",(d,w)->
+                    work("Signing out…",cancel->account.signOut(false),confirmed->{
+                        showProviders();
+                        renderModels();
+                        status.setText(confirmed?"Signed out.":"Signed out on this tablet. Remote sign-out could not be confirmed. Disconnect in ChatGPT settings.");
+                    })).create());
+        }
+
         private void fetch() {
-            String base=url.getText().toString(), credential=key.getText().toString();
+            String base=baseUrl(), credential=apiKey();
             List<NotebookAiModel> previous=new ArrayList<>(catalog);
             previous.addAll(selected.values());
             work("Fetching models…",cancel->{
@@ -238,9 +336,14 @@ final class NotebookAiSettingsSection {
                 return result;
             },found->{
                 catalog=found;
+                if(account!=null){
+                    selected.keySet().removeIf(id->NotebookAiModelLibrary.find(found,id)==null);
+                    if(selected.isEmpty()&&!found.isEmpty())selected.put(found.get(0).id,found.get(0));
+                    if(!selected.containsKey(defaultModel))defaultModel=selected.isEmpty()?"":selected.keySet().iterator().next();
+                }
                 for(NotebookAiModel model:found)if(selected.containsKey(model.id))selected.put(model.id,model);
                 renderModels();
-                status.setText(found.isEmpty()?"No chat models found. You can add a model by ID.":"");
+                status.setText(account!=null?"Save to use the selected models.":found.isEmpty()?"No chat models found. You can add a model by ID.":"");
                 if(!found.isEmpty())chooseCatalog(found);
             });
         }
@@ -332,6 +435,19 @@ final class NotebookAiSettingsSection {
         }
 
         private void showModelSettings(NotebookAiModel model) {
+            if(account!=null){
+                List<String> choices=new ArrayList<>();
+                choices.add("Automatic");
+                choices.addAll(model.efforts);
+                int current=Math.max(0,choices.indexOf(model.effort));
+                showSecondary(new AlertDialog.Builder(activity).setTitle(model.name+" · Thinking effort")
+                    .setSingleChoiceItems(choices.toArray(new String[0]),current,(d,index)->{
+                        selected.put(model.id,model.withEffort(index==0?"":choices.get(index)));
+                        status.setText("Save to apply model changes.");
+                        d.dismiss();
+                    }).setNegativeButton("Cancel",null).create());
+                return;
+            }
             AlertDialog settings=NotebookAiModelDialog.show(activity,model,updated->{
                 selected.put(updated.id,updated);
                 renderModels();
@@ -343,7 +459,7 @@ final class NotebookAiSettingsSection {
         }
 
         private void save() {
-            String label=name.getText().toString(), base=url.getText().toString(), credential=key.getText().toString();
+            String label=name.getText().toString(), base=baseUrl(), credential=apiKey();
             List<NotebookAiModel> chosen=new ArrayList<>(selected.values()), available=new ArrayList<>(catalog);
             String model=selected.containsKey(defaultModel)?defaultModel:chosen.isEmpty()?"":chosen.get(0).id;
             boolean useDefault=preferDefault||!NotebookAiSettings.configured(activity);
@@ -377,11 +493,16 @@ final class NotebookAiSettingsSection {
 
         private void delete() {
             showSecondary(new AlertDialog.Builder(activity).setTitle("Delete "+profile.name+"?")
-                .setMessage("This removes the provider, its saved key, and its models. Saved chats remain available.")
+                .setMessage(account!=null?"This signs out and removes the ChatGPT connection and its models. Saved chats remain available."
+                    :"This removes the provider, its saved key, and its models. Saved chats remain available.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->
                     work("Deleting provider…",cancel->{
-                        cancel.check();NotebookAiSettings.deleteProfile(activity,profile);return true;
-                    },deleted->dialog.dismiss())).create());
+                        cancel.check();
+                        return NotebookAiSettings.deleteProfile(activity,profile);
+                    },confirmed->{
+                        dialog.dismiss();
+                        if(!confirmed)toast("Remote sign-out unconfirmed. Disconnect in ChatGPT settings.");
+                    })).create());
         }
 
         private <T> void work(String message,Work<T> task,Consumer<T> done) {
@@ -395,10 +516,12 @@ final class NotebookAiSettingsSection {
                 try{data=task.run(cancel);}
                 catch(GeneralSecurityException e){failure="Cannot unlock the saved key. Enter your API key again.";}
                 catch(IOException|IllegalArgumentException e){failure=e.getMessage()==null?"Could not complete this provider action.":e.getMessage();}
+                catch(RuntimeException e){failure="Could not complete this provider action.";}
                 T result=data;String problem=failure;
                 activity.runOnUiThread(()->{
                     if(pending!=cancel||editor!=this||activity.isDestroyed()||activity.isFinishing())return;
                     pending=null;
+                    authorizing=false;
                     updateControls();
                     if(problem==null)done.accept(result);
                     else status.setText(problem);
@@ -407,6 +530,7 @@ final class NotebookAiSettingsSection {
         }
 
         void cancel() {
+            authorizing=false;
             if(pending==null)return;
             pending.cancel();
             pending=null;
@@ -414,6 +538,11 @@ final class NotebookAiSettingsSection {
     }
 
     private interface Work<T>{T run(NotebookAiClient.Cancellation cancel)throws IOException,GeneralSecurityException;}
+
+    void pause() {
+        // The external browser temporarily covers Settings during ChatGPT authorization.
+        if(editor==null||editor.account==null)cancelModels();
+    }
 
     void cancelModels() {
         if(secondary!=null){secondary.dismiss();secondary=null;}

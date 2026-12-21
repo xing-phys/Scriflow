@@ -2,7 +2,42 @@
 
 Open **Settings → AI providers** from the time/battery/Wi-Fi pill. Tap a
 provider to edit its connection and models. **Add provider** offers DeepSeek,
-OpenAI, Anthropic, Google Gemini, and custom HTTPS endpoints.
+ChatGPT, OpenAI (API key), Anthropic, Google Gemini, and custom HTTPS endpoints.
+
+## Connect a ChatGPT plan
+
+1. Select **Add provider → ChatGPT** and tap **Continue with ChatGPT**. A system
+   browser opens. Sign in to the intended account and workspace, then allow
+   ChatGPT plan usage. Signing in alone leaves replies disabled.
+2. Return to Scriflow after the browser confirms the callback. If you leave the
+   browser early, **Cancel sign-in** lets you try again. Keep Settings open
+   during sign-in. If Android closes Scriflow, start again.
+3. Tap **Fetch models**. The first available model is selected initially.
+   Add any other models you want. Tap a selected model to prefer it or choose
+   an advertised thinking effort. Select **Use as default provider** if desired.
+   Tap **Save** to apply model choices. The connection itself is saved at sign-in.
+4. Choose the ChatGPT model in a chat. **Using ChatGPT plan** identifies the
+   billing method. **Manage usage** opens [ChatGPT usage settings](https://chatgpt.com/settings/usage).
+   Eligible requests count against your existing allowance or enabled credits.
+   If you hit a limit, check both your app and plan limits. Scriflow leaves
+   changing provider or billing method up to you.
+
+**Sign out** removes the local tokens and tries to end the renewable session.
+The profile keeps its account binding and selected models for reconnection.
+Use a separate provider profile for another account or workspace. **Delete
+provider** also removes the local registration and model choices. To disconnect
+the app in ChatGPT, use **Settings → Security and login → Login connections**.
+Local conversations remain readable. Scriflow cannot access your existing
+ChatGPT conversations or memories through this connection.
+
+This alpha uses OpenAI's [open-source registration flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+It needs an external browser that can return to a temporary listener on
+`127.0.0.1` on the same device. Native Android compatibility with this
+flow still needs confirmation on MatePad Paper. Account, workspace, model
+and [regional availability](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)
+apply. See [ChatGPT plan usage](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).
+
+## Connect an API key
 
 Enter the endpoint and key in the provider's editor. **Fetch models** opens a
 searchable catalog where you can select several models. **Add model** accepts
@@ -24,6 +59,11 @@ embedded credentials, query strings and fragments are rejected. Redirects are
 not followed; enter the final endpoint directly.
 
 ## Automatic defaults and optional model settings
+
+ChatGPT uses the model choices returned for the connected account. Its
+[streaming Responses requests](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+send the active history with `store: false` and `stream: true`. OpenAI controls
+the output budget for this route. The manual controls below apply to API-key profiles.
 
 **Model settings** shows the model's context and input limits, maximum output,
 reply token budget, image support, and supported and preferred thinking effort.
@@ -148,8 +188,14 @@ queries and sources received so far. Open **Web sources** under the reply to
 review the links later, including from History. The stop square cancels the
 current reply and any search in progress.
 
+For ChatGPT, the globe enables OpenAI's hosted web search when the model and
+account allow it. It works without a DeepSeek key. Switching provider profiles
+turns the globe off. DeepSeek speech, link reading, file recognition and manual
+source tools remain optional and ask which DeepSeek account to use in a ChatGPT
+chat. Those actions use the selected DeepSeek balance.
+
 Official DeepSeek Flash uses DeepSeek's server-side search in text mode.
-Other tool-capable models use Scriflow's DeepSeek search function. Scriflow
+The remaining tool-capable models use Scriflow's DeepSeek search function. Scriflow
 sends the model's query to the selected DeepSeek search account and returns
 the results to the model. It runs up to three distinct searches per reply.
 For native DeepSeek search, Scriflow stops the stream if it observes more
@@ -257,7 +303,8 @@ preparation fails and can be retried; no partial attachment is sent. Attaching
 does not contact the provider. The finished notebook appears as its own
 removable chip and is sent only with the message.
 
-OpenAI and Anthropic receive notebook PDFs using their documented
+ChatGPT and OpenAI API models that support files receive inline PDFs.
+OpenAI and Anthropic use their documented
 [file](https://developers.openai.com/api/docs/guides/file-inputs) and
 [document](https://platform.claude.com/docs/en/build-with-claude/pdf-support)
 formats. Standard Gemini uses its [native document API](https://ai.google.dev/gemini-api/docs/generate-content/document-processing)
@@ -326,6 +373,13 @@ The software keyboard's visible area is also excluded from native handwriting
 while typing in chat, including while keyboard dismissal completes.
 
 ## Validation
+
+`scripts/test-ai.sh` includes a local ChatGPT browser callback, test signing
+keys, an in-memory Keystore fixture and simulated HTTPS responses. It exercises
+consent, identity checks, token rotation, concurrent windows, disconnection,
+attachments, citations and partial failures without using a live account.
+The offline composer test in `scripts/test-markdown.cjs` covers the usage link
+and ChatGPT web search without DeepSeek.
 
 Run `scripts/test.sh` and Android debug/release lint and builds. AI tests use
 the production HTTP, transcript, and session code with deterministic connection

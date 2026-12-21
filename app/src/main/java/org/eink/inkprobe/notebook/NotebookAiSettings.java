@@ -74,7 +74,13 @@ final class NotebookAiSettings {
             throw new IOException("Could not add the provider. Try again.");
         return new Profile(id,label,provider);
     }
-    static synchronized void deleteProfile(Context context,Profile profile)throws IOException{
+    static boolean deleteProfile(Context context,Profile profile)throws IOException{
+        // Revocation may take time. Never hold the shared settings lock during network I/O.
+        boolean confirmed=profile.provider!=NotebookAiConfig.Provider.CHATGPT||new ChatGptAccount(context,profile.id).signOut(true);
+        removeProfile(context,profile);
+        return confirmed;
+    }
+    private static synchronized void removeProfile(Context context,Profile profile)throws IOException{
         SharedPreferences p=prefs(context);
         if(profile(context,profile.id)==null)return;
         boolean active=activeProfile(context).id.equals(profile.id);
@@ -108,6 +114,8 @@ final class NotebookAiSettings {
     static String model(Context context,Profile profile){return prefs(context).getString(prefix(profile)+".model",profile.provider.model);}
     static boolean hasKey(Context context,Profile profile){return prefs(context).contains(prefix(profile)+".key");}
     static boolean configured(Context context,Profile profile){
+        if(profile.provider==NotebookAiConfig.Provider.CHATGPT)
+            return !model(context,profile).isEmpty()&&new ChatGptAccount(context,profile.id).enabled();
         SharedPreferences p=prefs(context);String flag=prefix(profile)+".configured";
         if(p.contains(flag))return p.getBoolean(flag,false);
         return !model(context,profile).isEmpty()&&(hasKey(context,profile)||profile.provider==NotebookAiConfig.Provider.CUSTOM&&p.contains(prefix(profile)+".url"));
@@ -138,7 +146,8 @@ final class NotebookAiSettings {
         return new NotebookAiConfig(provider,url,model,key,specs);
     }
     static NotebookAiConfig configuration(Context context,Profile profile,String url,String model,String key) {
-        return new NotebookAiConfig(profile.provider,profile.id,url,model,key,model(context,profile,url,model));
+        return new NotebookAiConfig(profile.provider,profile.id,url,model,key,model(context,profile,url,model),
+            profile.provider==NotebookAiConfig.Provider.CHATGPT?new ChatGptAccount(context,profile.id):null);
     }
     private static String libraryKey(NotebookAiConfig.Provider provider,String url) {
         return "models."+new NotebookAiConfig(provider,url,"","").profile();
@@ -195,11 +204,11 @@ final class NotebookAiSettings {
         java.util.List<NotebookAiConfig> configs=new java.util.ArrayList<>();
         for(Profile profile:profiles(context)) {
             NotebookAiConfig config=configuration(context,profile,baseUrl(context,profile),model(context,profile),"");
-            try {new NotebookAiConfig(profile.provider,config.baseUrl,config.model,"local-validation").validate();configs.add(config);}
+            try {config.validatePublic();configs.add(config);}
             catch(IllegalArgumentException ignored){/* An unused custom provider has no endpoint. */}
             for(NotebookAiModel model:models(context,profile,config.baseUrl))if(!model.id.equals(config.model)){
                 NotebookAiConfig added=new NotebookAiConfig(profile.provider,profile.id,config.baseUrl,model.id,"",model);
-                try{new NotebookAiConfig(profile.provider,config.baseUrl,model.id,"local-validation").validate();configs.add(added);}catch(IllegalArgumentException ignored){}
+                try{added.validatePublic();configs.add(added);}catch(IllegalArgumentException ignored){}
             }
         }
         return configs;
@@ -207,6 +216,7 @@ final class NotebookAiSettings {
     static java.util.List<NotebookAiConfig> savedModels(Context context) {
         java.util.List<NotebookAiConfig> configs=new java.util.ArrayList<>();
         for(Profile profile:profiles(context)){
+            if(profile.provider==NotebookAiConfig.Provider.CHATGPT&&!configured(context,profile))continue;
             String url=baseUrl(context,profile);
             java.util.List<NotebookAiModel> saved=models(context,profile,url);
             if(saved.isEmpty()&&suggestedDeepSeekModel(context,profile))saved=java.util.Collections.singletonList(new NotebookAiModel(profile.provider.model));
@@ -216,11 +226,15 @@ final class NotebookAiSettings {
     }
     static void selectModel(Context context,NotebookAiConfig config)throws IOException {
         // Model switching reuses the selected provider's existing key; it never copies a credential.
-        new NotebookAiConfig(config.provider,config.baseUrl,config.model,"local-validation").validate();
+        config.validatePublic();
         Profile profile=profile(context,config.providerId);
         if(profile==null||profile.provider!=config.provider||!new NotebookAiConfig(config.provider,baseUrl(context,profile),config.model,"").sameEndpoint(config))
             throw new IOException("This provider or endpoint is no longer configured. Open AI settings.");
         boolean ready=config.provider==NotebookAiConfig.Provider.CUSTOM||hasKey(context,profile);
+        if(config.provider==NotebookAiConfig.Provider.CHATGPT){
+            if(!configured(context,profile))throw new IOException(ChatGptAccount.SIGN_IN);
+            ready=true;
+        }
         if(!prefs(context).edit().putString("provider",config.provider.name()).putString("activeProfile",profile.id)
                 .putString(prefix(profile)+".model",config.model).putBoolean(prefix(profile)+".configured",ready).putBoolean("configured",ready).commit())
             throw new IOException("Could not save the selected model. Check storage and retry.");
@@ -237,6 +251,12 @@ final class NotebookAiSettings {
     }
     static NotebookAiConfig connection(Context context,Profile profile,String url,String model,String replacementKey)
             throws GeneralSecurityException,IOException {
+        if(profile.provider==NotebookAiConfig.Provider.CHATGPT){
+            NotebookAiConfig config=configuration(context,profile,url,model,replacementKey);
+            config.validateConnection();
+            if(!config.account.enabled())throw new IOException(ChatGptAccount.SIGN_IN);
+            return config;
+        }
         String credential=replacementKey.trim();
         if(credential.isEmpty()&&hasKey(context,profile)){
             NotebookAiConfig saved=new NotebookAiConfig(profile.provider,baseUrl(context,profile),"","");

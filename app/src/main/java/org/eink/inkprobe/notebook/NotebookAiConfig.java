@@ -10,6 +10,7 @@ import java.security.NoSuchAlgorithmException;
 final class NotebookAiConfig {
     enum Provider {
         DEEPSEEK("DeepSeek", "https://api.deepseek.com", "deepseek-flash"),
+        CHATGPT("ChatGPT", ChatGptHttp.API, ""),
         OPENAI("OpenAI", "https://api.openai.com/v1", "gpt-6-luna"),
         ANTHROPIC("Anthropic", "https://api.anthropic.com/v1", "claude-sonnet-5-5"),
         GEMINI("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash"),
@@ -23,6 +24,7 @@ final class NotebookAiConfig {
     final Provider provider;
     final String providerId, baseUrl, model, apiKey;
     final NotebookAiModel specs;
+    final ChatGptAccount account;
 
     NotebookAiConfig(Provider provider, String baseUrl, String model, String apiKey) {
         this(provider,baseUrl,model,apiKey,null);
@@ -31,10 +33,14 @@ final class NotebookAiConfig {
         this(provider, provider == null ? "" : provider.name(), baseUrl, model, apiKey, specs);
     }
     NotebookAiConfig(Provider provider,String providerId,String baseUrl,String model,String apiKey,NotebookAiModel specs) {
+        this(provider,providerId,baseUrl,model,apiKey,specs,null);
+    }
+    NotebookAiConfig(Provider provider,String providerId,String baseUrl,String model,String apiKey,NotebookAiModel specs,ChatGptAccount account) {
         if (provider == null) throw new IllegalArgumentException("Choose an AI provider");
         if (!validProviderId(provider, providerId)) throw new IllegalArgumentException("Invalid AI provider identity");
         this.provider=provider; this.providerId=providerId; this.baseUrl=baseUrl.trim(); this.model=model.trim(); this.apiKey=apiKey.trim();
         this.specs=specs!=null&&specs.id.equals(this.model)?specs:this.model.isEmpty()?null:new NotebookAiModel(this.model);
+        this.account=account;
     }
     static boolean validProviderId(Provider provider,String id) {
         if (provider == null || id == null) return false;
@@ -45,6 +51,7 @@ final class NotebookAiConfig {
     }
 
     String endpoint() {
+        if(provider==Provider.CHATGPT)return ChatGptHttp.Route.RESPONSES.url;
         String base=baseUrl;
         while (base.endsWith("/")) base=base.substring(0,base.length()-1);
         String suffix=provider==Provider.ANTHROPIC ? "/messages" : "/chat/completions";
@@ -52,6 +59,7 @@ final class NotebookAiConfig {
     }
 
     String modelsEndpoint() {
+        if(provider==Provider.CHATGPT)return ChatGptHttp.Route.MODELS.url;
         String endpoint=endpoint(),suffix=provider==Provider.ANTHROPIC?"/messages":"/chat/completions";
         return endpoint.substring(0,endpoint.length()-suffix.length())+"/models";
     }
@@ -62,6 +70,11 @@ final class NotebookAiConfig {
         if (model.length()>200 || control(model)) throw new IllegalArgumentException("Enter a valid model ID");
     }
     void validateConnection() {
+        if(provider==Provider.CHATGPT){
+            if(!baseUrl.equals(ChatGptHttp.API))throw new IllegalArgumentException("ChatGPT requires the official OpenAI endpoint.");
+            if(!apiKey.isEmpty())throw new IllegalArgumentException("Use Continue with ChatGPT to connect this account.");
+            return;
+        }
         try {
             URI url=new URI(endpoint());
             if (!"https".equalsIgnoreCase(url.getScheme()) || url.getHost()==null
@@ -71,6 +84,10 @@ final class NotebookAiConfig {
         } catch (URISyntaxException error) { throw new IllegalArgumentException("Enter a valid HTTPS API base URL"); }
         if (apiKey.length()>4096 || control(apiKey)) throw new IllegalArgumentException("Enter a valid API key");
         if (apiKey.isEmpty() && provider!=Provider.CUSTOM) throw new IllegalArgumentException("Enter your provider's API key");
+    }
+
+    void validatePublic() {
+        new NotebookAiConfig(provider,providerId,baseUrl,model,provider==Provider.CHATGPT?"":"local-validation",specs).validate();
     }
 
     private static boolean control(String value) {
