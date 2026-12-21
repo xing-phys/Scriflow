@@ -4,7 +4,88 @@ The app is now named **Scriflow** (formerly **Scribblow**); see
 [branding](branding.md). Historical app names, log tags, and APK filenames below
 describe the original experiments.
 
+## Desk Clock on 0.57.0-alpha.1 (2026-12-21)
+
+### MatePad Paper HMW-W09
+
+The signed ARM64 build 195 upgraded build 194 in place. Its installed
+APK matched the local SHA-256. The old sleep service was absent from
+the installed package. The previously granted battery exception remained
+enabled throughout the tablet tests.
+
+Tapping the Home clock opened Desk Clock. Screenshots at 14:21, 14:22 and
+14:23 differed only at the hands and digital time. The e-ink driver logged
+successful buffer copies at 14:22:00.534 and 14:23:00.141. The screen
+remained on past its normal 30-second timeout. Tapping the dial returned
+to Home. The power button brought up Huawei’s system sleep display.
+The historical clock alarm count stayed at 52.
+
+#### Unplugged clock
+
+The cable came out at 14:30:19.347 with Desk Clock visible. The owner
+observed the time advancing and tapped the clock to return to Home at
+14:33:42.472. Desk Clock stayed open for 203 seconds on battery. The
+automatic tap was part of a temporary measurement script. It stopped
+just after disconnection, before taking its first reading.
+
+Charging resumed at 14:34:09.908. Android’s battery history recorded a
+change from 63 to 55 mAh on the charge counter over those 231 seconds.
+The battery indicator stayed at 52%. The interval includes 27 seconds
+outside Desk Clock and no intermediate counter readings. It cannot
+separate the unplugged drain of the three modes. The script was removed
+and the original timeout, brightness and installed APK checksum verified.
+
+#### USB comparison
+
+The order was Desk Clock, idle Home, Huawei sleep, Huawei sleep, idle Home,
+Desk Clock. Each interval lasted about 60 seconds with 30 readings from
+the battery gauge, spaced two seconds apart. The same USB port charged the
+tablet throughout. System brightness was already at the firmware minimum
+of 4. The backlight driver reported 156 in all three modes. The timeout
+was extended to 180 seconds during the Home intervals and restored to
+30 seconds afterward. Huawei sleep stayed in `DOZE`.
+
+| Mode | Net charging current, first / second | Mean | Charge gained | Scriflow frames | Scriflow CPU | Total busy CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desk Clock | 421.5 / 436.7 mA | 429.1 mA | 15 mAh | 2 | 0.10 s | 20.40 s |
+| Idle Home | 329.6 / 347.4 mA | 338.5 mA | 12 mAh | 124 | 2.34 s | 36.28 s |
+| Huawei sleep | 441.8 / 438.7 mA | 440.2 mA | 15 mAh | 0 | 0.00 s | 14.34 s |
+
+Higher net current means faster charging. Each row covers two intervals.
+CPU totals sum busy time across cores, including sampling. The battery
+gained charge faster on Desk Clock than on Home in both passes. The
+11.1 mA gap between Desk Clock and sleep was smaller than the variation
+between Desk Clock runs. The charge counter resolved whole mAh. USB
+input power was unmeasured, so these readings alone cannot establish
+discharge rates or battery life.
+
+### Emulator
+
+An Android 14 emulator at 1404 × 1872 ran the signed ARM64 APK through
+ABI translation. Upgrading from build 194 to 195 removed the sleep clock
+service and the **Lock screen** row under **Desktop**. Android retained the
+app-wide battery exception granted to the previous version. It was removed
+on the emulator before testing Desk Clock.
+
+- Tapping the Home clock opened Desk Clock in portrait and landscape. A tap
+  on the dial or Back returned to Home and restored the seconds display.
+- With simulated discharge, USB stay-awake disabled and a 15-second timeout,
+  the screen stayed awake. After resetting frame counters at 14:11:25,
+  `dumpsys gfxinfo` reported one new frame by 14:12:03 and two by 14:13:03.
+  Screenshot differences were confined to the hands and digital time.
+- The window requested brightness 0.0. Android’s saved brightness stayed at
+  102. The window override and keep-screen-on request cleared on exit and
+  sleep. Power put Android to sleep across a minute boundary. Waking showed
+  the current minute without a clock alarm.
+- At simulated local midnight in Shanghai, 23:59 on February 16 became
+  00:00 on February 17, 2026. The day highlight and lunar date advanced
+  from New Year’s Eve to Spring Festival.
+
 ## Battery-only sleep clock cutoff on 0.56.2-rc.1 (2026-12-21)
+
+The retired sleep clock and its device and emulator checks are preserved
+in [revision b45e162](https://github.com/xing-phys/Scriflow/tree/b45e162).
+Use that revision for the historical sleep clock experiments below.
 
 On HMW-W09 firmware `2.1.0.222(C00E170R1P8)`, build 194 had its sleep
 service and per-app battery exception enabled. Android's overnight battery

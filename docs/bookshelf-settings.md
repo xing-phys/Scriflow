@@ -104,8 +104,10 @@ for **200 ms (0.2 seconds)** after its last contact/hover event. Lift the pen
 away before using fingers. This palm-rejection interval is
 separate from closing the lasso outline on stylus lift.
 
-**Keep screen on** defaults to Off. When On, only resumed app Activities set
-Android's `FLAG_KEEP_SCREEN_ON`; pausing clears it immediately. This uses no
+**Keep screen on** defaults to Off. [Desk Clock](user-guide.md#desk-clock-and-system-sleep)
+keeps its own window awake even with this setting Off. With the setting On,
+other activities also set Android's `FLAG_KEEP_SCREEN_ON` while resumed.
+Pausing clears it immediately. This uses no
 CPU wake lock, wake-up request, polling service, lock-screen bypass, or change to
 the tablet's global power settings. Cover/power-button system sleep can take
 over. Android describes the foreground behavior in its

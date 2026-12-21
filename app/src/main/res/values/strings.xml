@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="desk_clock_open">Open Desk Clock</string>
+    <string name="desk_clock_close">%1$s, %2$s, %3$s. Tap to return to Home.</string>
     <string name="app_name">Scriflow</string>
     <string name="desktop_open">Desktop</string>
     <string name="desktop_home">Home</string>
@@ -82,16 +84,4 @@
     <string name="desktop_uncheck_task">Mark %1$s incomplete</string>
     <string name="desktop_sticky_notes">Saved desktop stickers</string>
     <string name="ink_diagnostics_title">%1$s · Ink diagnostics</string>
-    <string name="sleep_clock_title">Scriflow sleep clock</string>
-    <string name="sleep_clock_description">Show a clock and calendar while MatePad Paper sleeps. This display cannot read window content and does not handle touches or unlocking.</string>
-    <string name="sleep_clock_option">Lock screen</string>
-    <string name="sleep_clock_preview">Preview</string>
-    <string name="sleep_clock_dismiss">Close sleep clock preview</string>
-    <string name="sleep_clock_accessibility">Accessibility</string>
-    <string name="sleep_clock_setup">Turn the clock on or off in Accessibility → Installed services → Scriflow sleep clock.</string>
-    <string name="sleep_clock_limited">For minute updates, allow Scriflow to run in the background. This applies to the whole app and may increase battery use.</string>
-    <string name="sleep_clock_allowed">Battery optimization is off for Scriflow.</string>
-    <string name="sleep_clock_allow">Allow minute updates</string>
-    <string name="sleep_clock_battery">Battery settings</string>
-    <string name="sleep_clock_manual">In Battery optimization, select All apps → Scriflow → Don’t allow optimization.</string>
 </resources>

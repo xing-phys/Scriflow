@@ -105,6 +105,9 @@ final class NotebookDesktopDashboard extends LinearLayout {
         recentAppStrip.setVisibility(GONE);
 
         clockCard = new NotebookDesktopClock(ui, size.getLocales().get(0), landscape);
+        clockCard.setContentDescription(host.getString(R.string.desk_clock_open));
+        clockCard.setOnClickListener(v -> host.startActivity(new Intent(host, NotebookDeskClockActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         if (landscape) {
             landscapeDates = addLandscape(notes, books);
         } else {

@@ -447,9 +447,6 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         body.addView(card, new LinearLayout.LayoutParams(-1, -2));
         desktopOption(card, getString(R.string.desktop_default_home), NotebookIconDrawable.Icon.HOME,
             () -> NotebookDesktopActivity.chooseHome(this));
-        if (NotebookSleepService.supported())
-            desktopOption(card, getString(R.string.sleep_clock_option), NotebookIconDrawable.Icon.HISTORY,
-                this::sleepClockSettings);
         lunarCalligraphyChoice = desktopOption(card, lunarCalligraphyLabel(false), NotebookIconDrawable.Icon.FONT_SIZE,
             () -> showLunarCalligraphy(false));
         calendarLunarChoice = desktopOption(card, lunarCalligraphyLabel(true), NotebookIconDrawable.Icon.FONT_SIZE,
@@ -474,10 +471,6 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         if (!stickers.contains("today") && !stickers.contains("ideas")) return;
         desktopOption(card, getString(R.string.desktop_sticky_notes), NotebookIconDrawable.Icon.NOTES,
             () -> openSavedStickers(stickers));
-    }
-
-    private void sleepClockSettings() {
-        NotebookUi.show(new NotebookSleepSettings(this));
     }
 
     private NotebookButton desktopOption(LinearLayout card, String label, NotebookIconDrawable.Icon icon, Runnable action) {

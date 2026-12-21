@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.57.0-alpha.1 — Desk Clock (2026-12-21)
+
+- Tap the Home clock to show the full-screen dial, time and lunar calendar. Tap anywhere or press Back to return.
+- Desk Clock keeps the display awake, requests minimum brightness and updates once a minute. The regular desktop still shows seconds.
+- Huawei handles the lock screen again. Removed Scriflow’s sleep overlay, its Accessibility service and minute alarms. If you previously enabled **Allow minute updates**, you can restore battery optimization for Scriflow in Android Settings.
+- ARM64 · Android versionCode 195.
+
 ## 0.56.2-rc.1 — Chat home, writing and daily agenda (2026-12-21)
 
 - Open **AI chats** on Home to search conversations by title, provider or model. Reopen a session, pin it, filter drafts or start a new chat. Opening the page creates no session.

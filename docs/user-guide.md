@@ -67,53 +67,27 @@ recently published papers in each folder. **Full library** opens the website for
 Tap refresh to reload a list. The gear opens **Connection settings** to replace or remove
 your key. Downloads stay on the device. See [privacy and local storage](privacy.md#alphaxiv).
 
-## Sleep clock on MatePad Paper
+## Desk Clock and system sleep
 
-Open **Settings → Desktop → Lock screen → Preview** to
-see the clock and calendar. Tap the preview to close it. The desktop clock
-still shows seconds. The sleep clock uses the tablet’s 12- or 24-hour format,
-omits seconds and highlights today in the monthly calendar.
+Tap the **clock on Scriflow Home** to fill the screen with the dial, digital
+time and lunar calendar. Tap anywhere on that screen or press Back to return
+to Home. The clock follows the tablet’s 12- or 24-hour format and the lunar
+lettering selected in **Settings → Desktop**.
 
-**On battery, the picture can stop showing the current time.** On MatePad
-Paper HMW-W09 firmware 2.1.0.222, starting sleep on battery turns the display
-fully off after about 30 seconds. The e-ink panel retains its last image,
-including the date. Depending on when you locked it, the clock can advance
-once before it stops. Waking the tablet shows the current time. While charging,
-the same firmware keeps the sleep display available for updates.
+Desk Clock keeps the tablet awake and unlocked. It requests the lowest
+window brightness, pauses Home’s seconds display and updates once a minute.
+At local midnight the date, lunar information and highlighted day change
+together. Exiting restores the normal display settings. Use system sleep
+when you want to lock the tablet or save the most battery.
 
-In **Settings → Desktop → Lock screen**, set up the clock once.
+Press Power or close the cover to use Huawei’s lock screen. Scriflow no
+longer draws over it or schedules clock alarms during sleep.
 
-1. Tap **Allow minute updates** and confirm **Allow** in Android. When you
-   return, check for **Battery optimization is off for Scriflow**. If you
-   already see that message, this step is complete.
-2. Tap **Accessibility → Installed services → Scriflow sleep clock** and
-   enable it if needed. The separate floating app controls service is
-   unnecessary. Turn off the sleep clock in the same place to return to the
-   standard Huawei display. Your wallpaper and unlocking method stay the same.
-
-The battery exception is optional. It affects alarm delivery and cannot
-keep the display powered. Without it, the clock can advance once
-and then miss several minutes in [deep idle](https://developer.android.com/training/monitoring-device-state/doze-standby).
-The exception applies to **all of Scriflow** and can increase standby power
-use. To undo it, tap **Battery settings** and restore optimization for
-Scriflow. Turning off the accessibility service alone leaves the battery
-setting unchanged.
-
-If the tablet opens a list or the status stays on, search Android Settings
-for **Battery optimization**. Choose **All apps → Scriflow** and disallow
-optimization. Some [Huawei firmware](https://consumer.huawei.com/nz/support/content/en-us00428704/)
-also has **App launch → Scriflow → Manage manually → Run in background**.
-
-The clock keeps the orientation at sleep. While the display accepts updates,
-Scriflow asks Android to wake the CPU briefly just after each minute starts.
-It sends the clock hands, digits and calendar together. The date, highlighted
-day and lunar information advance at local midnight. Waking the tablet or
-closing the clock cancels the alarm. The Settings preview uses only ordinary
-time broadcasts.
-
-If the firmware [suspends the display](https://developer.android.com/reference/android/view/Display#STATE_DOZE_SUSPEND),
-Scriflow pauses until the display accepts updates again. It then shows the
-current local time and date, skipping any missed minutes.
+If you previously enabled **Allow minute updates**, Android may retain the
+battery exception after updating. To restore normal battery management,
+search Android Settings for **Battery optimization**, select **All apps**
+and allow optimization for **Scriflow**. This setting affects the whole app.
+The separate floating app controls can stay enabled.
 
 ## Agenda and To-do
 

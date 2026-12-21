@@ -1,54 +1,41 @@
 package org.eink.inkprobe.notebook;
 
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Picture;
-import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.text.format.DateFormat;
-import android.util.Log;
-import android.view.Display;
-import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
-import androidx.core.content.ContextCompat;
+import android.view.View;
+import android.view.ViewGroup;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import org.eink.inkprobe.R;
 
-/** Paper-white clock and monthly calendar, with no personal workspace content. */
-final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callback {
+/** Keep the dial, date and lunar calendar static between changes of day or period. */
+final class NotebookDeskClockView extends ViewGroup {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Typeface digits = Typeface.create("sans-serif", Typeface.NORMAL);
     private final Typeface chalk, clockLunar, calendarLunar, festival;
     private final Picture mark, numerals;
     private String monthTitle, monthDay;
     private Typeface weekdayFace, monthFace;
-    private final int rotation;
-    private NotebookSleepClock clock;
-    private final Runnable prepareFrame;
-    private final Runnable retry = () -> update(System.currentTimeMillis());
-    private boolean ready, paused;
-    private int postedRotation = -1, retries;
+    private final View reading;
+    private NotebookDeskClock clock;
+    private boolean wide;
+    private float scale, offsetX, offsetY;
+    private int x, y, radius, baseline;
 
-    NotebookSleepView(Context context, int rotation) {
-        this(context, rotation, () -> { });
-    }
-
-    NotebookSleepView(Context context, int rotation, Runnable prepareFrame) {
+    NotebookDeskClockView(Context context) {
         super(context);
-        this.rotation = rotation;
-        this.prepareFrame = prepareFrame;
-        // The sleep window is opaque. Put the surface above its backing window.
-        setZOrderOnTop(true);
-        getHolder().setFormat(PixelFormat.RGBX_8888);
-        getHolder().addCallback(this);
+        setBackgroundColor(Color.WHITE);
+        setWillNotDraw(false);
+        reading = new View(context) {
+            @Override protected void onDraw(Canvas canvas) { drawReading(canvas); }
+        };
+        addView(reading);
         mark = NotebookDesktopArtwork.picture(context, R.raw.scriflow_wordmark);
         numerals = NotebookDesktopArtwork.picture(context, R.raw.scriflow_dial_numerals);
         chalk = getResources().getFont(R.font.scriflow_chalk_dates);
@@ -60,121 +47,77 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
         pen.setStrokeCap(Paint.Cap.ROUND);
     }
 
-    @Override public void surfaceCreated(SurfaceHolder holder) { }
-
-    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        ready = width > 0 && height > 0;
-        resetFrame();
-        update(System.currentTimeMillis());
-    }
-
-    @Override public void surfaceDestroyed(SurfaceHolder holder) {
-        ready = false;
-        resetFrame();
-    }
-
-    void setPaused(boolean pause) {
-        paused = pause;
-        if (pause) resetFrame();
-    }
-
-    private void resetFrame() {
-        removeCallbacks(retry);
-        postedRotation = -1;
-        retries = 0;
-    }
-
-    static IntentFilter timeChanges() {
-        IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_TICK);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_DATE_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        filter.addAction(Intent.ACTION_LOCALE_CHANGED);
-        return filter;
-    }
-
-    // Settings shows a live preview using ordinary broadcasts only.
-    void startPreview(android.app.Dialog dialog) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
-            @Override public void onReceive(Context context, Intent intent) {
-                update(System.currentTimeMillis());
-            }
-        };
-        ContextCompat.registerReceiver(getContext(), receiver, timeChanges(), ContextCompat.RECEIVER_NOT_EXPORTED);
-        dialog.setOnDismissListener(ignored -> getContext().unregisterReceiver(receiver));
-    }
-
-    /** Returns true only when a new frame was submitted to the surface. */
-    boolean update(long now) {
-        Display display = getDisplay();
-        if (paused || !ready || display == null) return false;
-        int windowRotation = display.getRotation();
+    void update(long now) {
         Locale locale = getResources().getConfiguration().getLocales().get(0);
-        NotebookSleepClock next = NotebookSleepClock.at(now, ZoneId.systemDefault(), locale,
+        NotebookDeskClock next = NotebookDeskClock.at(now, ZoneId.systemDefault(), locale,
             DateFormat.is24HourFormat(getContext()), clock);
-        if (next == clock && postedRotation == windowRotation) return false;
-        if (next != clock) resetFrame();
+        if (next == clock) return;
         if (clock == null || next.month != clock.month) {
             boolean english = "en".equals(locale.getLanguage());
             weekdayFace = english ? chalk : Typeface.create("serif", Typeface.BOLD);
             monthFace = english ? chalk : Typeface.DEFAULT_BOLD;
             monthTitle = next.date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "yMMMM"), locale));
             monthDay = next.date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "MMMMd"), locale));
+            invalidate();
+        } else if (!clock.period.equals(next.period)) {
+            invalidate();
         }
         clock = next;
-        // invalidate() only queues a future traversal. Submit pixels before the
-        // alarm receiver returns, even if no new View frame is being dispatched.
-        prepareFrame.run();
-        removeCallbacks(retry);
-        if (postFrame(windowRotation)) {
-            postedRotation = windowRotation;
-            retries = 0;
-            return true;
-        }
-        postedRotation = -1;
-        if (retries++ == 0) postDelayed(retry, 150);
-        return false;
+        String time = clock.period.isEmpty() ? clock.time : clock.time + " " + clock.period;
+        setContentDescription(getResources().getString(R.string.desk_clock_close, time, clock.weekday, monthDay));
+        reading.invalidate();
     }
 
-    private boolean postFrame(int windowRotation) {
-        SurfaceHolder holder = getHolder();
-        if (!holder.getSurface().isValid()) return false;
-        try {
-            Canvas canvas = holder.lockCanvas();
-            if (canvas == null) return false;
-            try {
-                paintClock(canvas, windowRotation);
-            } finally {
-                holder.unlockCanvasAndPost(canvas);
-            }
-            return true;
-        } catch (IllegalArgumentException | IllegalStateException | Surface.OutOfResourcesException unavailable) {
-            Log.w("ScriflowSleep", "Sleep surface unavailable during refresh", unavailable);
-            return false;
-        }
+    // Fit the original 1404 x 1872 artwork in either orientation. Only the hands
+    // and digits are in the child that needs a new display list every minute.
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        super.onMeasure(widthSpec, heightSpec);
+        int width = getMeasuredWidth(), height = getMeasuredHeight();
+        wide = width > height;
+        int w = wide ? 1872 : 1404, h = wide ? 1404 : 1872;
+        scale = Math.min((float) width / w, (float) height / h);
+        offsetX = (width - w * scale) / 2;
+        offsetY = (height - h * scale) / 2;
+        x = wide ? 454 : 702;
+        y = wide ? 435 : 305;
+        radius = wide ? 255 : 212;
+        baseline = wide ? 888 : 682;
+        reading.measure(MeasureSpec.makeMeasureSpec(Math.round(800 * scale), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(Math.round((baseline + 60 - y + radius) * scale), MeasureSpec.EXACTLY));
     }
 
-    private void paintClock(Canvas canvas, int windowRotation) {
-        canvas.drawColor(Color.WHITE);
-        int turns = NotebookSleepClock.turns(rotation, windowRotation);
-        boolean sideways = turns % 2 != 0;
-        int width = sideways ? canvas.getHeight() : canvas.getWidth();
-        int height = sideways ? canvas.getWidth() : canvas.getHeight();
-        boolean wide = width > height;
-        float w = wide ? 1872 : 1404, h = wide ? 1404 : 1872;
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int l = Math.round(offsetX + (x - 400) * scale);
+        int t = Math.round(offsetY + (y - radius) * scale);
+        reading.layout(l, t, l + reading.getMeasuredWidth(), t + reading.getMeasuredHeight());
+    }
+
+    private void drawReading(Canvas canvas) {
+        if (clock == null) return;
         int save = canvas.save();
-        canvas.translate(canvas.getWidth() / 2f, canvas.getHeight() / 2f);
-        canvas.rotate(90 * turns);
-        float scale = Math.min(width / w, height / h);
+        canvas.translate(offsetX - reading.getLeft(), offsetY - reading.getTop());
         canvas.scale(scale, scale);
-        canvas.translate(-w / 2, -h / 2);
-
-        float x = wide ? 454 : 702;
-        dial(canvas, x, wide ? 435 : 305, wide ? 255 : 212);
-        int baseline = wide ? 888 : 682;
         pen.setFontFeatureSettings("tnum");
         text(canvas, clock.time, x, baseline, wide ? 170 : 150, digits, 745);
         pen.setFontFeatureSettings(null);
+        canvas.translate(x, y);
+        canvas.rotate(clock.hourDegrees);
+        line(canvas, 0, 18, 0, -radius * .44f, 14);
+        canvas.rotate(clock.minuteDegrees - clock.hourDegrees);
+        line(canvas, 0, 27, 0, -radius * .7f, 7);
+        canvas.drawCircle(0, 0, 14, pen);
+        pen.setColor(Color.WHITE);
+        canvas.drawCircle(0, 0, 4, pen);
+        pen.setColor(Color.BLACK);
+        canvas.restoreToCount(save);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        if (clock == null) return;
+        int save = canvas.save();
+        canvas.translate(offsetX, offsetY);
+        canvas.scale(scale, scale);
+        dial(canvas, x, y, radius);
         text(canvas, clock.weekday, x, baseline + 84, 64, weekdayFace, 740);
         String caption = clock.period.isEmpty() ? monthDay : monthDay + "  ·  " + clock.period;
         text(canvas, caption, x, baseline + 135, 34, Typeface.DEFAULT, 740);
@@ -185,7 +128,7 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
         else line(canvas, 255, 953, 1149, 953, 2);
         calendar(canvas, wide);
         if (mark != null) {
-            canvas.translate(w / 2 - 75, h - 123);
+            canvas.translate((wide ? 936 : 702) - 75, (wide ? 1404 : 1872) - 123);
             canvas.scale(.46f, .46f);
             canvas.drawPicture(mark);
         }
@@ -211,19 +154,11 @@ final class NotebookSleepView extends SurfaceView implements SurfaceHolder.Callb
             canvas.drawPicture(numerals);
             canvas.restoreToCount(artwork);
         }
-        canvas.rotate(clock.hourDegrees);
-        line(canvas, 0, 18, 0, -radius * .44f, 14);
-        canvas.rotate(clock.minuteDegrees - clock.hourDegrees);
-        line(canvas, 0, 27, 0, -radius * .7f, 7);
-        canvas.drawCircle(0, 0, 14, pen);
-        pen.setColor(Color.WHITE);
-        canvas.drawCircle(0, 0, 4, pen);
-        pen.setColor(Color.BLACK);
         canvas.restoreToCount(save);
     }
 
     private void calendar(Canvas canvas, boolean wide) {
-        NotebookSleepClock.Month month = clock.month;
+        NotebookDeskClock.Month month = clock.month;
         int cx = wide ? 1385 : 702, y = wide ? 326 : 1060, dx = wide ? 119 : 144;
         int dy = Math.min(wide ? 145 : 113, (wide ? 762 : 570) / clock.rows());
         text(canvas, monthTitle, cx, y, 78, monthFace, 6.8f * dx);

@@ -4,11 +4,6 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Already included by GeckoView. The optional sleep clock also uses a
-         short, timed CPU lock while submitting a new frame. -->
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Only the opt-in MatePad Paper clock offers Android's per-app consent dialog. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
@@ -120,12 +115,6 @@
         <service android:name=".notebook.NotebookShareService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="true" />
         <service android:name=".notebook.NotebookDownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".notebook.NotebookUpdateService" android:exported="false" android:foregroundServiceType="dataSync" />
-        <service android:name=".notebook.NotebookSleepService" android:exported="true"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:label="@string/sleep_clock_title">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/sleep_clock" />
-        </service>
         <service android:name=".notebook.NotebookDesktopFloatingService" android:exported="true"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:label="@string/desktop_float_service_title">
@@ -141,6 +130,8 @@
         <activity android:name=".notebook.NotebookDesktopFloatingLaunchActivity" android:exported="false"
             android:excludeFromRecents="true" android:noHistory="true"
             android:taskAffinity="${applicationId}.floating.launch" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".notebook.NotebookDeskClockActivity" android:exported="false"
+            android:screenOrientation="behind" android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen" />
         <activity android:name=".notebook.NotebookDesktopActivity" android:exported="true"
             android:screenOrientation="behind" android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.desktop" android:excludeFromRecents="true">

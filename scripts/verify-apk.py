@@ -25,12 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = 'org.eink.inkprobe'
 LAUNCHER = PACKAGE + '.notebook.NotebookLibraryActivity'
 HOME = PACKAGE + '.notebook.NotebookDesktopActivity'
-SLEEP_SERVICE = PACKAGE + '.notebook.NotebookSleepService'
 FLOATING_SERVICE = PACKAGE + '.notebook.NotebookDesktopFloatingService'
 PDF_IMPORT = PACKAGE + '.notebook.NotebookPdfImportActivity'
 EBOOK_IMPORT = PACKAGE + '.notebook.NotebookEbookImportActivity'
 NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
-    'NotebookLibraryActivity', 'NotebookDesktopActivity', 'NotebookActivity', 'NotebookAiActivity', 'NotebookSettingsActivity',
+    'NotebookLibraryActivity', 'NotebookDesktopActivity', 'NotebookDeskClockActivity', 'NotebookActivity',
+    'NotebookAiActivity', 'NotebookSettingsActivity',
     'NotebookBrowserActivity', 'NotebookWebsitesActivity', 'NotebookBrowserBookmarksActivity', 'NotebookAlphaXivActivity',
     'NotebookBrowserHistoryActivity', 'NotebookBrowserDataActivity', 'NotebookFilesActivity',
     'NotebookEbookActivity', 'NotebookEbookLibraryActivity', 'NotebookEbookImportActivity',
@@ -46,7 +46,6 @@ PERMISSIONS = {'android.permission.ACCESS_NETWORK_STATE', 'android.permission.AC
                'android.permission.EXPAND_STATUS_BAR', 'android.permission.INTERNET',
                'android.permission.FOREGROUND_SERVICE', 'android.permission.FOREGROUND_SERVICE_DATA_SYNC', 'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
                'android.permission.RECORD_AUDIO', 'android.permission.REQUEST_INSTALL_PACKAGES',
-               'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
                'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE',
                'android.permission.MANAGE_EXTERNAL_STORAGE',
                'android.permission.WAKE_LOCK', 'android.permission.MODIFY_AUDIO_SETTINGS',
@@ -162,7 +161,7 @@ def decode_attribute(value):
     return value
 
 
-def parse_manifest(tree, root_tag='manifest'):
+def parse_manifest(tree):
     """Reconstruct aapt xmltree's indentation hierarchy, including typed booleans."""
     roots, stack = [], []
     for line in tree.splitlines():
@@ -181,26 +180,8 @@ def parse_manifest(tree, root_tag='manifest'):
             key = match.group(1)
             require(key not in stack[-1][1].attributes, f'Duplicate manifest attribute: {key}')
             stack[-1][1].attributes[key] = decode_attribute(match.group(2))
-    require(len(roots) == 1 and roots[0].tag == root_tag, f'Cannot read APK {root_tag}.')
+    require(len(roots) == 1 and roots[0].tag == 'manifest', 'Cannot read a complete APK manifest.')
     return roots[0]
-
-
-def verify_sleep_service(aapt, apk, manifest):
-    # Release resource optimization shortens XML paths. Follow the actual resource
-    # referenced by the service instead of assuming the filename in the source tree.
-    service = next(item for item in manifest.walk() if item.tag == 'service' and component_name(item) == SLEEP_SERVICE)
-    resource = next(child.attributes['android:resource'] for child in service.children
-                    if child.tag == 'meta-data' and child.attributes.get('android:name') == 'android.accessibilityservice')
-    dump = run([aapt, 'dump', '--values', 'resources', str(apk)]).stdout
-    paths = re.findall(r'(?m)^ +resource ' + re.escape(resource.lstrip('@')) +
-                       r' [^ ]+:xml/sleep_clock: .*\n +\(string(?:8|16)?\) "([^"]+)"', dump)
-    require(len(paths) == 1, 'Missing unique sleep clock accessibility configuration.')
-    tree = run([aapt, 'dump', 'xmltree', str(apk), paths[0]]).stdout
-    config = parse_manifest(tree, 'accessibility-service')
-    require(not config.children and set(config.attributes) == {
-            'android:description', 'android:accessibilityFeedbackType', 'android:canRetrieveWindowContent'}
-            and config.attributes['android:canRetrieveWindowContent'] == 0,
-            'The sleep clock must not request window access, events or additional capabilities.')
 
 
 def read_version(path):
@@ -258,9 +239,6 @@ def verify_manifest(manifest, badging, variant, version):
                    if element.tag.startswith('uses-permission')}
     require(permissions == PERMISSIONS, f'Unexpected permissions: {sorted(permissions, key=str)}; expected {sorted(PERMISSIONS)}.')
     for element in manifest.walk():
-        if element.tag == 'uses-permission' and element.attributes.get('android:name') == 'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS':
-            require(element.attributes.get('android:maxSdkVersion') == 29,
-                    'Only the Android 10 MatePad sleep clock may request a battery exception.')
         if element.tag == 'uses-permission' and element.attributes.get('android:name') in {
                 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'}:
             require(element.attributes.get('android:maxSdkVersion') == 29,
@@ -284,16 +262,15 @@ def verify_manifest(manifest, badging, variant, version):
             and download_service.attributes.get('android:exported') == 0
             and download_service.attributes.get('android:foregroundServiceType') == 1,
             'Downloads require an unexported dataSync foreground service.')
-    for service_name in (FLOATING_SERVICE, SLEEP_SERVICE):
-        service = next((item for item in components if component_name(item) == service_name), None)
-        require(service is not None and service.tag == 'service'
-                and bool(service.attributes.get('android:exported'))
-                and service.attributes.get('android:permission') == 'android.permission.BIND_ACCESSIBILITY_SERVICE'
-                and {element.attributes.get('android:name') for element in service.walk() if element.tag == 'action'}
-                    == {'android.accessibilityservice.AccessibilityService'}
-                and any(element.tag == 'meta-data' and element.attributes.get('android:name') == 'android.accessibilityservice'
-                        and 'android:resource' in element.attributes for element in service.children),
-                f'{service_name} must be bindable only by Android Accessibility.')
+    floating_service = next((item for item in components if component_name(item) == FLOATING_SERVICE), None)
+    require(floating_service is not None and floating_service.tag == 'service'
+            and bool(floating_service.attributes.get('android:exported'))
+            and floating_service.attributes.get('android:permission') == 'android.permission.BIND_ACCESSIBILITY_SERVICE'
+            and {element.attributes.get('android:name') for element in floating_service.walk() if element.tag == 'action'}
+                == {'android.accessibilityservice.AccessibilityService'}
+            and any(element.tag == 'meta-data' and element.attributes.get('android:name') == 'android.accessibilityservice'
+                    and 'android:resource' in element.attributes for element in floating_service.children),
+            'Floating app controls must be bindable only by Android Accessibility.')
     update_service = next((item for item in components if component_name(item) == PACKAGE + '.notebook.NotebookUpdateService'), None)
     require(update_service is not None and update_service.tag == 'service'
             and update_service.attributes.get('android:exported') == 0
@@ -361,7 +338,7 @@ def verify_manifest(manifest, badging, variant, version):
                 child.tag == 'intent-filter' for child in component.children)
             if bool(component.attributes.get('android:exported', default_exported)):
                 exported.add(component_name(component))
-        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT, FLOATING_SERVICE, SLEEP_SERVICE},
+        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT, FLOATING_SERVICE},
                 f'Release APK exports unexpected components: {sorted(exported)}.')
     ebook_import = next(component for component in components if component_name(component) == EBOOK_IMPORT)
     ebook_types = {'application/epub+zip', 'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook',
@@ -463,7 +440,6 @@ def main():
         badging = run([aapt, 'dump', 'badging', str(args.apk)]).stdout
         manifest = parse_manifest(run([aapt, 'dump', 'xmltree', str(args.apk), 'AndroidManifest.xml']).stdout)
         verify_manifest(manifest, badging, args.variant, version)
-        verify_sleep_service(aapt, args.apk, manifest)
         with zipfile.ZipFile(args.apk) as package:
             if args.variant == 'release':
                 packaged_abis = {name.split('/')[1] for name in package.namelist() if name.startswith('lib/')}

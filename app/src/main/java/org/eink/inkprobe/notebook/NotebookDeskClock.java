@@ -13,7 +13,7 @@ import java.time.temporal.WeekFields;
 import java.util.Locale;
 
 /** Minute-resolution, local civil time. No scheduler or device wakeup belongs to the clock. */
-final class NotebookSleepClock {
+final class NotebookDeskClock {
     final String time, weekday, period;
     final LocalDate date;
     final Month month;
@@ -44,23 +44,22 @@ final class NotebookSleepClock {
         }
     }
 
-    final String[] weekdays = new String[7];
+    final String[] weekdays;
     final int today, days, firstCell;
     final float hourDegrees, minuteDegrees;
 
-    // The alarm and Android time broadcasts can arrive together. Reuse the
-    // rendered minute and only rebuild the calendar on a date or locale change.
-    static NotebookSleepClock at(long millis, ZoneId zone, Locale locale, boolean use24Hour, NotebookSleepClock old) {
+    // Reuse the rendered minute across callbacks and the calendar throughout the day.
+    static NotebookDeskClock at(long millis, ZoneId zone, Locale locale, boolean use24Hour, NotebookDeskClock old) {
         LocalDateTime now = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone).truncatedTo(ChronoUnit.MINUTES);
         if (old != null && now.equals(old.minute) && locale.equals(old.locale) && use24Hour == old.use24Hour) return old;
-        return new NotebookSleepClock(now, locale, use24Hour, old);
+        return new NotebookDeskClock(now, locale, use24Hour, old);
     }
 
-    NotebookSleepClock(LocalDateTime now, Locale locale, boolean use24Hour) {
+    NotebookDeskClock(LocalDateTime now, Locale locale, boolean use24Hour) {
         this(now, locale, use24Hour, null);
     }
 
-    private NotebookSleepClock(LocalDateTime now, Locale locale, boolean use24Hour, NotebookSleepClock old) {
+    private NotebookDeskClock(LocalDateTime now, Locale locale, boolean use24Hour, NotebookDeskClock old) {
         minute = now.truncatedTo(ChronoUnit.MINUTES);
         this.locale = locale;
         this.use24Hour = use24Hour;
@@ -74,14 +73,19 @@ final class NotebookSleepClock {
         days = day.lengthOfMonth();
         DayOfWeek start = WeekFields.of(locale).getFirstDayOfWeek();
         firstCell = Math.floorMod(day.withDayOfMonth(1).getDayOfWeek().getValue() - start.getValue(), 7);
-        for (int i = 0; i < 7; i++) weekdays[i] = start.plus(i).getDisplayName(TextStyle.NARROW_STANDALONE, locale);
+        if (old != null && locale.equals(old.locale)) weekdays = old.weekdays;
+        else {
+            weekdays = new String[7];
+            for (int i = 0; i < 7; i++) weekdays[i] = start.plus(i).getDisplayName(TextStyle.NARROW_STANDALONE, locale);
+        }
         minuteDegrees = now.getMinute() * 6;
         hourDegrees = (now.getHour() % 12) * 30 + now.getMinute() / 2f;
     }
 
     int rows() { return (firstCell + days + 6) / 7; }
 
-    // Android rotation constants are quarter turns. A landscape screen at lock
-    // can become a portrait window when the firmware starts its sleep display.
-    static int turns(int atLock, int window) { return Math.floorMod(atLock - window, 4); }
+    // Anchor each callback to wall time so late frames never accumulate drift.
+    static long untilNextMinute(long now) {
+        return 60_000L - Math.floorMod(now, 60_000L);
+    }
 }
