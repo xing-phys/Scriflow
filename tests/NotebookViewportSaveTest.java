@@ -75,7 +75,7 @@ public final class NotebookViewportSaveTest {
                 check(library.pageNumber() == initialSelection, "Viewport saving never publishes page navigation");
                 verify(library, book, expected, version == 0);
                 // Refresh the same navigation metadata consulted by the Android session.
-                check(library.navigationMetadata().size() == sizes.size(), "Navigation metadata stays available after writing");
+                check(library.navigationMetadata().size() == library.pageCount(), "Navigation metadata stays available after writing");
                 library.load();
             }
             library = new NotebookLibrary(root); library.load(); library.openNotebook(notebook);
@@ -90,6 +90,7 @@ public final class NotebookViewportSaveTest {
                 new File(pageFile(book, number).getParentFile(), "page.nbk.bak").toPath())),
                 "Migration preserves the exact predecessor page as backup");
         }
+        check(library.pageCount() == (version == 0 ? 3 : 4), "Only writing on note paper adds one successor");
         if (version == 0)
             check(Arrays.equals(SOURCE, Files.readAllBytes(new File(book, "source.pdf").toPath())),
                 "Repeated PDF-note saves never modify the original source PDF");
@@ -110,13 +111,12 @@ public final class NotebookViewportSaveTest {
                     check(point.x >= 0 && point.y >= 0 && point.x <= viewport.pageWidth(number)
                         && point.y <= viewport.pageHeight(number), "Border samples stay inside durable page dimensions");
             }
-            // This is the same per-page operation used by NotebookSession.appendViewport().
-            library.appendStrokesToPage(number, entry.getValue());
             NotebookPage page = expected.get(number);
             for (NotebookPage.Stroke piece : entry.getValue()) page = page.withStroke(piece);
             expected.put(number, page);
-            check(library.error() == null, "A completed viewport stroke does not latch a save error");
         }
+        library.appendViewport(split);
+        check(library.error() == null, "A completed viewport stroke does not latch a save error");
     }
 
     private static void verify(NotebookLibrary library, File book, Map<Integer, NotebookPage> expected,

@@ -66,13 +66,15 @@ summarized to fit a model.
 
 ## Chat windows
 
-From the bookshelf, tap **AI chat**, then **New chat** or **Open chat history**.
-History first appears over the bookshelf; selecting a saved session opens it as
-the main window in an independent workspace, with no notes open or minimized.
-A new chat also opens directly as the main window. To open a note, tap the
-toolbox notes button and choose one; it appears as a floating window with both corner controls. Only notes you
-explicitly minimize appear in the notes tray. Closing or minimizing the main
-chat returns to the bookshelf.
+Tap **AI chats** on Home to browse saved sessions without starting a chat or
+contacting a provider. Search by title, provider or model, or choose **Drafts**
+to find unfinished messages. Use a card’s **…** menu to pin, unpin or delete
+that session. Pinned sessions appear first, newest first within each group.
+Holding the desktop shortcut still offers **New chat** and **Open chat history**.
+
+Tap a session card or **New chat** to open an independent workspace.
+Tap the toolbox notes button and choose a note to open it in a floating
+window. Only notes you minimize appear in the notes tray.
 
 Tap the **sparkle in a chat bubble** in the toolbox to toggle a tray beside
 the button, just like the notes tray. It contains **+** for a new floating chat,
@@ -95,8 +97,8 @@ Floating chat windows have rounded corners and a monochrome composer.
   as floating windows. You can minimize every note; the top-left note bar hides
   and the device status remains. Use the toolbox notes tray to restore notes.
   In a workspace opened from a note, minimizing or closing the main chat returns
-  the note workspace. In the independent bookshelf workspace it returns to the
-  bookshelf.
+  the note workspace. In a workspace opened from **AI chats**, closing or
+  minimizing the only chat returns to the chat homepage if no other windows are open.
 - **Size:** Smaller pane, Equal split / Reset size, or Larger pane.
 
 Windows keep independent conversations, drafts, models and pending replies.

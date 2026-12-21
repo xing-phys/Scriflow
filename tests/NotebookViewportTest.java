@@ -16,6 +16,7 @@ public final class NotebookViewportTest {
 
     public static void main(String[] args) throws Exception {
         layoutAndArbitraryScroll();
+        extraPaperRespectsLayout();
         anchorRoundTrips();
         crossPageWritingAndClippedAttributes();
         clippedExcursionsNeverBecomeChords();
@@ -29,6 +30,23 @@ public final class NotebookViewportTest {
         panReusesGeometry();
         invalidInput();
         System.out.println("NotebookViewport: " + assertions + " assertions passed (pure geometry).");
+    }
+
+    private static void extraPaperRespectsLayout() {
+        NotebookPage paper = NotebookPage.empty().withSize(200, 320);
+        for (boolean paged : new boolean[]{false, true})
+            for (boolean spread : new boolean[]{false, true})
+                for (boolean horizontal : new boolean[]{false, true}) {
+                    NotebookViewport layout = new NotebookViewport(7, 200, 320, 500, 600, 12)
+                        .withLayout(paged, spread, horizontal, 7);
+                    NotebookViewport before = layout.withView(1.5f, layout.maxPan() + 30);
+                    float scroll = before.maxScroll();
+                    NotebookViewport after = before.withExtraPaper(paper);
+                    check(after.pageCount == 8 && after.pan == before.pan && after.zoom == before.zoom
+                        && after.singlePage == before.singlePage, "New paper preserves layout and zoom");
+                    check(before.pageLeft(7) == after.pageLeft(7) && before.pageTop(7, scroll) == after.pageTop(7, scroll),
+                        "No visible jump after writing on the last page");
+                }
     }
 
     private static void indexedQueriesMatchLinearGeometry() {

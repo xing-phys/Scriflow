@@ -290,7 +290,8 @@ public final class NotebookDesktopActivity extends NotebookDisplayActivity {
     }
 
     void openAiChat() {
-        NotebookDesktopTasks.open(this, new Intent(this, NotebookAiActivity.class).putExtra("aiLaunch", "new"), true);
+        NotebookDesktopTasks.open(this, new Intent(this, NotebookAiHomeActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), true);
     }
 
     void openChatChooser(View anchor) {

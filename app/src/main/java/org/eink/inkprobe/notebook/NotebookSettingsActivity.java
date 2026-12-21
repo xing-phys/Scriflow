@@ -171,6 +171,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         }), new LinearLayout.LayoutParams(-2, dp(40)));
         hint(body, "Allow or block microphone access for each website. Android's app permission also controls access.");
 
+        int providerSection = body.getChildCount();
         aiSettings = new NotebookAiSettingsSection(this, body);
         FrameLayout centered = new FrameLayout(this);
         centered.addView(body, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
@@ -181,6 +182,8 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         });
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root); updateChoices();
+        if (getIntent().getBooleanExtra("showAiProviders", false))
+            scroll.post(() -> scroll.scrollTo(0, body.getChildAt(providerSection).getTop()));
     }
 
     private void chooseTodoRetention() {

@@ -61,6 +61,7 @@ public final class NotebookBook {
         final NotebookPage created;
         final int newSlot;
         final int historyStep;
+        NotebookScrollStore.State retainedPosition;
         boolean ownsDirectory;
         PageChange(NotebookIndex.State before, NotebookIndex.State after,
                    NotebookPage created, int newSlot, int historyStep) {
@@ -176,6 +177,24 @@ public final class NotebookBook {
     }
     public void appendStrokesToPage(int number, List<NotebookPage.Stroke> strokes) throws IOException {
         execute(() -> targetDocument(number, false).appendAll(strokes));
+    }
+
+    /** Publish a blank successor only after all pieces of a pen gesture have been saved. */
+    void extendAfterWriting(int writtenPage) throws IOException {
+        execute(() -> {
+            requireLoaded();
+            if (writtenPage != count || count >= NotebookIndex.MAX_PAGES || problem != null) return;
+            NotebookPage last = cachedPage(count);
+            if (last.pdfPage != 0 || last.strokes.isEmpty()) return;
+            NotebookPage blank = NotebookPage.empty().withSize(last.width, last.height)
+                .withPaperSize(last.paperSize).withTemplate(last.template);
+            int slot = availableSlot(durableIndex.nextSlot);
+            List<Integer> order = new ArrayList<>(durableIndex.slots);
+            order.add(slot);
+            pageChange = new PageChange(durableIndex, durableIndex.reordered(order, selected, slot + 1), blank, slot, 0);
+            pageChange.retainedPosition = position;
+            finishPageChange();
+        });
     }
     public boolean eraseOnPage(int number, List<NotebookPage.Point> path, float radius) throws IOException {
         return eraseOnPagePaths(number, java.util.Collections.singletonList(path), radius);
@@ -561,7 +580,10 @@ public final class NotebookBook {
         NotebookIndex.State disk = index.load();
         if (!disk.equals(change.before) && !disk.equals(change.after))
             throw new IOException("Saved page order differs from the pending change; files were preserved.");
-        retryDocuments(); retryScroll();
+        // Appending paper never changes the identity of any existing page. Avoid replaying
+        // every cached journal on the pen-up path, even in a long notebook.
+        retryDocuments(change.retainedPosition != null);
+        if (change.retainedPosition == null || disk.equals(change.before)) retryScroll();
         if (change.created != null) prepareManagedPage(change);
         // Every referenced slot must exist before committing the new order, including undo.
         for (int slot : change.after.slots) requireSlotFiles(slot);
@@ -574,6 +596,10 @@ public final class NotebookBook {
         NotebookIndex.State saved = index.saveOrder(change.after); index.sync();
         NotebookScrollStore nextScroll = new NotebookScrollStore(directory, saved.generation);
         NotebookScrollStore.State nextPosition = nextScroll.load(saved.selectedPage);
+        if (change.retainedPosition != null) {
+            nextPosition = nextScroll.save(change.retainedPosition.page, change.retainedPosition.fraction);
+            nextScroll.sync();
+        }
         durableIndex = saved; selected = saved.selectedPage; count = saved.pageCount; document = target;
         scroll = nextScroll; position = durablePosition = nextPosition;
         attemptedPosition = targetPosition = null;

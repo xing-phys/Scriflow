@@ -52,6 +52,8 @@
         <activity android:name=".notebook.NotebookDesktopInkActivity" android:exported="false" android:screenOrientation="behind"
             android:theme="@style/ScriflowPlannerDialog"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".notebook.NotebookAiHomeActivity" android:exported="false" android:screenOrientation="behind"
+            android:taskAffinity="${applicationId}.ai" />
         <activity android:name=".notebook.NotebookAiActivity" android:exported="false" android:screenOrientation="behind"
             android:taskAffinity="${applicationId}.ai" />
         <activity android:name=".notebook.NotebookAlphaXivReaderActivity" android:exported="false" android:screenOrientation="behind"

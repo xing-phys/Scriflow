@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.57.0-alpha.1 — Chat home, writing and daily agenda (2026-12-21)
+
+- Open **AI chats** on Home to search conversations by title, provider or model. Reopen a session, pin it, filter drafts or start a new chat. Opening the page creates no session.
+- Write on the last sheet of note paper to add a matching blank sheet without moving the view. Annotating a PDF page leaves the page count unchanged.
+- Today's Agenda scrolls to the current task or gap. A thick border marks active tasks, including start-only entries for one minute. A thick line shows where the current time falls between tasks.
+- In landscape, Recent Apps sits below Recent Ebooks, leaving the full column for Recent Notes.
+- Keep the page background picker and browser loading indicator compact on wide displays.
+- Android versionCode 194. Physical MatePad Paper testing is pending.
+
 ## 0.56.1-rc.1 — MatePad Paper sleep clock (2026-12-20)
 
 Scriflow’s clock and calendar now keep updating on MatePad Paper during deep idle. The clock schedules the next minute before drawing and briefly holds the CPU awake for each refresh. The calendar advances at local midnight.

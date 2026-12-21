@@ -15,7 +15,6 @@ final class NotebookBrowserLoading extends LinearLayout {
     NotebookBrowserLoading(Context context) {
         super(context);
         setOrientation(VERTICAL);
-        setMinimumWidth(dp(248));
         setPadding(dp(22), dp(15), dp(22), dp(17));
         setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 14));
         LinearLayout line = new LinearLayout(context);
@@ -36,6 +35,12 @@ final class NotebookBrowserLoading extends LinearLayout {
         LayoutParams progress = new LayoutParams(-1, dp(6));
         progress.topMargin = dp(11);
         addView(meter, progress);
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // Keep the progress track inside a compact card, including in narrow split panes.
+        int width = resolveSize(dp(256), widthSpec);
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightSpec);
     }
 
     void setProgress(int value) {

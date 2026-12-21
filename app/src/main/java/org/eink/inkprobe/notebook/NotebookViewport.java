@@ -165,6 +165,14 @@ public final class NotebookViewport {
         return fitted.placed(fitted.x+x,fitted.y+y,fitted.width,fitted.height);
     }
     public float maxPan() { return horizontalMaxPan(); }
+    /** Growing the stack must leave the current layout, crops and pan untouched. */
+    NotebookViewport withExtraPaper(NotebookPage blank) {
+        List<Size> expanded = new ArrayList<>(sizes);
+        expanded.add(new Size(blank.width, blank.height, blank.id, blank.pdfPage));
+        return new NotebookViewport(Collections.unmodifiableList(expanded), width, height, gap,
+            zoom, pan, true, singlePage, spread, horizontal, cover);
+    }
+
     public float clampPan(float position) {
         if (!NotebookPage.finite(position)) throw new IllegalArgumentException("Invalid horizontal position");
         return Math.max(0, Math.min(maxPan(), position));

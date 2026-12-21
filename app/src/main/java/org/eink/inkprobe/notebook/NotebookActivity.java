@@ -65,6 +65,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         }, () -> ink != null && ink.hasPendingInput() || NotebookFloatingKeyboard.hasPendingHandwriting(this));
     private final Runnable writingUi = this::finishWritingUi;
     private final Runnable paperAfterWriting = this::refreshRestingPaper;
+    private final Runnable showExtraPaper = this::showExtraPaper;
     @Override public NotebookWritingGate writingGate() { return writingGate; }
     private NotebookRestingPaper restingPaper;
     private FrameLayout canvas, workspaceRoot, workspaceArea;
@@ -1133,6 +1134,14 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         writingGate.defer(paperAfterWriting);
         session.appendViewport(split, (ignored, error) -> {
             if (!active || request != generation) return;
+            NotebookPage extra = viewport == null ? null : session.window().get(viewport.pageCount + 1);
+            if (error == null && extra != null) {
+                // Only the tail grew. Existing strokes retain their exact screen coordinates,
+                // including another stroke already in progress while this save completed.
+                viewport = viewport.withExtraPaper(extra);
+                ++viewportRevision;
+                writingGate.defer(showExtraPaper);
+            }
             viewportBuffer.complete(token, session.window(), wantedPages());
             updatePreviewPages();
             if (error != null) { showError(error); return; }
@@ -1140,6 +1149,16 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             updateHistoryControls();
             scheduleSaveState();
         });
+    }
+
+    private void showExtraPaper() {
+        if (!active || viewport == null || shownError != null || changingWorkspace) return;
+        updatePageLabel();
+        updateControls();
+        if (viewport.visiblePages(scrollY).contains(viewport.pageCount)) {
+            cleanupInk = true;
+            if (canEdit()) installViewport();
+        }
     }
 
     private void finger(MotionEvent event) {
@@ -4550,7 +4569,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     @Override public void onBackPressed() {
         if (NotebookFloatingKeyboard.dismiss(this)) return;
         if (isIndependentAiWorkspace() && !hasWindowEditor()) {
-            NotebookDesktopTasks.returnHome(this);
+            if (isTaskRoot()) NotebookDesktopTasks.returnHome(this);
             finish();
             return;
         }

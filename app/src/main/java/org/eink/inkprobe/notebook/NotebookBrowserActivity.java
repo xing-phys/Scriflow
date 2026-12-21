@@ -208,7 +208,9 @@ public class NotebookBrowserActivity extends NotebookActivity {
         saveShield.setContentDescription("Saving page"); content.addView(saveShield, new FrameLayout.LayoutParams(-1, -1));
         pageProgress = new NotebookBrowserLoading(this);
         pageProgress.setVisibility(View.GONE);
-        content.addView(pageProgress, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        FrameLayout.LayoutParams progressSize = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        progressSize.leftMargin = progressSize.rightMargin = dp(12);
+        content.addView(pageProgress, progressSize);
         root.addView(content, new FrameLayout.LayoutParams(-1, -1));
         attachWorkspaceBackground(root); attachBrowserTools(controls, header, writing);
         if (state != null) { restoreX = state.getInt("scrollX"); restoreY = state.getInt("scrollY"); restoreScroll = true; }

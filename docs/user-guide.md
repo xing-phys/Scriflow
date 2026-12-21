@@ -109,6 +109,12 @@ current local time and date, skipping any missed minutes.
 
 ## Agenda and To-do
 
+On Home, today's Agenda scrolls to the current time. A thick border marks
+each task from its start until its end. A task with only a start time stays
+outlined for one minute. Between tasks, a thick line marks the current time.
+Tap **Today** to return to that position after scrolling. All-day entries
+stay above the timed tasks.
+
 In the Agenda editor, write a start time or a same-day range in the blank bar
 above the writing lines. For example, write `11:50 AM – 13:05 PM` or
 `11:50 – 13:05`. After a pause, Scriflow reads the ink on the device and shows the
@@ -315,7 +321,7 @@ for syntax, recovery, size limits and compatibility.
 
 ## AI chat
 
-Open **Settings → AI chat**, select a saved provider or tap **Add provider** to
+Open **Settings → AI providers**, select a saved provider or tap **Add provider** to
 create a named profile, enter its API key, check the
 API base URL, then tap **Fetch available models**. Models appear directly below
 the button as names with checkboxes and settings gears. Check the ones you
@@ -330,12 +336,16 @@ defaults** resets the form to its latest fetched values. Fetching again keeps
 your overrides. Thinking defaults to Automatic; unavailable specifications use
 provider defaults. The connection can also be saved before choosing a model.
 
-Tap **AI chat** on the bookshelf to start a new chat or show saved chat history
-over the bookshelf. Selecting a saved chat opens an independent main window
-with no notes open. Tap the toolbox notes button
-and choose a note when you want a floating note; only notes you explicitly
-minimize appear in the notes tray. Closing or minimizing the main chat returns
-to the bookshelf. From a note, tap the chat-bubble sparkle
+Tap **AI chats** on Home to see saved conversations. Search by title, provider
+or model. Use **Drafts** for unfinished messages. Tap **…** on a card to pin,
+unpin or delete it. Pinned chats appear first. Tap the settings gear below
+the search field to manage providers.
+
+Tap a card to resume a conversation or **New chat** to start one. Both open
+an independent workspace. Tap the toolbox notes button to open a floating note.
+Only notes you minimize appear in the notes tray. Closing the only chat
+returns to the chat homepage when no other windows are open.
+From a note, tap the chat-bubble sparkle
 in the toolbox to toggle its tray. **+** opens a
 new floating chat, **History** opens saved sessions, and bubble icons restore
 minimized chats. The tray works even with no windows open. Every new window
@@ -501,15 +511,18 @@ there is no manual save button. The three-dot menu shows the page's save state.
 If a save fails, writing pauses and **Not saved · Retry** appears. Retry before
 leaving or stopping the app so unsaved work has a chance to be written.
 
-Open the top-left **⋮** menu and choose **Use lined
-background** or **Use blank background** to switch the current page without
-clearing its writing. PDF pages keep their original backgrounds.
+Open the top-left **⋮** menu and choose **Page background** to change
+the pattern or line color without clearing your writing. PDF pages keep
+their original backgrounds.
 **Drag vertically with one finger** to scroll,
 then lift it to stop anywhere, including between pages. Write with the stylus
 on either visible page. Scrolling has no page snapping or inertial fling.
 
 The **left/right arrows beside the page counter in the top-left bar** jump to
-page tops. The **page-plus icon** inserts an
+page tops. Writing on the last sheet of note paper adds one blank sheet
+with the same size, pattern and line color. Your writing position stays
+in place. This also works on a note sheet added after a PDF. Annotating
+a PDF page does not add a sheet. The **page-plus icon** inserts an
 empty page immediately after the current page and selects it, using that page's paper. Each page keeps its own writing and
 paper choice. The page limit is 1,000; page management is available from 0.29.
 These limits are not demonstrated large-notebook performance guarantees.

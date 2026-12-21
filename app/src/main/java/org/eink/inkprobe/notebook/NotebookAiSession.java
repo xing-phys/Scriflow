@@ -85,23 +85,36 @@ final class NotebookAiSession {
         });
     }
     void history(List<NotebookAiConfig> known,HistoryCallback callback) {
+        history(storage, directory, known, (entries, error) ->
+            dispatch.accept(() -> { if (!closed) callback.complete(entries, error); }));
+    }
+    // The start page only reads headers. Share the session queue without creating a chat ID.
+    static void savedChats(File directory, List<NotebookAiConfig> known, HistoryCallback callback) {
+        history(STORAGE, directory, known, callback);
+    }
+    private static void history(Executor storage, File directory, List<NotebookAiConfig> known, HistoryCallback callback) {
         storage.execute(()->{
             List<NotebookAiHistory.Entry> entries=null;String problem=null;
             try {entries=NotebookAiHistory.list(directory,known);}catch(IOException error){problem="Cannot open chat history. Check device storage and retry.";}
-            final List<NotebookAiHistory.Entry> result=entries;final String failure=problem;
-            dispatch.accept(()->{if(!closed)callback.complete(result,failure);});
+            callback.complete(entries, problem);
         });
+    }
+    static void deleteSavedChat(File directory, String id, DeleteCallback callback) {
+        STORAGE.execute(() -> callback.complete(removeSavedChat(directory, id)));
+    }
+    private static String removeSavedChat(File directory, String target) {
+        try { NotebookAiHistory.delete(directory, target); return null; }
+        catch (IOException error) { return "Could not finish deleting this chat. Retry Delete in History."; }
     }
     void delete(String target,DeleteCallback callback) {
         if (closed||switching) return;
         final boolean current=id.equals(target);
         if (current) {stop();++generation;switching=true;changed.run();}
         storage.execute(()->{
-            String problem=null;boolean removed=false;
-            try {NotebookAiHistory.delete(directory,target);removed=true;}
-            catch(IOException error){problem="Could not finish deleting this chat. Retry Delete in History.";
-                try {removed=NotebookAiHistory.deleted(directory,target);}catch(IOException ignored){}}
-            final boolean deleted=removed;final String failure=problem;
+            final String failure = removeSavedChat(directory, target);
+            boolean removed = failure == null;
+            if (!removed) try { removed = NotebookAiHistory.deleted(directory, target); } catch (IOException ignored) { }
+            final boolean deleted=removed;
             dispatch.accept(()->{
                 if(closed)return;
                 if(current) {

@@ -17,6 +17,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyinDecoder.java tests/NotebookPinyinTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookEnglishWords.java tests/NotebookEnglishWordsTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaTime.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaMarker.java tests/NotebookAgendaMarkerTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookHandwritingCandidates.java tests/NotebookHandwritingCandidatesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookReleaseVersion.java tests/NotebookReleaseVersionTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookSleepClock.java \
@@ -191,6 +192,7 @@ java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookEditRestoreTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookDocumentTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookIndexTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookBookTest
+java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookAgendaMarkerTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPageManagementTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPdfModelTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPdfTilesTest

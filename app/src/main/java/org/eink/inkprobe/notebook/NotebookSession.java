@@ -324,12 +324,13 @@ final class NotebookSession {
     }
     void appendViewport(Map<Integer, List<NotebookPage.Stroke>> strokes, Callback callback) {
         submit(() -> {
-            IOException first = null;
-            for (Map.Entry<Integer, List<NotebookPage.Stroke>> entry : strokes.entrySet()) {
-                try { document.appendStrokesToPage(entry.getKey(), entry.getValue()); }
-                catch (IOException error) { if (first == null) first = error; }
+            int before = document.pageCount();
+            document.appendViewport(strokes);
+            if (document.pageCount() > before) {
+                document.page(before + 1);
+                windowIds = new ArrayList<>(windowIds);
+                windowIds.add(before + 1);
             }
-            if (first != null) throw first;
         }, callback);
     }
     void eraseViewport(List<NotebookViewport.EraseGesture> gestures, Callback callback) {

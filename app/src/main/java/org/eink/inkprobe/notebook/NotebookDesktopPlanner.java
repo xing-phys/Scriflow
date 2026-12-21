@@ -1,6 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
@@ -25,6 +26,7 @@ import java.io.IOException;
 import java.text.NumberFormat;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -98,10 +100,7 @@ final class NotebookDesktopPlanner {
         monthTitle.setEllipsize(TextUtils.TruncateAt.END);
         int calendarHeaderHeight = ui.dp(compact ? 32 : 36);
         calendarHeader.addView(monthTitle, new LinearLayout.LayoutParams(0, calendarHeaderHeight, 1));
-        NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, () -> {
-            selected = LocalDate.now();
-            showSelection();
-        });
+        NotebookButton jumpToday = ui.action(R.string.desktop_calendar_today, null, this::jumpToToday);
         jumpToday.setTypeface(chalkDates);
         jumpToday.setTextSize(18);
         jumpToday.setBackground(null);
@@ -134,6 +133,12 @@ final class NotebookDesktopPlanner {
 
     LocalDate today() { return today; }
 
+    private void jumpToToday() {
+        selected = LocalDate.now();
+        showSelection();
+        agendaRows.revealMarker();
+    }
+
     private void addMonthArrow(LinearLayout header, NotebookIconDrawable.Icon icon, int label, int direction) {
         NotebookIconButton button = ui.iconButton(icon, label, () -> changeMonth(direction));
         button.setCircleVisible(false);
@@ -146,6 +151,7 @@ final class NotebookDesktopPlanner {
     void show() {
         visible = true;
         dateChanged();
+        agendaRows.revealMarker();
     }
 
     void hide() { visible = false; }
@@ -175,14 +181,20 @@ final class NotebookDesktopPlanner {
     }
 
     private void showSelection() {
-        LocalDate currentDay = LocalDate.now();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate currentDay = now.toLocalDate();
+        int minute = now.getHour() * 60 + now.getMinute();
         if (selected.equals(today)) selected = currentDay;
         today = currentDay;
         boolean selectedChanged = !selected.equals(shownDay), todayChanged = !today.equals(shownToday);
         NotebookSettings.LunarCalligraphy lunarStyle = NotebookSettings.calendarLunarCalligraphy(ui.context);
         boolean lunarStyleChanged = lunarStyle != shownLunarStyle;
         boolean use24Hour = DateFormat.is24HourFormat(ui.context);
-        if (!selectedChanged && !todayChanged && !lunarStyleChanged && items == shownItems && shown24Hour == use24Hour) return;
+        if (!selectedChanged && !todayChanged && !lunarStyleChanged && items == shownItems && shown24Hour == use24Hour) {
+            if (selected.equals(today)) agendaRows.markTime(minute, false);
+            return;
+        }
+        boolean timeFormatChanged = shown24Hour != use24Hour;
         shown24Hour = use24Hour;
         if (lunarStyleChanged) {
             calendarLunarFont = lunarStyle.font == 0 ? null : ui.context.getResources().getFont(lunarStyle.font);
@@ -201,8 +213,9 @@ final class NotebookDesktopPlanner {
         checklist.sort(NotebookDesktopPlannerStore.displayOrder(false));
         if (selectedChanged || todayChanged || lunarStyleChanged || !agendaDays.equals(shownCounts)) drawCalendar(agendaDays);
         if (selectedChanged) agendaDate.setText(shortDate.format(selected));
-        agendaRows.update(selectedItems, selectedChanged);
-        taskRows.update(checklist, false);
+        agendaRows.update(selectedItems, selectedChanged || todayChanged || timeFormatChanged,
+            selected.equals(today) ? minute : -1);
+        taskRows.update(checklist, false, -1);
         shownDay = selected;
         shownToday = today;
         shownItems = items;
@@ -374,6 +387,7 @@ final class NotebookDesktopPlanner {
         private final ListView view = new ListView(ui.context);
         private final boolean scheduled;
         private List<Item> items = Collections.emptyList();
+        private NotebookAgendaMarker marker = NotebookAgendaMarker.NONE;
 
         ItemList(LinearLayout card, boolean scheduled) {
             this.scheduled = scheduled;
@@ -385,6 +399,9 @@ final class NotebookDesktopPlanner {
             view.setDividerHeight(ui.dp(1));
             view.setOverScrollMode(View.OVER_SCROLL_NEVER);
             view.setAdapter(this);
+            if (scheduled) view.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (b - t != ob - ot && b > t) view.post(this::revealMarker);
+            });
 
             int label = scheduled ? R.string.desktop_agenda_empty : R.string.desktop_todo_empty;
             TextView empty = ui.text(ui.context.getString(label), 13);
@@ -395,14 +412,52 @@ final class NotebookDesktopPlanner {
             card.addView(space, new LinearLayout.LayoutParams(-1, 0, 1));
         }
 
-        void update(List<Item> next, boolean reset) {
-            if (!reset && next.equals(items)) return;
+        void update(List<Item> next, boolean reset, int minute) {
+            if (!reset && next.equals(items)) {
+                if (scheduled) markTime(minute, false);
+                return;
+            }
             View firstRow = view.getChildAt(0);
             int first = reset ? 0 : view.getFirstVisiblePosition();
             int top = reset || firstRow == null ? 0 : firstRow.getTop();
             items = next;
-            notifyDataSetChanged();
+            if (scheduled) {
+                markTime(minute, true);
+                if (marker.anchor() >= 0) return;
+            } else notifyDataSetChanged();
             if (!items.isEmpty()) view.setSelectionFromTop(Math.min(first, items.size() - 1), top);
+        }
+
+        void markTime(int minute, boolean reset) {
+            NotebookAgendaMarker next = NotebookAgendaMarker.at(minute, items, item -> item.minute, item -> item.endMinute);
+            if (!reset && marker.sameAs(next)) return;
+            marker = next;
+            notifyDataSetChanged();
+            revealMarker();
+        }
+
+        private int rowHeight(int position) {
+            View row = getView(position, null, view);
+            row.measure(View.MeasureSpec.makeMeasureSpec(view.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            return row.getMeasuredHeight();
+        }
+
+        void revealMarker() {
+            int anchor = marker.anchor();
+            if (anchor < 0 || items.isEmpty() || view.getHeight() == 0) return;
+            int top = 0;
+            if (anchor == items.size()) {
+                // The last handwritten entry can be taller than the sticker.
+                anchor--;
+                top = view.getHeight() - rowHeight(anchor);
+            } else if (anchor > 0) {
+                // Include the preceding entry in full whenever both rows fit.
+                int previous = rowHeight(anchor - 1) + view.getDividerHeight();
+                if (previous + rowHeight(anchor) <= view.getHeight()) top = previous;
+                else if (marker.gap >= 0) top = Math.min(previous, view.getHeight() / 4);
+            }
+            view.setSelectionFromTop(anchor, top);
         }
 
         @Override public int getCount() { return items.size(); }
@@ -410,7 +465,8 @@ final class NotebookDesktopPlanner {
         @Override public long getItemId(int position) { return position; }
         @Override public View getView(int position, View convertView, ViewGroup parent) {
             ItemRow row = convertView instanceof ItemRow ? (ItemRow) convertView : new ItemRow(scheduled);
-            row.bind(getItem(position));
+            row.bind(getItem(position), marker.active(position), marker.gap == position,
+                marker.gap == items.size() && position == items.size() - 1);
             return row;
         }
     }
@@ -421,6 +477,8 @@ final class NotebookDesktopPlanner {
         private final TextView when, until;
         private final View rangeRule;
         private Item item;
+        private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean current, lineAbove, lineBelow;
 
         ItemRow(boolean scheduled) {
             super(ui.context);
@@ -430,6 +488,11 @@ final class NotebookDesktopPlanner {
             title.setFocusable(true);
             int checkWidth = ui.dp(NotebookDesktopPlannerLayout.CHECK_COLUMN);
             if (scheduled) {
+                int inset = ui.dp(5);
+                setPaddingRelative(inset, inset, inset, inset);
+                markerPaint.setColor(Color.BLACK);
+                markerPaint.setStyle(Paint.Style.STROKE);
+                markerPaint.setStrokeWidth(ui.dp(3));
                 setOrientation(VERTICAL);
                 checked = null;
                 when = timeLabel();
@@ -472,8 +535,23 @@ final class NotebookDesktopPlanner {
             return time;
         }
 
-        void bind(Item next) {
+        @Override protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            float edge = markerPaint.getStrokeWidth() / 2;
+            if (current) {
+                canvas.drawRoundRect(edge, edge, getWidth() - edge, getHeight() - edge, ui.dp(7), ui.dp(7), markerPaint);
+            } else if (lineAbove || lineBelow) {
+                float y = lineAbove ? edge : getHeight() - edge;
+                canvas.drawLine(0, y, getWidth(), y, markerPaint);
+            }
+        }
+
+        void bind(Item next, boolean active, boolean above, boolean below) {
             item = next;
+            current = active;
+            lineAbove = above;
+            lineBelow = below;
+            invalidate();
             String label = item.title.isEmpty() ? ui.context.getString(R.string.desktop_handwritten_entry) : item.title;
             title.bind(label, item.inkId, item.inkLines, item.done);
             if (when != null) {

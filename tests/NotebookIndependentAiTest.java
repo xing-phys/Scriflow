@@ -10,7 +10,12 @@ public final class NotebookIndependentAiTest {
     private static void run(String name,String fixture)throws Exception{NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook."+name,fixture);}
     public static void main(String[] args)throws Exception{
         String manifest=new String(Files.readAllBytes(Paths.get("app/src/main/AndroidManifest.xml")),StandardCharsets.UTF_8);
-        if(!read("NotebookDesktopActivity").contains("new Intent(this, NotebookAiActivity.class)")
+        String start = method(read("NotebookDesktopActivity"), "void openAiChat(");
+        String home = read("NotebookAiHomeActivity");
+        if(!start.contains("new Intent(this, NotebookAiHomeActivity.class)") || start.contains("aiLaunch")
+                || !manifest.contains("android:name=\".notebook.NotebookAiHomeActivity\" android:exported=\"false\"")
+                || !home.contains("NotebookAiSession.savedChats(") || home.contains("new NotebookAiSession(")
+                || !home.contains("NotebookAiLaunchMenu.newChat(") || !home.contains("NotebookAiLaunchMenu.selected(")
                 ||read("NotebookLibraryActivity").contains("NotebookAiLaunchMenu")
                 ||!read("NotebookAiLaunchMenu").contains("new Intent(host, NotebookAiActivity.class)")
                 ||!manifest.contains("android:name=\".notebook.NotebookAiActivity\" android:exported=\"false\"")

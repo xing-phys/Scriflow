@@ -19,6 +19,7 @@ public final class NotebookBookTest {
         try {
             legacyUpgradePreservesBytes();
             independentPagesAndHistory();
+            writingExtendsLastPage();
             serializedRapidOperations();
             failedIndexPublicationAndRetry();
             ambiguousIndexPublicationAndRetry();
@@ -45,6 +46,43 @@ public final class NotebookBookTest {
             overviewRequiresLoadedBookAndValidPage();
             System.out.println("NotebookBook: " + assertions + " assertions passed (host JVM, real files).");
         } finally { for (File directory : directories) deleteTree(directory); }
+    }
+
+    private static void writingExtendsLastPage() throws Exception {
+        File root = directory();
+        NotebookBook book = ready(root);
+        for (int page = 2; page <= 8; page++) book.addPage();
+        book.setTemplate(NotebookPage.Template.RULED_RED);
+        book.selectPage(6);
+        book.saveScrollPosition(8, .375);
+        book.appendStrokesToPage(7, Collections.singletonList(stroke(5)));
+        book.extendAfterWriting(7);
+        book.extendAfterWriting(8);
+        equal(8, book.pageCount(), "Earlier ink and empty final paper do not grow a book");
+        for (int n = 1; n <= 3; n++) {
+            book.appendStrokesToPage(8, Collections.singletonList(stroke(n)));
+            book.extendAfterWriting(8);
+        }
+        equal(9, book.pageCount(), "Repeated pen-up events produce a single successor");
+        equal(6, book.pageNumber(), "Append does not navigate even when selection differs from scroll");
+        check(book.undoOnPage(8) && book.page(8).strokes.size() == 2, "Ink undo stays on the written page");
+        NotebookBook saved = reopen(root);
+        NotebookPage next = saved.page(9);
+        check(next.strokes.isEmpty() && next.figures.isEmpty() && next.template == NotebookPage.Template.RULED_RED
+            && next.width == 100 && next.height == 100 && !next.id.equals(saved.page(8).id), "Distinct matching blank paper");
+        check(saved.scrollPosition().page == 8 && saved.scrollPosition().fraction == .375, "Append preserves the saved scroll anchor");
+        saved.appendStrokesToPage(9, Collections.singletonList(stroke(6)));
+        block(root, "book.nbi.tmp");
+        expectIo(() -> saved.extendAfterWriting(9));
+        equal(9, saved.pageCount(), "Failed publication retains the previous order");
+        unblock(root, "book.nbi.tmp");
+        saved.retry();
+        equal(10, saved.pageCount(), "Retry finishes a managed append exactly once");
+        equal(1, saved.page(9).strokes.size(), "Writing survives a failed page addition");
+        saved.undoPageChange();
+        equal(9, saved.pageCount(), "Page history can remove just the automatic blank");
+        saved.redoPageChange();
+        equal(10, saved.pageCount(), "Redo restores the blank");
     }
 
     private static void oneCrossPageGestureUsesOneHistoryStepPerPage() throws Exception {

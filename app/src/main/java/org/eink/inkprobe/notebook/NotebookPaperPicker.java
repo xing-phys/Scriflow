@@ -79,6 +79,10 @@ final class NotebookPaperPicker {
         LinearLayout title = NotebookUi.dialogTitle(context, "Page background");
         AlertDialog dialog = new AlertDialog.Builder(context).setCustomTitle(title).setView(scroll).create();
         NotebookUi.titleAction(title, NotebookIconDrawable.Icon.CLOSE, "Close", dialog::dismiss);
+        dialog.setOnShowListener(ignored -> {
+            int available = context.getResources().getDisplayMetrics().widthPixels - dp(context, 32);
+            dialog.getWindow().setLayout(Math.min(dp(context, 456), Math.max(1, available)), -2);
+        });
         return dialog;
     }
 

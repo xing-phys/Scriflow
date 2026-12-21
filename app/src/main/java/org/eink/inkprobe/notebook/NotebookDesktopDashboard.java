@@ -151,15 +151,17 @@ final class NotebookDesktopDashboard extends LinearLayout {
         calendar.setMarginStart(gap);
         dates.addView(planner.calendar, calendar);
 
+        LinearLayout reading = ui.column();
+        addTile(reading, books, true, 1);
+        LinearLayout.LayoutParams apps = new LinearLayout.LayoutParams(-1, recentAppsHeight());
+        apps.topMargin = gap;
+        reading.addView(recentAppStrip, apps);
         LinearLayout documents = ui.row();
         addTile(documents, notes, false, 1);
-        addTile(documents, books, false, 1);
+        addTile(documents, reading, false, 1);
         LinearLayout information = ui.column();
         information.addView(dates, new LinearLayout.LayoutParams(-1, 0));
         addTile(information, documents, true, 1);
-        LinearLayout.LayoutParams apps = new LinearLayout.LayoutParams(-1, recentAppsHeight());
-        apps.topMargin = gap;
-        information.addView(recentAppStrip, apps);
 
         LinearLayout main = ui.row();
         addTile(main, information, false, 1);
@@ -273,7 +275,7 @@ final class NotebookDesktopDashboard extends LinearLayout {
         List<NotebookCatalog.Entry> recent = session.entries().stream()
             .filter(entry -> entry.status == NotebookCatalog.ACTIVE && lastOpened.applyAsLong(entry) > 0)
             .sorted(Comparator.comparingLong(lastOpened).reversed())
-            .limit(recentLimit).collect(Collectors.toList());
+            .limit(landscape ? recentLimit + 2 : recentLimit).collect(Collectors.toList());
         if (recent.equals(shownNotes)) return;
         shownNotes = recent;
         noteRows.removeAllViews();

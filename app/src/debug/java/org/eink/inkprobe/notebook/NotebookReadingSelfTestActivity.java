@@ -15,7 +15,7 @@ public final class NotebookReadingSelfTestActivity extends NotebookActivity {
                 float scroll=(Float)value(NotebookActivity.class,"scrollY",NotebookReadingSelfTestActivity.this);
                 java.lang.reflect.Method ready=NotebookActivity.class.getDeclaredMethod("canEdit");ready.setAccessible(true);
                 org.json.JSONObject result=new org.json.JSONObject().put("time",System.currentTimeMillis()).put("width",viewport.width).put("height",viewport.height)
-                    .put("scroll",scroll).put("maxScroll",viewport.maxScroll()).put("pan",viewport.pan).put("singlePage",viewport.singlePage)
+                    .put("pageCount",viewport.pageCount).put("scroll",scroll).put("maxScroll",viewport.maxScroll()).put("pan",viewport.pan).put("singlePage",viewport.singlePage)
                     .put("spread",viewport.spread).put("cover",viewport.cover).put("horizontal",viewport.horizontal)
                     .put("navigationPage",viewport.navigationPage(scroll)).put("editable",ready.invoke(NotebookReadingSelfTestActivity.this))
                     .put("flinging", value(NotebookActivity.class,"flinging",NotebookReadingSelfTestActivity.this))
@@ -75,6 +75,6 @@ public final class NotebookReadingSelfTestActivity extends NotebookActivity {
         },500);
     }
     @Override protected NotebookInkBackend createWritingSurface(NotebookPage initial, NotebookInkBackend.Listener listener) {
-        return new NotebookBrowserTestInk(this, initial, listener);
+        return new NotebookBrowserTestInk(this, initial, listener, getIntent().getBooleanExtra("testPen", false));
     }
 }

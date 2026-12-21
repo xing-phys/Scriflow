@@ -66,22 +66,28 @@ final class NotebookAiHistoryDialog {
         if(closed||deleting||confirmation!=null)return;
         if(entry.config!=null){open(entry,entry.config,false);return;}
         NotebookAiConfig current=NotebookAiSettings.publicConfig(activity);
-        confirmation=new AlertDialog.Builder(activity).setTitle("Open earlier chat?")
-            .setMessage("This older chat has no saved provider details. Open it with "+current.provider.label+" / "+current.model+"? Nothing is sent until you press the send arrow.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->open(entry,current,true)).create();
+        confirmation=confirmEarlier(activity, current, () -> open(entry,current,true));
         confirmation.setOnDismissListener(d->confirmation=null);NotebookUi.show(confirmation);
+    }
+    static AlertDialog confirmEarlier(Activity activity, NotebookAiConfig current, Runnable open) {
+        return new AlertDialog.Builder(activity).setTitle("Open earlier chat?")
+            .setMessage("This older chat has no saved provider details. Open it with "+current.provider.label+" / "+current.model+"? Nothing is sent until you press the send arrow.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Open",(d,w)->open.run()).create();
     }
     private void open(NotebookAiHistory.Entry entry,NotebookAiConfig config,boolean rebind){
         if(closed)return;listener.open(config,entry.id,rebind);close();
     }
     private void delete(NotebookAiHistory.Entry entry,ListView list,TextView description){
         if(closed||deleting||confirmation!=null)return;
-        confirmation=new AlertDialog.Builder(activity).setTitle("Delete saved chat?")
-            .setMessage(entry.title+"\n\nDelete its messages, images and draft from this device? This cannot be undone.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{
-                deleting=true;description.setText("Deleting saved chat…");worker.delete(entry.id,error->deleted(entry.id,error,list,description));
-            }).create();
+        confirmation=confirmDelete(activity, entry, () -> {
+            deleting=true;description.setText("Deleting saved chat…");worker.delete(entry.id,error->deleted(entry.id,error,list,description));
+        });
         confirmation.setOnDismissListener(d->confirmation=null);NotebookUi.show(confirmation);
+    }
+    static AlertDialog confirmDelete(Activity activity, NotebookAiHistory.Entry entry, Runnable delete) {
+        return new AlertDialog.Builder(activity).setTitle("Delete saved chat?")
+            .setMessage(entry.title+"\n\nDelete its messages, images and draft from this device? This cannot be undone.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->delete.run()).create();
     }
     private void deleted(String id,String error,ListView list,TextView description){
         deleting=false;if(error==null)listener.deleted(id);else if(!closed)Toast.makeText(activity,error,Toast.LENGTH_LONG).show();

@@ -419,6 +419,17 @@ public final class NotebookLibrary {
     public void appendStrokesToPage(int number, List<NotebookPage.Stroke> strokes) throws IOException {
         edit(() -> book.appendStrokesToPage(number, strokes));
     }
+    void appendViewport(Map<Integer, List<NotebookPage.Stroke>> strokes) throws IOException {
+        IOException first = null;
+        for (Map.Entry<Integer, List<NotebookPage.Stroke>> entry : strokes.entrySet()) {
+            try { appendStrokesToPage(entry.getKey(), entry.getValue()); }
+            catch (IOException error) { if (first == null) first = error; }
+        }
+        if (first != null) throw first;
+        int last = pageCount();
+        List<NotebookPage.Stroke> finalInk = strokes.get(last);
+        if (finalInk != null && !finalInk.isEmpty()) edit(() -> book.extendAfterWriting(last));
+    }
     public void setFigures(int number, List<NotebookFigure> figures) throws IOException { edit(() -> book.setFigures(number, figures)); }
     public void editFigure(int source, int destination, java.util.UUID page, NotebookFigure expected,
             NotebookFigure replacement, boolean copy) throws IOException {
