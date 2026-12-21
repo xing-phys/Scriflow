@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.57.0-rc.1 — Desk Clock (2026-12-21)
+
+- Tap the Home clock to open a full-screen dial, digital time and lunar calendar. Tap anywhere or press Back to return.
+- Desk Clock keeps the tablet awake and unlocked, updates once a minute and leaves the frontlight under system control.
+- Press Power to use Huawei’s lock screen. Scriflow’s sleep overlay, clock Accessibility service and minute alarms have been removed.
+- If you enabled **Allow minute updates** in an earlier version, you can restore battery optimization for Scriflow in Android Settings. Desk Clock works without that exception.
+- ARM64 · Android versionCode 197.
+
 ## 0.57.0-alpha.2 — Desk Clock brightness (2026-12-21)
 
 - Desk Clock leaves the frontlight under system control and follows your brightness setting.
