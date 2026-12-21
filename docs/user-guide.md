@@ -110,7 +110,8 @@ current local time and date, skipping any missed minutes.
 ## Agenda and To-do
 
 On Home, today's Agenda scrolls to the current time. A thick border marks
-each task from its start until its end. A task with only a start time stays
+all lines of each active task together, with its start and end times outside
+the border. A task with only a start time stays
 outlined for one minute. Between tasks, a thick line marks the current time.
 Tap **Today** to return to that position after scrolling. All-day entries
 stay above the timed tasks.

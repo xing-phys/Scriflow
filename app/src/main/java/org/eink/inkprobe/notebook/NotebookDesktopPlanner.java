@@ -478,7 +478,9 @@ final class NotebookDesktopPlanner {
         private final View rangeRule;
         private Item item;
         private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean current, lineAbove, lineBelow;
+        private final FrameLayout contentBox;
+        private final GradientDrawable outline;
+        private boolean lineAbove, lineBelow;
 
         ItemRow(boolean scheduled) {
             super(ui.context);
@@ -489,7 +491,7 @@ final class NotebookDesktopPlanner {
             int checkWidth = ui.dp(NotebookDesktopPlannerLayout.CHECK_COLUMN);
             if (scheduled) {
                 int inset = ui.dp(5);
-                setPaddingRelative(inset, inset, inset, inset);
+                setPaddingRelative(0, inset, 0, inset);
                 markerPaint.setColor(Color.BLACK);
                 markerPaint.setStyle(Paint.Style.STROKE);
                 markerPaint.setStrokeWidth(ui.dp(3));
@@ -507,12 +509,23 @@ final class NotebookDesktopPlanner {
                 rangeRule = margin;
                 rangeRule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 content.addView(rangeRule, new LinearLayout.LayoutParams(ui.dp(15), -1));
-                content.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+                // One preview holds every line. Keep the times and range rule outside
+                // its border and reserve the same space when the highlight moves.
+                contentBox = new FrameLayout(ui.context);
+                contentBox.setPadding(inset, inset, inset, inset);
+                contentBox.addView(title, new FrameLayout.LayoutParams(-1, -2));
+                outline = new GradientDrawable();
+                outline.setColor(Color.TRANSPARENT);
+                outline.setStroke(ui.dp(3), Color.BLACK);
+                outline.setCornerRadius(ui.dp(7));
+                content.addView(contentBox, new LinearLayout.LayoutParams(0, -2, 1));
                 addView(content, new LinearLayout.LayoutParams(-1, -2));
                 until = timeLabel();
                 addView(until, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 when = until = null;
+                contentBox = null;
+                outline = null;
                 rangeRule = null;
                 setGravity(Gravity.TOP);
                 checked = new CheckBox(ui.context);
@@ -537,10 +550,8 @@ final class NotebookDesktopPlanner {
 
         @Override protected void dispatchDraw(Canvas canvas) {
             super.dispatchDraw(canvas);
-            float edge = markerPaint.getStrokeWidth() / 2;
-            if (current) {
-                canvas.drawRoundRect(edge, edge, getWidth() - edge, getHeight() - edge, ui.dp(7), ui.dp(7), markerPaint);
-            } else if (lineAbove || lineBelow) {
+            if (lineAbove || lineBelow) {
+                float edge = markerPaint.getStrokeWidth() / 2;
                 float y = lineAbove ? edge : getHeight() - edge;
                 canvas.drawLine(0, y, getWidth(), y, markerPaint);
             }
@@ -548,7 +559,7 @@ final class NotebookDesktopPlanner {
 
         void bind(Item next, boolean active, boolean above, boolean below) {
             item = next;
-            current = active;
+            if (contentBox != null) contentBox.setBackground(active ? outline : null);
             lineAbove = above;
             lineBelow = below;
             invalidate();
