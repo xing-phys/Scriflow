@@ -503,7 +503,7 @@ $$e^{i\pi}+1=0$$`);
       const mic=document.querySelector('.composer-right').getBoundingClientRect();
       return rows.length===7 && rows.every((row,i)=>!i||row.top>=rows[i-1].bottom) &&
         menu.width<innerWidth/2 && menu.right<=innerWidth && menu.bottom<=label.top &&
-        label.right<=mic.left && mic.left-label.right<10;
+        mic.left-label.right===10;
     }), 'The compact vertical menu opens above the combined label next to the microphone');
     await page.screenshot({path:path.join(output,'chatgpt-effort-popup.png')});
     await page.tap('.model-row');

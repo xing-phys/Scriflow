@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.1-beta.2 — AI chat and PDF selection (2026-12-22)
+
+- Fixed “Invalid chat window” when starting or reopening a ChatGPT conversation.
+- Tap the notebook icon beside the paperclip to attach the current note as a PDF. **Read a file** opens Scriflow Files.
+- Removed extra title and focus borders, spaced out chat controls, and marked active web search and dictation with thin black circles. Handwriting previews keep the thumbnail and remove button.
+- Holding a PDF word highlights it in light grey during Eudic lookup.
+- ARM64 · Android versionCode 204.
+
 ## 0.58.1-beta.1 — alphaXiv, browser and dialog updates (2026-12-22)
 
 - Manage paper folders from the bookmark menu. The overview shows the folder name or count. Sort compact library grids or lists by date added, title or publication date.
