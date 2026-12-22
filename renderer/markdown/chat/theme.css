@@ -162,6 +162,7 @@
 .composer-actions, .composer-left, .composer-right { display: flex; align-items: center; gap: 4px; }
 .composer-actions { position: relative; padding: 2px 7px 6px; }
 .composer-left, .composer-right { flex: none; }
+.composer-right { gap: 8px; }
 .model-control { min-width: 0; margin-left: auto; }
 .session-view .model-picker {
   display: flex;
@@ -297,7 +298,8 @@
 }
 @media (max-width: 350px) {
   .message-column { padding: 12px 12px 6px; }
-  .composer-actions, .composer-left, .composer-right { gap: 1px; }
+  .composer-actions, .composer-left { gap: 1px; }
+  .composer-right { gap: 6px; }
   .composer-actions { padding-left: 4px; padding-right: 4px; }
   .composer-actions .icon-button, .send-button { width: 30px; height: 30px; }
   .session-view .model-picker { padding-inline: 2px; font-size: 12px; }
