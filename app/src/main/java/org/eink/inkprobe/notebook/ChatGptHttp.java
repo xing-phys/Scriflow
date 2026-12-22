@@ -86,7 +86,7 @@ final class ChatGptHttp {
         boolean expired = false;
         switch (code) {
             case "subscription_sharing_usage_limit_exceeded":
-                message = "ChatGPT plan or app limit reached. Open Manage usage to review limits."; break;
+                message = "ChatGPT plan or app limit reached. Tap the chat title → Manage usage."; break;
             case "subscription_sharing_user_not_eligible":
                 message = "This ChatGPT account or workspace is ineligible for plan usage."; break;
             case "subscription_sharing_usage_unavailable":

@@ -307,7 +307,7 @@ for syntax, recovery, size limits and compatibility.
 Open **Settings → AI providers** and choose a provider or tap **Add provider**.
 For **ChatGPT**, tap **Continue with ChatGPT** and allow plan usage in your
 system browser. Return to Scriflow and tap **Fetch models**, select your models
-and tap **Save**. Use **Manage usage** in chat to check limits. See
+and tap **Save**. Tap the chat title or model name and choose **Manage usage** to check limits. See
 [ChatGPT setup and sign-out](ai-chat.md#connect-a-chatgpt-plan).
 **OpenAI (API key)** uses separate API billing.
 
@@ -321,6 +321,10 @@ optional. Tap **Apply**, then **Save** to keep the changes. **Use fetched
 defaults** resets the form to its latest fetched values. Fetching again keeps
 your overrides. Thinking defaults to Automatic; unavailable specifications use
 provider defaults. The connection can also be saved before choosing a model.
+
+When a model supports reasoning levels, tap the effort beside the model name
+in the composer. Choose a tab to change the level or **Auto** to reset it.
+Scriflow remembers the choice for that model and provider profile.
 
 Tap **AI chats** on Home to see saved conversations. Search by title, provider
 or model. Use **Drafts** for unfinished messages. Tap **…** on a card to pin,

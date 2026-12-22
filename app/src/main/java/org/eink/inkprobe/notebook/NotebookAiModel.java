@@ -66,6 +66,14 @@ final class NotebookAiModel {
         if(value.equals("xhigh"))return "Extra high";
         return Character.toUpperCase(value.charAt(0))+value.substring(1);
     }
+    List<String> effortLabels(){
+        List<String> labels=new ArrayList<>();
+        labels.add(effortLabel(""));
+        for(String level:efforts)labels.add(effortLabel(level));
+        return labels;
+    }
+    int effortIndex(){return efforts.indexOf(effort)+1;}
+    String effortAt(int index){return index==0?"":efforts.get(index-1);}
     // The initial DeepSeek model can be used before fetching a catalog. Gemini's
     // model list typically reports only a thinking flag. Match exact official IDs
     // and endpoints, and give fetched levels and explicit local edits priority.

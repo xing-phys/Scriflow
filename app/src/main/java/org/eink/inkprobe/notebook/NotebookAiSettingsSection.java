@@ -218,9 +218,10 @@ final class NotebookAiSettingsSection {
                 divider(models);
                 LinearLayout row=new LinearLayout(activity);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                String detail=model.name.equals(model.id)?"Model settings":model.id;
+                String detail=account!=null&&!model.efforts.isEmpty()?"Effort · "+NotebookAiModel.effortLabel(model.effort)
+                    :model.name.equals(model.id)?"Model settings":model.id;
                 if(model.id.equals(defaultModel))detail+=" · Preferred";
-                View open=entry(model.name,detail,()->editModel(model));
+                View open=entry(model.name,detail,()->editModel(model,row));
                 open.setContentDescription("Settings for "+model.name);
                 row.addView(open,new LinearLayout.LayoutParams(0,dp(55),1));
                 NotebookIconButton remove=new NotebookIconButton(activity,NotebookIconDrawable.Icon.DELETE,"Remove model "+model.name);
@@ -422,8 +423,29 @@ final class NotebookAiSettingsSection {
             status.setText("Save to apply model changes.");
         }
 
-        private void editModel(NotebookAiModel model) {
+        private void editModel(NotebookAiModel model,View anchor) {
             if(pending!=null)return;
+            if(account!=null){
+                PopupMenu popup=new PopupMenu(activity,anchor);
+                Menu menu=popup.getMenu();
+                menu.add(0,0,0,"Prefer this model for new chats");
+                if(!model.efforts.isEmpty()){
+                    List<String> levels=model.effortLabels();
+                    for(int i=0;i<levels.size();i++)
+                        menu.add(1,i+1,i+1,"Effort · "+levels.get(i)).setCheckable(true).setChecked(i==model.effortIndex());
+                    menu.setGroupCheckable(1,true,true);
+                }
+                popup.setOnMenuItemClickListener(item->{
+                    if(pending!=null||selected.get(model.id)!=model)return true;
+                    if(item.getGroupId()==0)defaultModel=model.id;
+                    else selected.put(model.id,model.withEffort(model.effortAt(item.getItemId()-1)));
+                    renderModels();
+                    status.setText("Save to apply model changes.");
+                    return true;
+                });
+                popup.show();
+                return;
+            }
             showSecondary(new AlertDialog.Builder(activity).setTitle(model.name).setItems(
                 new String[]{"Model settings","Prefer this model for new chats"},(d,which)->{
                     if(which==1){defaultModel=model.id;renderModels();status.setText("Save to apply model changes.");}
@@ -436,13 +458,6 @@ final class NotebookAiSettingsSection {
 
         private void showModelSettings(NotebookAiModel selectedModel) {
             NotebookAiModel model=selectedModel.withDocumentedEfforts(profile.provider,endpoint());
-            if(account!=null){
-                showSecondary(NotebookAiModelDialog.effortPicker(activity,model,effort->{
-                    selected.put(model.id,model.withEffort(effort));
-                    status.setText("Save to apply model changes.");
-                }));
-                return;
-            }
             AlertDialog settings=NotebookAiModelDialog.show(activity,model,updated->{
                 selected.put(updated.id,updated);
                 renderModels();

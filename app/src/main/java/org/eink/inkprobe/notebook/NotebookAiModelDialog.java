@@ -20,16 +20,6 @@ final class NotebookAiModelDialog {
     private List<String> effortChoices=new ArrayList<>();
     private boolean filling;
     private final LinearLayout body;
-    static AlertDialog effortPicker(Activity activity,NotebookAiModel model,Consumer<String> select){
-        String[] labels=new String[model.efforts.size()+1];
-        labels[0]="Automatic";
-        for(int i=0;i<model.efforts.size();i++)labels[i+1]=NotebookAiModel.effortLabel(model.efforts.get(i));
-        return new AlertDialog.Builder(activity).setTitle("Reasoning effort · "+model.name)
-            .setSingleChoiceItems(labels,model.efforts.indexOf(model.effort)+1,(dialog,index)->{
-                dialog.dismiss();
-                select.accept(index==0?"":model.efforts.get(index-1));
-            }).setNegativeButton("Cancel",null).create();
-    }
     static AlertDialog show(Activity activity,NotebookAiModel model,Consumer<NotebookAiModel> apply){return new NotebookAiModelDialog(activity,model).show(apply);}
     private NotebookAiModelDialog(Activity activity,NotebookAiModel model){
         this.activity=activity;this.model=model;body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(12),0,dp(12),dp(8));

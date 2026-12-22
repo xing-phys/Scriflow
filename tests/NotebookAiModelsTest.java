@@ -34,6 +34,12 @@ public final class NotebookAiModelsTest {
         NotebookAiModel deep=deepseek();
         check(deep.context==65536&&deep.output==8192&&deep.vision==0&&deep.chat==1,"DeepSeek total context, output and modalities are read from live metadata");
         check(deep.efforts.equals(Arrays.asList("low","high","max")),"Provider effort ordering is retained");
+        check(deep.effortLabels().equals(Arrays.asList("Auto","Low","High","Max"))&&deep.effortIndex()==0,
+            "compact tabs start at Auto and keep the model's supported order");
+        for(int i=0;i<deep.effortLabels().size();i++)
+            check(deep.withEffort(deep.effortAt(i)).effortIndex()==i,"each tab selects the matching wire value");
+        fails(IndexOutOfBoundsException.class,()->deep.effortAt(-1));
+        fails(IndexOutOfBoundsException.class,()->deep.effortAt(4));
         NotebookAiModel gemini=NotebookAiModel.provider(NotebookAiConfig.Provider.GEMINI,json("{\"name\":\"models/gemini-example\",\"displayName\":\"Example\",\"inputTokenLimit\":1048576,\"outputTokenLimit\":65536,\"thinking\":true,\"supportedGenerationMethods\":[\"generateContent\"]}"));
         check(gemini.id.equals("gemini-example")&&gemini.input==1048576&&gemini.output==65536&&gemini.chat==1,"Native Gemini model metadata is usable with its chat-compatible ID");
         check(gemini.efforts.isEmpty(),"A thinking boolean does not invent supported effort levels");

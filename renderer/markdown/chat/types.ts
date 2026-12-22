@@ -23,9 +23,15 @@ export type Branch = {
   ids: number[]
 }
 
+export type Effort = {
+  levels: string[]
+  selected: number
+  modelRevision: number
+}
+
 export type Session = {
   model: string
-  effort?: string
+  effort?: Effort
   provider: string
   draft: Draft
   files: Attachment[]
@@ -59,6 +65,7 @@ export type Action = {
   start?: number
   end?: number
   index?: number
+  modelRevision?: number
   pathRevision?: number
   focused?: boolean
   keyboardBounds?: number[]

@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.0-alpha.3 — Compact AI composer (2026-12-22)
+
+- Tap the effort beside the model to open a small strip of tabs. The selected level is highlighted. Choose a level or tap outside to close the strip.
+- ChatGPT's composer has the same one-line toolbar as the other providers. Open the model selector to see plan details. **Manage usage** is available there and in the chat title menu. The speech prompt identifies the DeepSeek account that will be charged.
+- ARM64 · Android versionCode 200. [AI chat guide](docs/ai-chat.md#choose-reasoning-effort)
+
 ## 0.58.0-alpha.2 — Voice and reasoning controls (2026-12-22)
 
 - In ChatGPT chats, tap the microphone to dictate or the speaker under a reply to hear it. Scriflow asks before sharing audio or reply text with DeepSeek and using its API balance. Without a key, either button opens setup.

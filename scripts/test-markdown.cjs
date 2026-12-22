@@ -233,7 +233,8 @@ $$e^{i\pi}+1=0$$`);
     let revision = 0;
     const history = [];
     const state = {
-      model:'DeepSeek Flash', provider:'DeepSeek', effort:'Auto',
+      model:'DeepSeek Flash', provider:'DeepSeek',
+      effort:{levels:['Auto','Low','High','Max'],selected:0,modelRevision:1},
       draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'', streamEvidence:'', webSearch:false,
       sendMode:'send', ready:true, drafting:true, onlineTools:true, toolBusy:false, voice:'idle',
       seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240,
@@ -251,7 +252,18 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForSelector(selector('Dictate')+' svg');
     assert(await page.$(selector('Reasoning effort, Auto')));
     await page.click('.effort-picker');
-    await sent('effort', {text:'', revision:0});
+    await page.waitForSelector('.effort-options');
+    assert.deepEqual(await page.$$eval('.effort-options button',buttons=>buttons.map(b=>b.textContent)),state.effort.levels);
+    assert.equal(await page.$eval('.effort-options [aria-pressed="true"]',b=>b.innerText),'Auto');
+    assert(!await page.evaluate(()=>chatActions.some(a=>a.action==='effort')),'Opening tabs does not change effort');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.effort-options',{hidden:true});
+    await page.click('.effort-picker');
+    await page.click('.effort-options button:nth-child(3)');
+    await sent('effort', {text:'', revision:0, index:2, modelRevision:1});
+    await show('chat-effort-high',{effort:{...state.effort,selected:2,modelRevision:2}});
+    await page.waitForSelector(selector('Reasoning effort, High'));
+    assert.equal(await page.$('.effort-options'),null);
     assert(await page.$(selector('Add attachments')+' svg'));
     assert(await page.$(selector('Web search')+' svg'));
     assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
@@ -308,7 +320,8 @@ $$e^{i\pi}+1=0$$`);
     await page.keyboard.up('Control');
     await sent('send', {text:'Dictated text plus a note', revision:1});
     await page.click('.effort-picker');
-    await sent('effort', {text:'Dictated text plus a note', revision:1});
+    await page.click('.effort-options button:first-child');
+    await sent('effort', {text:'Dictated text plus a note', revision:1,index:0,modelRevision:2});
     await page.click('.model-picker');
     await sent('model', {text:'Dictated text plus a note'});
 
@@ -317,7 +330,8 @@ $$e^{i\pi}+1=0$$`);
       evidence:'Web search · DeepSeek\nhttps://example.org/paper',
     }), turn(2,'assistant',sample,{origin:'Custom · model-a',evidence:'Cited sources\nhttps://example.org/paper'}));
     await show('chat-rich', {
-      status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom', effort:'Extra high',
+      status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom',
+      effort:{levels:['Auto','None','Minimal','Low','Medium','High','Extra high','Max','Ultra'],selected:6,modelRevision:3},
     });
     await page.waitForSelector('.assistant-content mjx-container', {timeout:60000});
     await page.waitForSelector('.assistant-content .md-diagram svg', {timeout:60000});
@@ -351,19 +365,31 @@ $$e^{i\pi}+1=0$$`);
     assert(await page.evaluate(() => {
       const composer = document.querySelector('.composer').getBoundingClientRect();
       if (composer.left > 13 || Math.abs(composer.left - (innerWidth - composer.right)) > 1) return false;
+      if (document.querySelector('.composer-actions').offsetHeight > 44) return false;
       return Array.from(document.querySelectorAll('.composer-actions button')).every(button => {
         const box = button.getBoundingClientRect();
         return box.left >= composer.left && box.right <= composer.right && box.bottom <= innerHeight;
       }) && document.documentElement.scrollWidth <= innerWidth;
     }), 'The narrow composer uses balanced insets and keeps every icon in the pane');
     await page.screenshot({path:path.join(output,'ai-chat-preview.png')});
+    await page.tap('.effort-picker');
+    await page.waitForSelector('.effort-options');
+    assert(await page.evaluate(()=>{
+      const strip=document.querySelector('.effort-options').getBoundingClientRect();
+      return strip.left>=0 && strip.top>=0 && strip.right<=innerWidth &&
+        strip.bottom<=document.querySelector('.composer').getBoundingClientRect().top;
+    }), 'A long set of choices wraps within the narrow pane');
+    await page.touchscreen.tap(120,15);
+    await page.waitForSelector('.effort-options',{hidden:true});
+    await page.click('.effort-picker');
     history.length=0;
     await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined});
     await page.waitForSelector('.welcome');
     assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
     assert.equal(await page.$('.effort-picker'), null, 'A model with no effort levels has no selector');
     assert(await page.$(selector('Add attachments')), 'Basic chat keeps notebook attachments');
-    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false,effort:'High'});
+    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false,
+      effort:{levels:['Auto','Low','Medium','High','Extra high'],selected:3,modelRevision:4}});
     await page.waitForSelector(selector('ChatGPT web search'));
     assert(await page.$(selector('Reasoning effort, High')));
     await page.evaluate(()=>{window.chatActions=[];});
@@ -374,11 +400,9 @@ $$e^{i\pi}+1=0$$`);
     assert.equal(await page.$$eval('.attachment-options button', buttons=>buttons.length),1,
       'Speech setup does not enable unrelated tools without a key');
     await page.click('.dismiss-menu');
-    assert.equal(await page.$eval('.chatgpt-plan span',n=>n.textContent),'Using ChatGPT plan');
+    assert.equal(await page.$('.chatgpt-plan, .voice-provider'),null,'Billing has no permanent composer row');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
-      document.querySelector('.chatgpt-plan button').getBoundingClientRect().right<=innerWidth));
-    await page.click('.chatgpt-plan button');
-    await sent('manage-usage');
+      document.querySelector('.composer').offsetHeight<=92));
     await page.evaluate(()=>{window.chatActions=[];});
     await page.click(selector('ChatGPT web search'));
     await sent('toggle-search');
@@ -397,24 +421,41 @@ $$e^{i\pi}+1=0$$`);
     await sent('dictate',{revision:2});
     await page.click(selector('Read aloud with DeepSeek'));
     await sent('speak',{index:1,pathRevision:revision});
-    await page.click(selector('Reasoning effort, High'));
-    await sent('effort',{revision:2});
-    assert.equal(await page.$eval('.voice-provider',el=>el.innerText),'Voice via DeepSeek');
-    await page.evaluate(()=>document.fonts.ready);
+    await page.evaluate(()=>{document.activeElement.blur();return document.fonts.ready});
     await page.screenshot({path:path.join(output,'chatgpt-preview.png')});
+    const composerHeight=await page.$eval('.composer',form=>form.offsetHeight);
+    await page.tap(selector('Reasoning effort, High'));
+    await page.waitForSelector('.effort-options');
+    assert.equal(await page.$eval('.composer',form=>form.offsetHeight),composerHeight,'Tabs do not reflow the draft or messages');
+    assert((await page.$eval('.effort-options',strip=>strip.offsetHeight))<=44,'Five options fit one compact strip');
+    assert(await page.evaluate(()=>document.querySelector('.effort-options').getBoundingClientRect().bottom <=
+      document.querySelector('.composer').getBoundingClientRect().top),'Floating tabs keep the draft readable');
+    assert.equal(await page.$eval('.effort-options [aria-pressed=true]',b=>b.textContent),'High');
+    await page.screenshot({path:path.join(output,'chatgpt-effort-tabs.png')});
+    await page.setViewport({width:700,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    await page.waitForFunction(()=>{
+      const strip=document.querySelector('.effort-options').getBoundingClientRect();
+      const tools=document.querySelector('.composer-right').getBoundingClientRect();
+      const trigger=document.querySelector('.effort-picker').getBoundingClientRect();
+      return strip.left===trigger.left && strip.right<tools.left && strip.top<=trigger.top && strip.bottom>=trigger.bottom;
+    },{timeout:5000});
+    await page.screenshot({path:path.join(output,'chatgpt-effort-inline.png')});
+    await page.tap('.effort-options button:nth-child(3)');
+    await sent('effort',{index:2,modelRevision:4,revision:2});
+    await page.setViewport({width:455,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     await show('chatgpt-speaking',{speaking:1});
     await page.waitForSelector(selector('Stop audio'));
     await page.click(selector('Stop audio'));
     await sent('speak',{index:1,pathRevision:revision});
     await show('chatgpt-finished',{speaking:-1,onlineTools:false});
-    await show('chatgpt-limit',{status:'ChatGPT plan or app limit reached. Open Manage usage to review limits.'});
+    await show('chatgpt-limit',{status:'ChatGPT plan or app limit reached. Tap the chat title → Manage usage.'});
     await page.waitForSelector('.session-status');
-    assert(await page.$('.chatgpt-plan button'));
+    assert(await page.$(selector('Reasoning effort, High')));
     await show('chatgpt-offline',{planActive:false});
     await page.waitForFunction(()=>!document.querySelector('.search-toggle'));
     history.length=0;
     await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:'',effort:undefined});
-    await page.waitForFunction(()=>!document.querySelector('.chatgpt-plan'));
+    await page.waitForFunction(()=>!document.querySelector('.effort-picker'));
     assert.equal(await page.$('.effort-picker, .voice-button'),null);
     history.push(turn(6,'user','Test'),turn(7,'assistant',
       '<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'));
