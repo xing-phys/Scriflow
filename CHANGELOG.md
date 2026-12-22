@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.1-beta.1 — alphaXiv, browser and dialog updates (2026-12-22)
+
+- Manage paper folders from the bookmark menu. The overview shows the folder name or count. Sort compact library grids or lists by date added, title or publication date.
+- Create floating notes for a paper and reopen them from Recent. Paper notes stay separate from the main Notebooks library.
+- Scriflow opens web links internally and can be selected as the Android default browser.
+- ChatGPT sign-in opens only Scriflow Browser. The browser shares the app’s security context. Live sign-in on the tablet remains unverified and may fail. Authorization and callback URLs are omitted from browsing history.
+- White surfaces and black outlines distinguish dialog buttons from unframed selection rows, including in Settings.
+- ARM64 · Android versionCode 203.
+
 ## 0.58.0-rc.1 — ChatGPT and reasoning controls (2026-12-22)
 
 - Connect an eligible ChatGPT plan in **Settings → AI providers**. Choose a model, ask questions, and use web search where supported.
