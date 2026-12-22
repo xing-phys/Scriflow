@@ -18,7 +18,7 @@ public final class NotebookLibrary {
         NotebookUnavailableException(String message) { super(message); }
     }
 
-    private static final int OPEN = 1, CREATE = 2, RENAME = 3;
+    private static final int OPEN = 1, METADATA = 2;
     private final File directory;
     private final NotebookCatalog catalog;
     private final Map<Integer, NotebookBook> books = new HashMap<>();
@@ -34,6 +34,7 @@ public final class NotebookLibrary {
         final int kind, selected;
         final List<NotebookCatalog.Entry> entries;
         List<NotebookCatalog.Folder> folders;
+        int created;
         NotebookPaperSize paperSize;
         NotebookBook book;
         boolean ownsDirectory;
@@ -120,16 +121,35 @@ public final class NotebookLibrary {
     }
 
     public void createNotebook(String name, NotebookPaperSize paperSize, int folderId) throws IOException {
+        create(name, paperSize, folderId, false);
+    }
+
+    /** Only the private download catalog uses the owning PDF's ID as a folder ID.
+     * Publish the association with the blank page, without switching the active editor. */
+    void createPaperNote(int owner, String name, NotebookPaperSize paperSize) throws IOException {
+        create(name, paperSize, owner, true);
+    }
+
+    private void create(String name, NotebookPaperSize paperSize, int folderId, boolean paperNote) throws IOException {
         execute(() -> {
             requireCatalog(); requireWritable();
             int id = state.availableId();
             if (id == 0) throw new IOException("Notebook library is full. Permanently delete a notebook from Trash to free space.");
-            if (folderId != 0) folderIndex(folderId);
+            if (paperNote) {
+                requireDownload(folderId);
+                if (notebookId() != folderId && state.entries.get(notebookId() - 1).folderId != folderId)
+                    throw new NotebookUnavailableException("The active paper changed.");
+            } else if (folderId != 0) folderIndex(folderId);
             List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
             NotebookCatalog.Entry entry = new NotebookCatalog.Entry(id, name, folderId, NotebookCatalog.ACTIVE);
             if (id <= entries.size()) entries.set(id - 1, entry); else entries.add(entry);
             books.remove(id);
-            pending = new Pending(CREATE, entries, id);
+            pending = paperNote ? new Pending(METADATA, entries, state.selectedId) : new Pending(OPEN, entries, id);
+            if (paperNote && NotebookFolders.find(state.folders, folderId) == null) {
+                pending.folders = new ArrayList<>(state.folders);
+                pending.folders.add(new NotebookCatalog.Folder(folderId, "Paper " + folderId));
+            }
+            pending.created = id;
             pending.paperSize = paperSize;
             finishPending();
         });
@@ -150,7 +170,7 @@ public final class NotebookLibrary {
             requireActive(id);
             List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
             entries.set(id - 1, entries.get(id - 1).renamed(name));
-            pending = new Pending(RENAME, entries, state.selectedId);
+            pending = new Pending(METADATA, entries, state.selectedId);
             finishPending();
         });
     }
@@ -249,14 +269,25 @@ public final class NotebookLibrary {
         });
     }
 
-    /** The private download catalog has no Trash UI. Record the purge before removing the files. */
+    private void requireDownload(int id) throws IOException {
+        requireId(id);
+        requireActive(id);
+        if (id == 1 || state.entries.get(id - 1).folderId != 0)
+            throw new NotebookUnavailableException("Select a downloaded paper.");
+    }
+
+    /** Record a single purge for the PDF and all of its notes before deleting any files. */
     void deleteDownload(int id) throws IOException {
         execute(() -> {
-            requireCatalog(); requireWritable(); requireId(id); requireActive(id);
-            if (id == 1) throw new IOException("Cannot delete the catalog root");
+            requireCatalog(); requireWritable(); requireDownload(id);
             List<NotebookCatalog.Entry> entries = new ArrayList<>(state.entries);
-            entries.set(id - 1, entries.get(id - 1).withStatus(NotebookCatalog.PURGING));
-            saveMetadata(entries, state.folders);
+            for (NotebookCatalog.Entry entry : state.entries) {
+                if (entry.id == id || entry.folderId == id)
+                    entries.set(entry.id - 1, entry.moved(0).withStatus(NotebookCatalog.PURGING));
+            }
+            List<NotebookCatalog.Folder> folders = new ArrayList<>(state.folders);
+            folders.removeIf(folder -> folder.id == id);
+            saveMetadata(entries, folders);
             finishPurges();
         });
     }
@@ -342,7 +373,7 @@ public final class NotebookLibrary {
         int selected = state.selectedId;
         if (entries.get(selected - 1).status != NotebookCatalog.ACTIVE)
             for (NotebookCatalog.Entry entry : entries) if (entry.status == NotebookCatalog.ACTIVE) { selected = entry.id; break; }
-        pending = new Pending(RENAME, entries, selected); pending.folders = new ArrayList<>(folders);
+        pending = new Pending(METADATA, entries, selected); pending.folders = new ArrayList<>(folders);
         finishPending();
     }
 
@@ -523,8 +554,8 @@ public final class NotebookLibrary {
         catalog.sync();
         durable = disk;
         if (book != null) book.retry();
-        if (next.kind == CREATE) prepareNew(next);
-        if (next.kind != RENAME) {
+        if (next.created != 0) prepareNew(next);
+        if (next.kind != METADATA) {
             if (next.selected > 1) requirePageFiles(next.selected);
             if (next.book == null) next.book = bookFor(next.selected);
             if (next.book.error() == null) next.book.load(); else next.book.retry();
@@ -538,14 +569,14 @@ public final class NotebookLibrary {
         catalog.sync();
         state = durable = saved;
         attemptedEntries = null; attemptedSelection = 0;
-        if (next.kind != RENAME) { book = next.book; bookId = next.selected; }
+        if (next.kind != METADATA) { book = next.book; bookId = next.selected; }
         else if (book != null && state.entries.get(bookId - 1).status != NotebookCatalog.ACTIVE) { book = null; bookId = 0; }
         pending = null;
     }
 
     private void prepareNew(Pending next) throws IOException {
         if (next.book != null) return;
-        File target = bookDirectory(next.selected);
+        File target = bookDirectory(next.created);
         if (!next.ownsDirectory) {
             String[] contents = target.list();
             if (target.exists() && (!target.isDirectory() || contents == null)) {
@@ -559,7 +590,7 @@ public final class NotebookLibrary {
                         throw new IOException("An unexpected unlisted notebook exists; files were preserved.");
                     }
                 }
-                requirePageFiles(next.selected);
+                requirePageFiles(next.created);
                 NotebookPage candidate = new NotebookStore(target).load();
                 if (candidate.isInitialized() != (next.paperSize != null)
                         || !java.util.Objects.equals(candidate.paperSize, next.paperSize)

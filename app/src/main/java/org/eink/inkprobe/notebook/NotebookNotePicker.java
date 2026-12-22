@@ -48,6 +48,15 @@ final class NotebookNotePicker {
         render();
     }
     AlertDialog dialog() { return dialog; }
+
+    AlertDialog paperNotes() {
+        location.setVisibility(View.GONE);
+        content.removeAllViews();
+        add("New blank note", NotebookIconDrawable.Icon.PLUS, () -> { selected.accept(0); dialog.dismiss(); });
+        for (NotebookCatalog.Entry entry : entries) addNote(entry);
+        resize(entries.size() + 1);
+        return dialog;
+    }
     private void up() {
         NotebookCatalog.Folder current = NotebookFolders.find(folders, folder);
         if (current != null) { folder = current.parentId; render(); }
@@ -60,9 +69,15 @@ final class NotebookNotePicker {
             add(item.name + "  ›", NotebookIconDrawable.Icon.FOLDER, () -> { folder = item.id; render(); }); count++;
         }
         for (NotebookCatalog.Entry entry : entries) if (entry.folderId == folder) {
-            add(entry.name, NotebookIconDrawable.Icon.PAPER_LINED, () -> { selected.accept(entry.id); dialog.dismiss(); }); count++;
+            addNote(entry); count++;
         }
         if (count == 0) { TextView empty = label("No available notes in this folder", 13); content.addView(empty); }
+        resize(count);
+    }
+    private void addNote(NotebookCatalog.Entry entry) {
+        add(entry.name, NotebookIconDrawable.Icon.PAPER_LINED, () -> { selected.accept(entry.id); dialog.dismiss(); });
+    }
+    private void resize(int count) {
         android.view.ViewGroup.LayoutParams size = scroll.getLayoutParams();
         size.height = dp(Math.min(240, Math.max(42, count * 42 + 4))); scroll.setLayoutParams(size);
     }

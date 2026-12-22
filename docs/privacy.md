@@ -26,9 +26,10 @@ for titles, authors and abstracts. Visible feed and library cards can request a 
 `thumbnails.assets.alphaxiv.org` without the MCP key. These images are cached in memory.
 Recent renders previews locally from your downloads. Scriflow requests library entries from
 arXiv only when you ask for a public PDF or abstract. Lists and extracted text are held in memory. Downloaded papers, their IDs,
-reading positions and annotations live in a separate app-private catalog on the tablet. **Recent**
+reading positions, annotations and attached notes live in a separate app-private catalog on the tablet. **Recent**
 opens locally and remains available if you replace or remove the key, including when you switch accounts.
-Delete a download in **Recent** to remove the PDF and its local annotations. This leaves cloud folders intact.
+Deleting a download in **Recent** removes the PDF, its local annotations and its attached notes.
+This leaves cloud folders intact.
 Use **alphaXiv → Connection settings → Remove key** to disconnect. Revoke the key in alphaXiv settings
 to invalidate it.
 

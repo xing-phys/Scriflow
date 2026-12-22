@@ -72,6 +72,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private View workspaceBackground;
     private NotebookDocumentWindows documentWindows;
     private final NotebookWorkspace workspace = new NotebookWorkspace();
+    private String workspaceKey = "noteWindows";
     private final Map<NotebookWorkspace.Pane, NotebookCompanion> noteWindows = new LinkedHashMap<>();
     private NotebookWorkspace.Pane frontNote;
     private long windowStackRevision;
@@ -736,6 +737,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void openCanvas(NotebookPage loaded) {
+        if (this instanceof NotebookAlphaXivReaderActivity) restorePaperWindows();
         ensureWorkspace();
         if (this instanceof NotebookAlphaXivReaderActivity && getIntent().hasExtra(NotebookAlphaXivReaderActivity.PDF_PAGE)) {
             int source = getIntent().getIntExtra(NotebookAlphaXivReaderActivity.PDF_PAGE, 0);
@@ -3256,8 +3258,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 for (NotebookWorkspace.Pane pane : workspace.panes()) pane.collapsed = true;
                 independentEditorId = viewNotebookId = 0;
             }
+        } else if (this instanceof NotebookAlphaXivReaderActivity) {
+            restorePaperWindows();
         } else {
-            String saved = preferences.getString("noteWindows", null);
+            String saved = preferences.getString(workspaceKey, null);
             workspace.restore(saved);
             if (saved == null) {
                 // Migrate the original two-note layout without changing either note's placement.
@@ -3289,6 +3293,31 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         workspaceArea.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (active && (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)) layoutWorkspace();
         });
+    }
+
+    /** A reused download slot must never bring back another paper's note windows. */
+    private void restorePaperWindows() {
+        int owner = session.paperId();
+        if (owner == 0) return; // The session may still be loading after process recreation.
+        String key = "paperWindows." + owner + "." + session.notebookGeneration(owner);
+        if (key.equals(workspaceKey)) return;
+        workspaceKey = key;
+        workspace.restore(getPreferences(MODE_PRIVATE).getString(key, null));
+        discardReplacedPanes();
+        for (NotebookWorkspace.Pane pane : new ArrayList<>(workspace.panes()))
+            if (notebookName(pane.notebookId) == null) workspace.close(pane);
+        NotebookWorkspace.Pane pdf = workspace.find(owner);
+        if (pdf == null) pdf = addWorkspacePane(owner, NotebookWorkspace.Position.FLOATING);
+        if (session.notebookId() == owner) { workspace.makeBase(pdf); pdf.collapsed = false; }
+        int requested = getIntent().getIntExtra(NotebookAlphaXivReaderActivity.NOTE_ID, 0);
+        getIntent().removeExtra(NotebookAlphaXivReaderActivity.NOTE_ID);
+        if (requested > 0 && requested != owner && notebookName(requested) != null) {
+            NotebookWorkspace.Pane note = workspace.find(requested);
+            if (note == null) note = addWorkspacePane(requested, NotebookWorkspace.Position.FLOATING);
+            workspace.place(note, NotebookWorkspace.Position.FLOATING);
+            note.collapsed = false;
+            whenReady = () -> activatePane(workspace.find(requested), null);
+        }
     }
 
     private void initializeIndependentWorkspace() {
@@ -3334,7 +3363,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void saveWorkspace() {
-        if (!independentAi) getPreferences(MODE_PRIVATE).edit().putString("noteWindows", workspace.encode()).apply();
+        if (!independentAi) getPreferences(MODE_PRIVATE).edit().putString(workspaceKey, workspace.encode()).apply();
         if (isBrowserWorkspace() && browserNotes != null && browserNotes.owns(browserNotesOwner)) {
             NotebookBrowserNotes.Snapshot saved = browserNotes.save(browserNotesOwner, workspace.encode(), independentEditorId);
             if (saved.revision != browserNotesRevision) {
@@ -3676,22 +3705,70 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         List<NotebookCatalog.Entry> choices = new ArrayList<>();
         for (NotebookCatalog.Entry entry : session.entries())
             if (entry.status == NotebookCatalog.ACTIVE && workspace.find(entry.id) == null) choices.add(entry);
-        if (choices.isEmpty()) { Toast.makeText(this, "Create another note in the library first", Toast.LENGTH_LONG).show(); return; }
+        boolean paper = this instanceof NotebookAlphaXivReaderActivity;
+        if (choices.isEmpty()) {
+            if (paper) newPaperNote();
+            else Toast.makeText(this, "Create another note in the library first", Toast.LENGTH_LONG).show();
+            return;
+        }
         pauseForEdit(); final int[] choice = {-1};
-        AlertDialog dialog = new NotebookNotePicker(this, floating ? "Open floating note" : "Open another note",
-            session.folders(), choices, id -> choice[0] = id).dialog();
+        NotebookNotePicker picker = new NotebookNotePicker(this,
+            paper ? "Notes for this paper" : floating ? "Open floating note" : "Open another note",
+            session.folders(), choices, id -> choice[0] = id);
+        AlertDialog dialog = paper ? picker.paperNotes() : picker.dialog();
         viewMenu = dialog;
         dialog.setOnDismissListener(closed -> {
             viewMenu = null; if (!active) return;
             resumeThen(() -> {
                 if (choice[0] < 0) return;
                 int id = choice[0];
-                if (floating) changeWorkspace(() -> { addWorkspacePane(id, NotebookWorkspace.Position.FLOATING); session.markOpened(id); });
+                if (paper && id == 0) newPaperNote();
+                else if (paper) openPaperNote(id);
+                else if (floating) changeWorkspace(() -> { addWorkspacePane(id, NotebookWorkspace.Position.FLOATING); session.markOpened(id); });
                 else chooseCompanionPosition(id);
             });
         });
         showNoteDialog(dialog);
         roundNotePicker(dialog);
+    }
+
+    private void openPaperNote(int id) {
+        if (!canEdit() || notebookName(id) == null || workspace.find(id) != null) return;
+        NotebookWorkspace.Pane note = addWorkspacePane(id, NotebookWorkspace.Position.FLOATING);
+        saveWorkspace();
+        activatePane(note, null);
+    }
+
+    private void newPaperNote() {
+        if (!canEdit()) return;
+        pauseForEdit();
+        int request = generation;
+        NotebookNewNote form = new NotebookNewNote(this, "New note for this paper", null);
+        viewMenu = form.dialog;
+        form.dialog.setOnDismissListener(closed -> {
+            if (viewMenu != closed) return;
+            viewMenu = null;
+            if (active && request == generation) resumeThen(() -> {});
+        });
+        showStaticDialog(form.dialog);
+        form.onCreate((name, size) -> {
+            viewMenu = null;
+            form.dialog.dismiss();
+            if (!active || request != generation) return;
+            int id = session.availableNotebookId();
+            session.createPaperNote(id, name, size, (page, error) -> {
+                if (!active || request != generation) return;
+                if (error != null) {
+                    if (session.error() != null) showError(error);
+                    else {
+                        Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                        resumeThen(() -> {});
+                    }
+                    return;
+                }
+                resumeThen(() -> openPaperNote(id));
+            });
+        });
     }
 
     private void chooseCompanionPosition(int notebook) {
@@ -4347,13 +4424,13 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             + "\n\nThe outline icon opens the table of contents at the current heading, shown in bold, with other branches collapsed. Use the arrows to fold nested headings; hold a heading or tap Edit headings to change it. Tap PDF links with one finger; writing with the stylus keeps annotating. Previous-view and next-view arrows appear at the lower right when available, or beside a floating note's minimize control. They restore your page, position and zoom after a link, outline or page-overview jump, including after screen rotation."
             + "\n\nTap the selected Pen icon to open a small width slider. Slide the point and release to apply. The slider stays open for further adjustments; start writing, tap outside, or press Back to close. Current thickness: " + NotebookPenConfig.label(penWidth) + ". The small line below the pencil previews its width. Settings offers fixed width on the page (default) or fixed width on the screen while writing. Existing strokes keep their captured shape in either mode."
             + "\n\nExport PDF saves all pages in this notebook, including their paper backgrounds and handwriting.";
-        if (this instanceof NotebookAlphaXivReaderActivity)
+        if (this instanceof NotebookAlphaXivReaderActivity && session.pdfSource() != null)
             message = "Tap Search above to find relevant PDF pages with alphaXiv. Press Back to return to alphaXiv.\n\n"
                 + message.replace("Tap the notebook name to return to the bookshelf. ", "");
         final boolean[] leavingInfo = {false};
         LinearLayout title = NotebookUi.dialogTitle(this, "This page");
         final AlertDialog[] owner = {null};
-        if (this instanceof NotebookAlphaXivReaderActivity) {
+        if (this instanceof NotebookAlphaXivReaderActivity && session.pdfSource() != null) {
             NotebookUi.titleAction(title, NotebookIconDrawable.Icon.SEARCH, "Search PDF with alphaXiv", () -> {
                 leavingInfo[0] = true;
                 owner[0].dismiss();

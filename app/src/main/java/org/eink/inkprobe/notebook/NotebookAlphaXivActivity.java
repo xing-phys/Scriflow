@@ -66,7 +66,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     private int generation;
     private NotebookPdfImport importing;
     private boolean opening, resumed, writing, returning, readingText;
-    private int targetPage;
+    private int targetPage, targetNote;
     private int ready;
     private long readyGeneration;
 
@@ -719,13 +719,36 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         space(title, ui.dp(3));
         title.addView(ui.muted(java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
             java.text.DateFormat.SHORT).format(new java.util.Date(copy.opened))));
+        if (!copy.notes.isEmpty()) {
+            android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+            LinearLayout notes = ui.row();
+            scroll.addView(notes);
+            for (Map.Entry<Integer, String> note : copy.notes.entrySet()) {
+                TextView chip = ui.text(note.getValue(), 13);
+                chip.setSingleLine(true);
+                chip.setMaxWidth(ui.dp(184));
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setBackground(ui.surface(NotebookAlphaXivUi.TINT, NotebookAlphaXivUi.BORDER, 10));
+                chip.setCompoundDrawablesRelative(ui.symbol(Icon.NOTES, 16), null, null, null);
+                chip.setCompoundDrawablePadding(ui.dp(6));
+                chip.setPaddingRelative(ui.dp(10), 0, ui.dp(10), 0);
+                chip.setContentDescription("Open floating note " + note.getValue());
+                chip.setTooltipText(note.getValue());
+                chip.setOnClickListener(v -> openPdf(item, 0, note.getKey()));
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, ui.dp(36));
+                size.setMarginEnd(ui.dp(6));
+                notes.addView(chip, size);
+            }
+            space(title, ui.dp(4));
+            title.addView(scroll);
+        }
         line.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         line.addView(ui.action(Icon.INFORMATION, "Paper details and search", () -> {
             if (!locked()) { cancel(); showPaper(item); }
         }));
         line.addView(ui.action(Icon.DELETE, "Delete local PDF", () ->
             confirm("Delete this download?", "“" + item.label()
-                + "” and all its local annotations will be permanently deleted from this device. Your alphaXiv library will stay unchanged.",
+                + "”, its annotations and all attached notes will be permanently deleted from this device. Your alphaXiv library will stay unchanged.",
                 "Delete locally", () -> {
                     opening = true;
                     status("Deleting local PDF…");
@@ -762,9 +785,14 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     }
 
     private void openPdf(Paper item, int sourcePage) {
+        openPdf(item, sourcePage, 0);
+    }
+
+    private void openPdf(Paper item, int sourcePage, int noteId) {
         if (locked() || !item.arxiv()) return;
         cancel();
         targetPage = sourcePage;
+        targetNote = noteId;
         Copy copy = downloads.get(item.id);
         if (copy == null) { download(item); return; }
         opening = true;
@@ -820,6 +848,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         returning = true;
         Intent reader = new Intent(this, NotebookAlphaXivReaderActivity.class)
             .putExtra(NotebookDesktopTasks.SHELF_PARENT, getComponentName().getClassName());
+        if (targetNote > 0) reader.putExtra(NotebookAlphaXivReaderActivity.NOTE_ID, targetNote);
         if (targetPage > 0) reader.putExtra(NotebookAlphaXivReaderActivity.PDF_PAGE, targetPage);
         startActivity(reader);
         overridePendingTransition(0, 0);

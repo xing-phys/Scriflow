@@ -26,8 +26,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
-import android.widget.ArrayAdapter;
-import android.widget.AdapterView;
 import android.widget.TextView;
 import android.widget.CheckBox;
 import android.widget.Toast;
@@ -860,97 +858,18 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         busy = true;
         final int request = generation;
         final boolean[] submitted = {false};
-        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(8), dp(24), dp(8));
-        EditText name = textField("Notebook name", restored == null ? "" : restored.getString("name", ""));
-        content.addView(name, new LinearLayout.LayoutParams(-1, dp(38)));
-        content.addView(label("Page size", 13));
-        Spinner sizes = new Spinner(this); sizes.setBackgroundColor(Color.WHITE);
-        String[] labels = new String[NotebookPaperSize.PRESETS.size() + 1];
-        for (int i = 0; i < NotebookPaperSize.PRESETS.size(); i++) {
-            NotebookPaperSize size = NotebookPaperSize.PRESETS.get(i);
-            labels[i] = size.name + " · " + dimension(size.widthMm) + " × " + dimension(size.heightMm) + " mm";
-        }
-        labels[labels.length - 1] = "Custom size";
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); sizes.setAdapter(adapter);
-        sizes.setContentDescription("Page size");
-        content.addView(sizes, new LinearLayout.LayoutParams(-1, dp(38)));
-        LinearLayout dimensions = new LinearLayout(this);
-        LinearLayout widthColumn = new LinearLayout(this); widthColumn.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout heightColumn = new LinearLayout(this); heightColumn.setOrientation(LinearLayout.VERTICAL);
-        widthColumn.addView(label("Width (mm)", 13)); heightColumn.addView(label("Height (mm)", 13));
-        EditText width = textField("Width in millimetres", restored == null ? "148" : restored.getString("width", "148"));
-        EditText height = textField("Height in millimetres", restored == null ? "210" : restored.getString("height", "210"));
-        width.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        height.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        widthColumn.addView(width, new LinearLayout.LayoutParams(-1, dp(38)));
-        heightColumn.addView(height, new LinearLayout.LayoutParams(-1, dp(38)));
-        dimensions.addView(widthColumn, new LinearLayout.LayoutParams(0, -2, 1));
-        dimensions.addView(heightColumn, new LinearLayout.LayoutParams(0, -2, 1));
-        content.addView(dimensions);
-        TextView hint = label("Custom sizes: 20–1000 mm per side. Paper size also sets the PDF page size.", 14);
-        hint.setPadding(0, dp(8), 0, 0); content.addView(hint);
-        sizes.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                boolean custom = position == NotebookPaperSize.PRESETS.size();
-                if (!custom) {
-                    NotebookPaperSize size = NotebookPaperSize.PRESETS.get(position);
-                    width.setText(dimension(size.widthMm)); height.setText(dimension(size.heightMm));
-                }
-                width.setEnabled(custom); height.setEnabled(custom);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
-        });
-        if (restored != null) sizes.setSelection(Math.max(0, Math.min(labels.length - 1, restored.getInt("size", 0))));
-        draftKind = "create"; draftName = name; draftSizes = sizes; draftWidth = width; draftHeight = height;
-        ScrollView scroll = new ScrollView(this); scroll.setBackgroundColor(Color.WHITE); scroll.addView(content);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("New notebook").setView(scroll)
-            .setNegativeButton("Cancel", null).setPositiveButton("Create", null).create();
+        NotebookNewNote form = new NotebookNewNote(this, "New notebook", restored);
+        draftKind = "create"; draftName = form.name; draftSizes = form.sizes; draftWidth = form.width; draftHeight = form.height;
+        AlertDialog dialog = form.dialog;
         dialog.setOnDismissListener(ignored -> {
             if (!submitted[0] && active && request == generation) busy = false;
             if (active) { dialogDraft = null; clearDraftFields(); }
         });
         showStaticDialog(dialog);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            final String normalized;
-            try {
-                String value = name.getText().toString();
-                normalized = NotebookDefaultName.blank(value) ? NotebookDefaultName.now() : NotebookCatalog.normalizedName(value);
-            }
-            catch (IllegalArgumentException error) { name.setError(error.getMessage()); return; }
-            NotebookPaperSize paper;
-            if (sizes.getSelectedItemPosition() < NotebookPaperSize.PRESETS.size()) {
-                paper = NotebookPaperSize.PRESETS.get(sizes.getSelectedItemPosition());
-            } else {
-                final double w, h;
-                try { w = Double.parseDouble(width.getText().toString().replace(',', '.')); }
-                catch (NumberFormatException error) { width.setError("Enter a width from 20 to 1000 mm."); return; }
-                try { h = Double.parseDouble(height.getText().toString().replace(',', '.')); }
-                catch (NumberFormatException error) { height.setError("Enter a height from 20 to 1000 mm."); return; }
-                try { paper = NotebookPaperSize.custom(w, h); }
-                catch (IllegalArgumentException error) {
-                    EditText invalid = !Double.isNaN(w) && !Double.isInfinite(w)
-                        && w >= NotebookPaperSize.MIN_MM && w <= NotebookPaperSize.MAX_MM ? height : width;
-                    invalid.setError(error.getMessage()); return;
-                }
-            }
+        form.onCreate((normalized, paper) -> {
             submitted[0] = true; dialogDraft = null; dialog.dismiss();
             if (active && request == generation) { busy = false; createNotebook(normalized, paper); }
         });
-    }
-
-    private EditText textField(String hint, String value) {
-        EditText field = new NotebookEditText(this);
-        field.setTextColor(Color.BLACK); field.setBackgroundColor(Color.WHITE);
-        field.setSingleLine(true); field.setTextSize(14);
-        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        field.setHint(hint); field.setContentDescription(hint); field.setText(value);
-        return field;
-    }
-
-    private static String dimension(double value) {
-        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
     private void renameNotebook(NotebookCatalog.Entry entry) {

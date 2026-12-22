@@ -28,7 +28,11 @@ labels. Hold an icon to see its name.
 - **Recent** lists downloaded papers by last opening time, newest first. Tap the clock
   in the sidebar to open it, even if the feed cannot load. Tap a title to resume offline or its information icon for search
   and account actions. Press Back in the reader to return to alphaXiv.
-- The bin in **Recent** permanently deletes the local PDF, annotations and position after confirmation.
+- In the PDF reader, tap **Notes** to create a blank note or reopen a note for this paper.
+  If the note tray appears, tap its open-notes icon. Choose the same page sizes and writing
+  tools as in Notebooks. Each paper keeps its own floating windows. In **Recent**, tap a note
+  name under a paper to open it over the PDF. Swipe the names sideways to see more.
+- The bin in **Recent** permanently deletes the local PDF, annotations, position and attached notes after confirmation.
   Your cloud library stays intact. **Read PDF** will download a fresh copy next time.
 - New downloads stay separate from **Notebooks** and Home's **Recent Notes**.
   PDFs already imported as notebooks in 0.56.0-alpha.1 remain in place with their annotations.

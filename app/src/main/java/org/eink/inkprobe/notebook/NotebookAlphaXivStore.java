@@ -6,6 +6,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Paper identity travels with the staged PDF through import recovery and permanent deletion. */
 final class NotebookAlphaXivStore {
@@ -17,6 +19,7 @@ final class NotebookAlphaXivStore {
         final long generation, opened;
         final NotebookAlphaXiv.Paper paper;
         final File pdf;
+        final Map<Integer, String> notes = new LinkedHashMap<>();
 
         Copy(int book, long generation, long opened, NotebookAlphaXiv.Paper paper, File pdf) {
             this.pdf = pdf;

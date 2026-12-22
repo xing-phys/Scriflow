@@ -125,7 +125,36 @@ final class NotebookSession {
     String notebookName() { return notebookName; }
     List<NotebookCatalog.Entry> entries() {
         List<NotebookCatalog.Entry> snapshot = entries;
-        return papers && !snapshot.isEmpty() ? snapshot.subList(1, snapshot.size()) : snapshot;
+        if (!papers) return snapshot;
+        int owner = paperId();
+        List<NotebookCatalog.Entry> visible = new ArrayList<>();
+        for (NotebookCatalog.Entry entry : snapshot)
+            if (owner > 1 && (entry.id == owner || entry.folderId == owner) && entry.status == NotebookCatalog.ACTIVE)
+                visible.add(entry);
+        return visible;
+    }
+
+    int paperId() {
+        List<NotebookCatalog.Entry> snapshot = entries;
+        int id = notebookId;
+        if (!papers || id <= 1 || id > snapshot.size()) return 0;
+        int owner = snapshot.get(id - 1).folderId;
+        return owner == 0 ? id : owner;
+    }
+
+    void createPaperNote(int id, String name, NotebookPaperSize size, Callback callback) {
+        int owner = paperId();
+        if (owner <= 1) throw new IllegalStateException();
+        long identity = notebookGeneration(owner);
+        submit(() -> {
+            if (identity != notebookGeneration(owner))
+                throw new NotebookLibrary.NotebookUnavailableException("The active paper changed.");
+            if (id == 0) throw new NotebookLibrary.NotebookUnavailableException("The paper library is full.");
+            if (id != document.availableNotebookId())
+                throw new NotebookLibrary.NotebookUnavailableException("The paper library changed. Try again.");
+            reserveNotebookGeneration(id);
+            document.createPaperNote(owner, name, size);
+        }, callback);
     }
 
     File draftRoot() { return papers ? dataRoot(notebookId) : context.getFilesDir(); }
@@ -145,7 +174,7 @@ final class NotebookSession {
             if (document.error() != null) document.retry();
             for (NotebookCatalog.Entry entry : document.entries()) {
                 // Keep the empty legacy root out of the paper picker and Recent.
-                if (entry.id == 1 || entry.status != NotebookCatalog.ACTIVE) continue;
+                if (entry.id == 1 || entry.folderId != 0 || entry.status != NotebookCatalog.ACTIVE) continue;
                 try {
                     copies.add(NotebookAlphaXivStore.read(dataRoot(entry.id), entry.id,
                         notebookGeneration(entry.id), lastOpened(entry.id)));
@@ -154,6 +183,11 @@ final class NotebookSession {
                     copies.add(new NotebookAlphaXivStore.Copy(entry.id, notebookGeneration(entry.id),
                         lastOpened(entry.id), null, null));
                 }
+            }
+            for (NotebookCatalog.Entry entry : document.entries()) {
+                if (entry.folderId == 0 || entry.status != NotebookCatalog.ACTIVE) continue;
+                for (NotebookAlphaXivStore.Copy copy : copies)
+                    if (entry.folderId == copy.book) copy.notes.put(entry.id, entry.name);
             }
             copies.sort((a, b) -> Long.compare(b.opened, a.opened));
         }, (page, error) -> callback.complete(copies, error), false);
@@ -165,15 +199,21 @@ final class NotebookSession {
             int book = copy.book;
             if (notebookGeneration(book) != copy.generation)
                 throw new NotebookLibrary.NotebookUnavailableException("This download changed. Refresh Recent.");
+            List<Integer> ids = new ArrayList<>();
+            ids.add(book);
+            for (NotebookCatalog.Entry entry : document.entries())
+                if (entry.folderId == book) ids.add(entry.id);
             document.deleteDownload(book);
-            forgetOpened(Collections.singletonList(book));
-            reading.remove(book);
-            readingErrors.remove(book);
+            forgetOpened(ids);
+            for (int id : ids) {
+                reading.remove(id);
+                readingErrors.remove(id);
+            }
             windowIds = Collections.emptyList();
             navigationBook = 0;
         }, callback);
     }
-    List<NotebookCatalog.Folder> folders() { return folders; }
+    List<NotebookCatalog.Folder> folders() { return papers ? Collections.emptyList() : folders; }
     int availableNotebookId() { return availableNotebookId; }
     Map<Integer, NotebookPage> window() { return deliveredWindow; }
     boolean canUndo(int id) { return Boolean.TRUE.equals(undoWindow.get(id)); }

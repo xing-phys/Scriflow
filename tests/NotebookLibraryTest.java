@@ -17,6 +17,7 @@ public final class NotebookLibraryTest {
     public static void main(String[] args) throws Exception {
         try {
             privateDownloadsStaySeparate();
+            floatingNotesBelongToOneDownload();
             legacyPagesAndSelectionRemainByteExact();
             independentBooksPagesAndHistory();
             metadataDoesNotOpenCorruptSelectedBook();
@@ -60,6 +61,42 @@ public final class NotebookLibraryTest {
         equal(2, reopened.availableNotebookId(), "A fresh import can reuse a purged slot");
         equal("Personal", library.entries().get(1).name, "Personal catalog stays independent");
         expectIo(() -> reopened.deleteDownload(1));
+    }
+
+    private static void floatingNotesBelongToOneDownload() throws Exception {
+        File root = directory();
+        NotebookLibrary papers = ready(root);
+        papers.createNotebook("First PDF", NotebookPaperSize.A5);
+        papers.createPaperNote(2, "Derivation", NotebookPaperSize.A5);
+        equal(2, papers.notebookId(), "Creating a floating note keeps the PDF selected");
+        check(papers.companionPage(3, 1).template == NotebookPage.Template.BLANK, "A paper note starts blank");
+        papers.openNotebook(3);
+        papers.append(stroke(10));
+        papers.addPage();
+        papers.createPaperNote(2, "Summary", NotebookPaperSize.custom(120, 150));
+        equal(3, papers.notebookId(), "A second note can be created from the first");
+        papers.createNotebook("Second PDF", NotebookPaperSize.A5);
+        expectIo(() -> papers.createPaperNote(2, "Wrong owner", NotebookPaperSize.A5));
+        papers.createPaperNote(5, "Summary", NotebookPaperSize.A5);
+        NotebookLibrary reopened = new NotebookLibrary(root);
+        reopened.load();
+        equal(2, reopened.entries().get(2).folderId, "First note keeps its PDF across restart");
+        equal(2, reopened.entries().get(3).folderId, "Second note keeps its PDF across restart");
+        equal(5, reopened.entries().get(5).folderId, "Same name on another paper is independent");
+        equal(2, reopened.companionCount(3), "Note pages persist");
+        equal(1, reopened.companionPage(3, 1).strokes.size(), "Note ink persists");
+        equal(0, reopened.companionPage(2, 1).strokes.size(), "Note ink is separate from annotations");
+        expectIo(() -> reopened.deleteDownload(3));
+        reopened.openNotebook(4);
+        reopened.deleteDownload(2);
+        for (int id : new int[]{2, 3, 4}) {
+            equal(NotebookCatalog.PURGED, reopened.entries().get(id - 1).status, "Paper and notes purged");
+            check(!new File(root, "notebooks/" + id).exists(), "Paper and note files removed");
+        }
+        equal(1, reopened.companionCount(6), "Other download keeps its note");
+        reopened.createNotebook("Replacement PDF", NotebookPaperSize.A5);
+        equal(2, reopened.notebookId(), "Reused paper slot");
+        check(NotebookFolders.find(reopened.folders(), 2) == null, "Replacement inherits no notes");
     }
 
     private static void groupedViewportInkStaysWithItsNotebook() throws Exception {
