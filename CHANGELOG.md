@@ -6,6 +6,14 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.0-rc.1 — ChatGPT and reasoning controls (2026-12-22)
+
+- Connect an eligible ChatGPT plan in **Settings → AI providers**. Choose a model, ask questions, and use web search where supported.
+- Tap the model and effort in the composer to change reasoning levels or switch models. Scriflow remembers the level for each saved model and provider profile.
+- Dictation and read aloud in ChatGPT chats require a separate DeepSeek API account. Scriflow asks before sharing the recording or reply text and using that account’s balance.
+- Live ChatGPT sign-in, plan usage and speech still need testing on a physical tablet.
+- ARM64 · Android versionCode 202. [AI chat guide](docs/ai-chat.md)
+
 ## 0.58.0-alpha.4 — Model and reasoning menu (2026-12-22)
 
 - Tap the model and level beside the microphone to open **Intelligence**. A checkmark shows the current level. Tap another level to change it, or **Auto** to reset it.
