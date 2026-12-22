@@ -207,9 +207,9 @@ final class NotebookWidthPopup {
             canvas.save(); canvas.clipRect(bar);
             float left = railLeft(), right = railRight(), y = bar.centerY();
             float x = left + range.fraction(state.width()) * (right - left);
-            paint.setStrokeCap(Paint.Cap.ROUND); paint.setColor(0xff888888); paint.setStrokeWidth(dp(1));
+            paint.setStrokeCap(Paint.Cap.ROUND);
             canvas.drawLine(left, y, right, y, paint);
-            paint.setColor(Color.BLACK); paint.setStrokeWidth(dp(2));
+            paint.setStrokeWidth(dp(2));
             canvas.drawLine(left, y, x, y, paint);
             paint.setStyle(Paint.Style.FILL); paint.setColor(Color.WHITE);
             canvas.drawCircle(x, y, dp(8), paint);

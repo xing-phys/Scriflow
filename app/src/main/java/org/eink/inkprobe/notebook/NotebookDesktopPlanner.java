@@ -502,7 +502,7 @@ final class NotebookDesktopPlanner {
                 LinearLayout content = ui.row();
                 FrameLayout margin = new FrameLayout(ui.context);
                 View line = new View(ui.context);
-                line.setBackgroundColor(NotebookDesktopUi.MUTED);
+                line.setBackgroundColor(NotebookDesktopUi.RULE);
                 FrameLayout.LayoutParams linePosition = new FrameLayout.LayoutParams(ui.dp(1), -1, Gravity.START);
                 linePosition.setMarginStart(ui.dp(4));
                 margin.addView(line, linePosition);

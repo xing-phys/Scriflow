@@ -45,10 +45,8 @@ final class NotebookCropEditor extends android.widget.FrameLayout {
         canvas.drawText("or drag edges / inside to adjust",dp(12),dp(40),paint);
         canvas.drawBitmap(image,null,paper,paint);
         float l=paper.left+box.left*paper.width(),t=paper.top+box.top*paper.height(),r=paper.left+box.right*paper.width(),b=paper.top+box.bottom*paper.height();
-        paint.setStyle(Paint.Style.FILL);paint.setColor(0x88777777);
-        canvas.drawRect(paper.left,paper.top,paper.right,t,paint);canvas.drawRect(paper.left,b,paper.right,paper.bottom,paint);
-        canvas.drawRect(paper.left,t,l,b,paint);canvas.drawRect(r,t,paper.right,b,paint);
-        paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));canvas.drawRect(l,t,r,b,paint);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRect(paper,paint);
+        paint.setStrokeWidth(dp(2));canvas.drawRect(l,t,r,b,paint);
         for(int i=0;i<4;i++){float x=(i&1)==0?l:r,y=(i&2)==0?t:b;paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);canvas.drawCircle(x,y,dp(6),paint);paint.setStyle(Paint.Style.STROKE);paint.setColor(Color.BLACK);canvas.drawCircle(x,y,dp(6),paint);}
         if(!Float.isNaN(cornerX)){
             float cx=paper.left+cornerX*paper.width(),cy=paper.top+cornerY*paper.height();

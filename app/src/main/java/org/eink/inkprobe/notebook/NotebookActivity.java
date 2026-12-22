@@ -1537,17 +1537,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     /** Screen-only hairline: stay visible at every zoom, without entering saved ink or PDFs. */
     private void drawPageBoundaries(Canvas drawing) {
         if (viewport == null) return;
-        Paint boundary = new Paint(Paint.ANTI_ALIAS_FLAG);
-        boundary.setColor(Color.BLACK); boundary.setStyle(Paint.Style.STROKE);
-        float width = Math.max(1, getResources().getDisplayMetrics().density * .65f);
-        boundary.setStrokeWidth(width);
-        float inset = width / 2;
-        for (int id : viewport.visiblePages(scrollY)) {
-            float left = viewport.viewLeft(id), top = viewport.viewTop(id, scrollY);
-            float right = viewport.viewRight(id), bottom = viewport.viewBottom(id,scrollY);
-            if (right - left > width && bottom - top > width)
-                drawing.drawRect(left + inset, top + inset, right - inset, bottom - inset, boundary);
-        }
+        NotebookPaper.drawBoundaries(drawing, viewport, scrollY, dp(1));
     }
 
     private void drawPage(Canvas drawing, NotebookPage current, boolean includeInk) {

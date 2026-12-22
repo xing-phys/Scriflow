@@ -293,7 +293,6 @@ final class NotebookKeyboardPanel extends LinearLayout {
         key.setGravity(Gravity.CENTER);
         key.setIncludeFontPadding(false);
         GradientDrawable background = NotebookUi.rounded(getResources().getDisplayMetrics().density, 5);
-        background.setColor(action ? 0xffeeeeee : Color.WHITE);
         if (compact) {
             // Separate the outlines while keeping the full height available for taps.
             int side = dp(3), vertical = dp(4);

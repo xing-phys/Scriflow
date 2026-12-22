@@ -220,7 +220,7 @@ final class NotebookReader extends View {
             retainedFrame = null; // Display lists may still reference the bitmap; let GC reclaim it.
         }
         paths.prepare(pages.values());
-        canvas.drawColor(0xffeeeeee);
+        canvas.drawColor(Color.WHITE);
         if (viewport == null) { label(canvas, message); return; }
         for (int number : viewport.visiblePages(scrollY)) {
             int save = canvas.save();
@@ -247,6 +247,7 @@ final class NotebookReader extends View {
             }
             canvas.restoreToCount(save);
         }
+        NotebookPaper.drawBoundaries(canvas, viewport, scrollY, dp(1));
     }
     private void label(Canvas canvas, String text) {
         paint.setStyle(Paint.Style.FILL); paint.setColor(Color.DKGRAY); paint.setTextSize(dp(14));

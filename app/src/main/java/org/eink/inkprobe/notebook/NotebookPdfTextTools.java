@@ -14,8 +14,7 @@ final class NotebookPdfTextTools {
     private final RectF area=new RectF();private String text;
     private final Drawable highlight=new Drawable(){
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        public void draw(Canvas canvas){paint.setColor(0x30606060);paint.setStyle(Paint.Style.FILL);canvas.drawRect(area,paint);
-            paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRect(area,paint);}
+        public void draw(Canvas canvas){paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRect(area,paint);}
         public void setAlpha(int value){}public void setColorFilter(ColorFilter filter){}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     };
     NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged){

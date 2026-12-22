@@ -473,8 +473,7 @@ a percentage indicator appears during zoom. The zoom controls offer **Fit width*
 **Fit height**, **Fit page**, and fixed percentages. Drag with a finger to pan
 across enlarged pages and scroll through the notebook. Space outside the paper
 is white. Ink stays attached to the page when you zoom or rotate.
-Faint grey lines mark the page edges on screen; these guides are not exported
-as ink or PDF content.
+Thin black lines mark the page edges on screen. They stay out of exported ink and PDFs.
 
 Tap the **zoom percentage** in the top-left island to open the zoom
 controls and **App settings**.

@@ -2,6 +2,7 @@ package org.eink.inkprobe.notebook;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.view.View;
 
@@ -30,22 +31,23 @@ final class NotebookProgressLine extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float width = getWidth(), height = getHeight();
-        if (height <= 0) return;
-        if (rounded && percent >= 0) {
-            float radius = height / 2;
-            paint.setColor(0xffe6e6e6);
-            canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
-            paint.setColor(0xff262626);
-            canvas.drawRoundRect(0, 0, width * Math.min(100, percent) / 100, height, radius, radius, paint);
-            return;
-        }
-        canvas.drawColor(0xffdddddd);
-        paint.setColor(0xff262626);
+        if (height <= 0 || width <= 0) return;
+        float radius = rounded ? height / 2 : 0;
+        float stroke = Math.min(height / 4, getResources().getDisplayMetrics().density);
+        float inset = stroke / 2;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+        canvas.drawRoundRect(0, 0, width, height, radius, radius, paint);
+        paint.setColor(Color.BLACK);
         if (percent >= 0) {
-            canvas.drawRect(0, 0, width * Math.min(100, percent) / 100, height, paint);
-            return;
+            canvas.drawRoundRect(0, 0, width * Math.min(100, percent) / 100, height, radius, radius, paint);
+        } else {
+            for (float x = height; x + height < width; x += 4 * height)
+                canvas.drawRect(x, 0, x + height, height, paint);
         }
-        paint.setColor(0xff777777);
-        for (float x = 0; x < width; x += 4 * height) canvas.drawRect(x, 0, x + height, height, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(stroke);
+        canvas.drawRoundRect(inset, inset, width - inset, height - inset,
+            Math.max(0, radius - inset), Math.max(0, radius - inset), paint);
     }
 }

@@ -99,7 +99,7 @@ public final class NotebookPageThumbnail extends View {
         imageBounds.set(margin, margin, Math.max(margin + 1, getWidth() - margin),
             Math.max(margin + 1, getHeight() - labelHeight - margin));
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(overview ? 0xfff4f4f4 : 0xffe6e6e6);
+        paint.setColor(Color.WHITE);
         if (overview) canvas.drawRoundRect(imageBounds, dp(5), dp(5), paint);
         else canvas.drawRect(imageBounds, paint);
         if (state == READY && bitmap != null && !bitmap.isRecycled()) {
@@ -167,7 +167,7 @@ public final class NotebookPageThumbnail extends View {
         result.setDensity(Bitmap.DENSITY_NONE);
         try {
             Canvas canvas = new Canvas(result);
-            canvas.drawColor(0xffe6e6e6);
+            canvas.drawColor(Color.WHITE);
             int pageWidth = page.isInitialized() ? page.width : 1404;
             int pageHeight = page.isInitialized() ? page.height : 1688;
             float scale = Math.min(width / (float) pageWidth, height / (float) pageHeight);
@@ -176,7 +176,6 @@ public final class NotebookPageThumbnail extends View {
             canvas.translate(left, top);
             canvas.scale(scale, scale);
             canvas.clipRect(0, 0, pageWidth, pageHeight);
-            canvas.drawColor(Color.WHITE);
             Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
             if (page.pdfPage > 0) {
                 if (source == null) throw new IOException("Missing original PDF for page preview");

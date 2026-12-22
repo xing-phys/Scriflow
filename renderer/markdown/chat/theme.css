@@ -12,7 +12,7 @@
 .chat-document, .chat, .chat #chat-root, .session-view { height: 100%; margin: 0; }
 .session-view { display: flex; flex-direction: column; min-width: 0; }
 .session-view button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
-.session-view button:disabled { opacity: .43; cursor: default; }
+.session-view button:disabled { color: #555; cursor: default; }
 .session-view button:focus, .session-view a:focus, .session-view summary:focus,
 .edit-question textarea:focus {
   outline: 2px solid var(--ink);
@@ -227,7 +227,7 @@
   top: 0;
   left: 16px;
   right: 16px;
-  border-top: 1px solid #aaa;
+  border-top: 1px solid var(--ink);
 }
 .model-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-popup .picker-back { justify-content: flex-start; }
@@ -250,7 +250,6 @@
 .session-view .voice-recording, .session-view .search-toggle[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .assistant-content pre, .assistant-content code, .assistant-content th, .assistant-content blockquote,
 .assistant-content .md-callout { color: var(--ink); background: var(--surface); }
-.assistant-content pre { border: 1px solid var(--ink); }
 .assistant-content code span { color: var(--ink); }
 .voice-transcribing { border: 1px solid var(--ink); }
 .draft-files { display: flex; gap: 5px; padding: 7px 8px 0; overflow-x: auto; }

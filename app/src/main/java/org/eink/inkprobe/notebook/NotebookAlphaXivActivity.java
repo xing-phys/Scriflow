@@ -96,7 +96,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         sidebar.setPadding(ui.dp(10), ui.dp(7), ui.dp(10), ui.dp(12));
         workspace.addView(sidebar, new LinearLayout.LayoutParams(ui.dp(68), -1));
         divider = new View(this);
-        divider.setBackgroundColor(NotebookAlphaXivUi.BORDER);
+        divider.setBackgroundColor(Color.BLACK);
         workspace.addView(divider, new LinearLayout.LayoutParams(ui.dp(1), -1));
         LinearLayout content = column(this);
         int margin = ui.dp(compact(this) ? 10 : 20);
@@ -556,7 +556,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
         int inset = ui.dp(1);
         cover.setPadding(inset, inset, inset, inset);
         cover.setBackground(ui.surface(Color.WHITE, Color.TRANSPARENT, 9));
-        cover.setForeground(ui.surface(Color.TRANSPARENT, NotebookAlphaXivUi.BORDER, 9));
+        cover.setForeground(ui.surface(Color.TRANSPARENT, Color.BLACK, 9));
         cover.setClipToOutline(true);
         return cover;
     }
@@ -712,7 +712,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
     private View recentRow(Paper item) {
         Copy copy = downloads.get(item.id);
         LinearLayout line = ui.row();
-        line.setBackground(ui.surface(Color.WHITE, NotebookAlphaXivUi.BORDER, 12));
+        line.setBackground(ui.outlined(12));
         line.setPadding(ui.dp(9), ui.dp(7), ui.dp(6), ui.dp(7));
         if (!compact(this)) line.addView(cover(item, copy), new LinearLayout.LayoutParams(ui.dp(48), ui.dp(62)));
         LinearLayout title = ui.column();
@@ -733,7 +733,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
                 chip.setSingleLine(true);
                 chip.setMaxWidth(ui.dp(184));
                 chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setBackground(ui.surface(NotebookAlphaXivUi.TINT, NotebookAlphaXivUi.BORDER, 10));
+                chip.setBackground(ui.outlined(10));
                 chip.setCompoundDrawablesRelative(ui.symbol(Icon.NOTES, 16), null, null, null);
                 chip.setCompoundDrawablePadding(ui.dp(6));
                 chip.setPaddingRelative(ui.dp(10), 0, ui.dp(10), 0);

@@ -26,7 +26,7 @@ final class NotebookAlphaXivMenu {
         items = ui.column();
         scroll = new ScrollView(ui.context);
         scroll.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-        scroll.setBackground(ui.surface(Color.WHITE, Color.BLACK, 12));
+        scroll.setBackground(ui.outlined(12));
         scroll.addView(items);
         width = Math.min(ui.dp(widthDp), anchor.getRootView().getWidth() - ui.dp(16));
         popup = new PopupWindow(scroll, width, -2, true);
@@ -50,7 +50,6 @@ final class NotebookAlphaXivMenu {
     TextView item(Icon icon, String name, boolean selected) {
         TextView row = ui.text(name, 14);
         row.setMinHeight(ui.dp(44));
-        row.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
         row.setMaxLines(2);
         row.setEllipsize(TextUtils.TruncateAt.END);
         row.setTooltipText(name);
@@ -60,8 +59,9 @@ final class NotebookAlphaXivMenu {
         row.setSelected(selected);
         if (selected) {
             row.setTypeface(NotebookAlphaXivUi.MEDIUM);
-            row.setBackground(ui.surface(NotebookAlphaXivUi.TINT, NotebookAlphaXivUi.BORDER, 8));
+            row.setBackground(new android.graphics.drawable.InsetDrawable(ui.outlined(8), 0, ui.dp(1), 0, ui.dp(1)));
         }
+        row.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
         items.addView(row);
         return row;
     }

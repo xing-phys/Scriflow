@@ -117,7 +117,7 @@ async function restyle() {
     prose + en + '{font-size:' + size(app.englishSize) + 'px!important;' + font(english) + '}' +
     headings + '{' + font(english) + '}' + headings + zh + '{' + font(chinese) + '}' + headings + en + '{' + font(english) + '}' +
     'p span,li span,blockquote span{font-size:inherit!important}img,svg,video{max-width:100%!important}' +
-    'pre{white-space:pre-wrap!important}a{color:#000}::selection{color:#000;background:#bbb}');
+    'pre{white-space:pre-wrap!important}a{color:#000}::selection{color:#fff;background:#000}');
   for (const item of annotations()) await draw(item);
 }
 function folderFont(spec) {

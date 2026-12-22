@@ -99,9 +99,9 @@ final class NotebookPaperPicker {
             setFocusable(true);
             setContentDescription(pattern.label);
             StateListDrawable border = new StateListDrawable();
-            border.addState(new int[]{android.R.attr.state_selected}, outline(context, Color.BLACK, 2));
-            border.addState(new int[]{android.R.attr.state_focused}, outline(context, Color.BLACK, 1));
-            border.addState(new int[0], outline(context, 0xffcccccc, 1));
+            border.addState(new int[]{android.R.attr.state_selected}, outline(context, 3));
+            border.addState(new int[]{android.R.attr.state_focused}, outline(context, 2));
+            border.addState(new int[0], outline(context, 1));
             setBackground(border);
             preview = new Preview(context, pattern, width, height);
             addView(preview, new LayoutParams(-1, dp(context, 76)));
@@ -148,7 +148,7 @@ final class NotebookPaperPicker {
             paint.setColor(template.color);
             template.draw(width, height, .75f / scale, (l, t, r, b) -> canvas.drawRect(l, t, r, b, paint));
             canvas.restoreToCount(save);
-            paint.setColor(0xff888888);
+            paint.setColor(Color.BLACK);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1);
             canvas.drawRect(left, top, right, bottom, paint);
@@ -156,11 +156,11 @@ final class NotebookPaperPicker {
         }
     }
 
-    private static GradientDrawable outline(Context context, int color, int stroke) {
+    private static GradientDrawable outline(Context context, int stroke) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(Color.WHITE);
         shape.setCornerRadius(dp(context, 8));
-        shape.setStroke(dp(context, stroke), color);
+        shape.setStroke(dp(context, stroke), Color.BLACK);
         return shape;
     }
 

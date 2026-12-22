@@ -297,7 +297,8 @@ final class NotebookPageOverview extends Dialog {
         position.setInputType(InputType.TYPE_CLASS_NUMBER); position.setText(Integer.toString(number));
         position.setCursorVisible(false); position.setStateListAnimator(null); position.setForeground(null);
         position.setDefaultFocusHighlightEnabled(false); position.setTextColor(Color.BLACK);
-        position.setBackgroundColor(0xffeeeeee); position.setPadding(dp(12), dp(8), dp(12), dp(8));
+        position.setBackground(NotebookUi.rounded(getContext().getResources().getDisplayMetrics().density, 7));
+        position.setPadding(dp(12), dp(8), dp(12), dp(8));
         position.setSelectAllOnFocus(true); input.addView(position);
         AlertDialog dialog = new AlertDialog.Builder(getContext()).setTitle("Move page " + number)
             .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Move", null).create();

@@ -237,9 +237,7 @@ final class NotebookUi {
         float density = button.getResources().getDisplayMetrics().density;
         int gap = Math.round(2 * density);
         GradientDrawable outline = rounded(density, 7);
-        outline.setColor(selected ? 0xffe8e8e8 : Color.WHITE);
-        outline.setStroke(Math.max(1, Math.round((selected ? 2 : 1) * density)),
-            selected ? Color.BLACK : 0xffaaaaaa);
+        if (selected) outline.setStroke(Math.max(2, Math.round(2 * density)), Color.BLACK);
         button.setBackground(new InsetDrawable(outline, gap));
         if (button instanceof Button) button.setGravity(Gravity.CENTER);
         button.setSelected(selected);

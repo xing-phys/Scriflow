@@ -51,7 +51,7 @@ class NotebookDesktopUi {
         view.setTextSize(14);
         view.setGravity(Gravity.CENTER);
         view.setPaddingRelative(dp(10), 0, dp(10), 0);
-        view.setBackground(surface(Color.WHITE, RULE, 9));
+        view.setBackground(outlined(9));
         if (icon != null) {
             view.setCompoundDrawablesRelative(symbol(icon, 18), null, null, null);
             view.setCompoundDrawablePadding(dp(6));
@@ -72,6 +72,10 @@ class NotebookDesktopUi {
         return drawable;
     }
 
+    GradientDrawable outlined(int radius) {
+        return surface(PAPER, RULE, radius);
+    }
+
     GradientDrawable surface(int fill, int outline, int radius) {
         GradientDrawable result = new GradientDrawable();
         result.setColor(fill);
@@ -90,7 +94,7 @@ class NotebookDesktopUi {
     LinearLayout card() {
         LinearLayout view = column();
         view.setPadding(dp(16), dp(12), dp(16), dp(12));
-        view.setBackground(surface(Color.WHITE, RULE, 13));
+        view.setBackground(outlined(13));
         return view;
     }
 

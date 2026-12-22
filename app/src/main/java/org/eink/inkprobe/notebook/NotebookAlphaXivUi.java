@@ -16,7 +16,6 @@ import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
 
 /** Monochrome controls with stable touch targets. Icon labels also appear on long press. */
 final class NotebookAlphaXivUi extends NotebookDesktopUi {
-    static final int BORDER = 0xffb8b8b8, TINT = 0xffededed;
     static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     NotebookAlphaXivUi(Context context) { super(context); }
@@ -60,8 +59,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         button.setMaxWidth(dp(240));
         button.setTextSize(14);
         button.setTypeface(MEDIUM);
-        button.setBackground(new android.graphics.drawable.InsetDrawable(
-            surface(saved ? 0xffdedede : TINT, Color.TRANSPARENT, 24), dp(4)));
+        button.setBackground(new android.graphics.drawable.InsetDrawable(pill(saved), dp(4)));
         int padding = dp(saved ? 17 : 13);
         button.setPaddingRelative(padding, 0, padding, 0);
         button.setCompoundDrawablePadding(saved ? dp(8) : 0);
@@ -70,9 +68,8 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
     }
 
     private GradientDrawable pill(boolean chosen) {
-        if (!chosen) return surface(TINT, Color.TRANSPARENT, 28);
-        GradientDrawable outline = surface(Color.WHITE, Color.BLACK, 28);
-        outline.setStroke(dp(2), Color.BLACK);
+        GradientDrawable outline = outlined(28);
+        if (chosen) outline.setStroke(dp(2), Color.BLACK);
         return outline;
     }
 
@@ -122,7 +119,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
 
     LinearLayout searchBox(EditText query, String name, Runnable submit) {
         LinearLayout box = row();
-        box.setBackground(surface(Color.WHITE, 0xff888888, 32));
+        box.setBackground(outlined(32));
         box.setPaddingRelative(dp(17), dp(4), dp(5), dp(4));
         query.setBackground(null);
         query.setSaveEnabled(false);
@@ -159,7 +156,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
 
     @Override LinearLayout card() {
         LinearLayout card = column();
-        card.setBackground(surface(Color.WHITE, BORDER, 13));
+        card.setBackground(outlined(13));
         card.setPadding(dp(12), dp(10), dp(12), dp(4));
         return card;
     }

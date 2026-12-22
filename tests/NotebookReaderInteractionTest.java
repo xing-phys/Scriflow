@@ -15,11 +15,11 @@ public final class NotebookReaderInteractionTest {
             "package org.eink.inkprobe.notebook;import java.io.*;import java.util.*;import org.eink.inkprobe.notebook.*;",
             "public class ReaderInteractionFixture {",
             "static class Paint {int color;static class Style {static final int FILL=0,STROKE=1;}void setStyle(int n){}void setColor(int n){color=n;}void setTextSize(float n){}void setStrokeWidth(float n){}}",
-            "static class Color {static final int WHITE=0xffffffff,DKGRAY=0xff555555;}",
+            "static class Color {static final int WHITE=0xffffffff,BLACK=0xff000000,DKGRAY=0xff555555;}",
             "static class Path {}",
             "static class Bitmap {} static class RectF {RectF(float a,float b,float c,float d){}}",
-            "static class Canvas {int paths,scales,images,clears,rules,ruleColor;void drawBitmap(Bitmap b,Object src,RectF dest,Paint paint){images++;}int save(){return 1;}void translate(float x,float y){}void scale(float x,float y){scales++;}void clipRect(float a,float b,float c,float d){}void drawColor(int n){clears++;}void drawText(String s,float x,float y,Paint p){}void drawRect(float a,float b,float c,float d,Paint p){rules++;ruleColor=p.color;}void drawPath(Path path,Paint paint){paths++;}void restoreToCount(int n){}}",
-            "static class NotebookPaper {", method(paper, "static void draw("), "}",
+            "static class Canvas {int paths,scales,images,clears,borders,rules,ruleColor;void drawBitmap(Bitmap b,Object src,RectF dest,Paint paint){images++;}int save(){return 1;}void translate(float x,float y){}void scale(float x,float y){scales++;}void clipRect(float a,float b,float c,float d){}void drawColor(int n){check(n==Color.WHITE,\"White reader background\");clears++;}void drawText(String s,float x,float y,Paint p){}void drawRect(float a,float b,float c,float d,Paint p){if(p.color==Color.BLACK)borders++;else{rules++;ruleColor=p.color;}}void drawPath(Path path,Paint paint){paths++;}void restoreToCount(int n){}}",
+            "static class NotebookPaper {", method(paper, "static void draw("), method(paper, "static void drawBoundaries("), "}",
             "static class NotebookStrokeRenderer {static int outlines;static class Cache extends IdentityHashMap<NotebookPage.Stroke,Path>{Cache(int n){}void prepare(Collection<NotebookPage> pages){Set<NotebookPage.Stroke> keep=new HashSet<>();for(NotebookPage p:pages)keep.addAll(p.strokes);keySet().retainAll(keep);}Path path(NotebookPage.Stroke s,java.util.function.BooleanSupplier c){Path p=get(s);if(p==null){outlines++;p=new Path();put(s,p);}return p;}void draw(Canvas c,NotebookPage.Stroke s,Paint paint){c.drawPath(path(s,()->false),paint);}}}",
             "static class NotebookFigureLayer {boolean available=true;static List<Object> visible(NotebookViewport v,Map<Integer,NotebookPage> p,float s){return Collections.emptyList();}boolean prepare(List<?> requests){return available;}void draw(Canvas c,NotebookPage p){}void clear(){}}",
             "final NotebookFigureLayer images=new NotebookFigureLayer();",
@@ -46,7 +46,7 @@ public final class NotebookReaderInteractionTest {
             "static void check(boolean b,String s){if(!b)throw new AssertionError(s);}",
             "public static void run()throws Exception{",
             "ReaderInteractionFixture f=new ReaderInteractionFixture();f.configure();check(f.viewport.zoom==1&&f.scrollY==0,\"new note starts fit width at page top\");f.drain();check(f.pages.containsKey(1)&&f.pages.containsKey(2)&&f.session.reads.size()==2,\"viewport loads all visible pages without page buttons\");",
-            "NotebookPage originalPdf=f.pages.get(1);f.pages.put(1,NotebookPage.empty().withSize(200,300).withTemplate(NotebookPage.Template.RULED_RED));Canvas colored=new Canvas();f.onDraw(colored);check(colored.rules==5&&colored.ruleColor==0xffeabbc1,\"the reader draws light-red horizontal rules and the left margin\");f.pages.put(1,originalPdf);",
+            "NotebookPage originalPdf=f.pages.get(1);f.pages.put(1,NotebookPage.empty().withSize(200,300).withTemplate(NotebookPage.Template.RULED_RED));Canvas colored=new Canvas();f.onDraw(colored);check(colored.borders==2,\"Black frames on both visible pages\");check(colored.rules==5&&colored.ruleColor==0xffeabbc1,\"the reader draws light-red horizontal rules and the left margin\");f.pages.put(1,originalPdf);",
             "f.touch(0,50,150);f.touch(2,50,-200);f.touch(1,50,-200);f.drain();check(f.scrollY==350&&f.pane.page==3&&!f.pages.containsKey(1),\"finger scroll crosses page boundaries and trims offscreen pages\");check(f.listener.activations==0,\"finger navigation never captures editing focus\");",
             "int page=f.viewport.centeredPage(f.scrollY);float logical=(100-f.viewport.pageTop(page,f.scrollY))/f.viewport.scale(page);f.onScale(f.scale);f.drain();check(f.viewport.zoom==2&&Math.abs((100-f.viewport.pageTop(page,f.scrollY))/f.viewport.scale(page)-logical)<.01f,\"pinch preserves its logical page anchor\");",
             "check(!f.pdf.tiles.isEmpty()&&f.pdf.tiles.get(0).fullWidth==200,\"PDF requests sharpen to zoomed screen resolution\");",
@@ -66,7 +66,7 @@ public final class NotebookReaderInteractionTest {
             "ReaderInteractionFixture stale=new ReaderInteractionFixture();stale.configure();stale.hide();stale.drain();check(stale.pages.isEmpty()&&stale.viewport==null,\"late page reads cannot resurrect a minimized reader\");",
             "}", "}");
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.ReaderInteractionFixture", fixture);
-        System.out.println("NotebookReaderInteraction: 34 assertions passed (production touch, geometry, drawing and queued reads; not native pixel/device verification).");
+        System.out.println("NotebookReaderInteraction: 35 assertions passed (production touch, geometry, drawing and queued reads; not native pixel/device verification).");
     }
     private static String method(String source, String signature) { return NotebookWorkspaceActivationTest.method(source, signature); }
 }

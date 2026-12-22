@@ -202,7 +202,7 @@ final class NotebookAlphaXivDiscovery {
         avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         avatar.setTypeface(NotebookAlphaXivUi.MEDIUM);
         avatar.setGravity(android.view.Gravity.CENTER);
-        avatar.setBackground(host.ui.surface(NotebookAlphaXivUi.TINT, android.graphics.Color.TRANSPARENT, 24));
+        avatar.setBackground(host.ui.outlined(24));
         avatar.setLayoutParams(new LinearLayout.LayoutParams(dp(host, size), dp(host, size)));
         return avatar;
     }

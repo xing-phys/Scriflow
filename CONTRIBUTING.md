@@ -13,6 +13,10 @@ guide. Add a meaningful regression test for storage, migration, geometry, or
 callback-order fixes when feasible. Keep existing format fixtures and legacy
 identity prefixes compatible.
 
+Use white surfaces with solid black outlines and dividers throughout Scriflow's
+interface. Avoid light gray fills and gray borders. Show selection with a
+checkmark or a thicker black outline. Preserve the colors of document content.
+
 Physical pen latency, visible refresh transitions, picker behavior, and sustained
 writing need the supported tablet. Say which checks you ran and which still need
 physical acceptance; host tests and synthetic native restoration cannot establish

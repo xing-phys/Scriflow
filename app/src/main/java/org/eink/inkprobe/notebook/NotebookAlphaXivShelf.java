@@ -72,7 +72,7 @@ final class NotebookAlphaXivShelf {
         boolean narrow = host.getResources().getConfiguration().screenWidthDp < (expanded ? 784 : 660);
         if (!hidden && !narrow) split.addView(sidebar(), new LinearLayout.LayoutParams(ui.dp(178), -1));
         LinearLayout main = column(host);
-        main.setBackground(ui.surface(Color.WHITE, NotebookAlphaXivUi.BORDER, 16));
+        main.setBackground(ui.outlined(16));
         main.setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(1));
         split.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout bar = row(host);
@@ -106,7 +106,7 @@ final class NotebookAlphaXivShelf {
         }
         main.addView(bar);
         View rule = new View(host);
-        rule.setBackgroundColor(NotebookAlphaXivUi.BORDER);
+        rule.setBackgroundColor(Color.BLACK);
         main.addView(rule, new LinearLayout.LayoutParams(-1, ui.dp(1)));
         list(grid);
         grid.setDividerHeight(ui.dp(10));
@@ -214,15 +214,15 @@ final class NotebookAlphaXivShelf {
         }
     }
 
-    private FrameLayout preview(boolean folder) {
+    private FrameLayout preview() {
         FrameLayout frame = new FrameLayout(host) {
             @Override protected void onMeasure(int width, int height) {
                 int h = Math.min(ui.dp(148), Math.round(MeasureSpec.getSize(width) * .56f));
                 super.onMeasure(width, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
             }
         };
-        frame.setBackground(ui.surface(folder ? NotebookAlphaXivUi.TINT : Color.WHITE, NotebookAlphaXivUi.BORDER, 10));
-        frame.setForeground(ui.surface(Color.TRANSPARENT, 0xff888888, 10));
+        frame.setBackground(ui.surface(Color.WHITE, Color.TRANSPARENT, 10));
+        frame.setForeground(ui.surface(Color.TRANSPARENT, Color.BLACK, 10));
         frame.setClipToOutline(true);
         return frame;
     }
@@ -237,9 +237,9 @@ final class NotebookAlphaXivShelf {
     }
 
     private View folderCell(Folder folder) {
-        FrameLayout fan = preview(true);
+        FrameLayout fan = preview();
         for (int i = 0; !listView && i < Math.min(3, folder.papers.size()); i++) {
-            FrameLayout sheet = preview(false);
+            FrameLayout sheet = preview();
             addPreview(sheet, folder.papers.get(i));
             sheet.setRotation((i - 1) * 10);
             FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
@@ -258,7 +258,7 @@ final class NotebookAlphaXivShelf {
     }
 
     private View paperCell(Paper paper) {
-        FrameLayout frame = preview(false);
+        FrameLayout frame = preview();
         addPreview(frame, paper);
         boolean added = sort == Sort.ADDED;
         String value = added ? paper.added.split("T", 2)[0] : paper.date;
