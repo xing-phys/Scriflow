@@ -69,8 +69,9 @@ public final class NotebookAiTest {
                 Files.write(target.toPath(),Arrays.copyOf(original,length)); fails(IOException.class,()->NotebookAiConversation.read(directory,profile));
             }
             NotebookAiConversation full=new NotebookAiConversation();
-            for (int i=0;i<NotebookAiConversation.MAX_MESSAGES/2;i++) full=full.question("q"+i).answer("a"+i);
-            NotebookAiConversation limit=full; fails(IllegalArgumentException.class,()->limit.question("beyond"));
+            for (int i=0;i<100;i++) full=full.question("q"+i).answer("a"+i);
+            check(NotebookAiConversation.fromSnapshot(NotebookAiConversation.snapshot(full)).messages.size()==200,
+                "archive round-trips well beyond 40 rounds");
             String tooLong=String.join("",Collections.nCopies(NotebookAiConversation.MAX_MESSAGE_BYTES/3+1,"中"));
             fails(IllegalArgumentException.class,()->new NotebookAiConversation().question(tooLong));
             fails(IllegalArgumentException.class,()->new NotebookAiConversation().question("q").question("duplicate"));

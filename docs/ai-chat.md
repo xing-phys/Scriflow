@@ -104,11 +104,36 @@ maximum and one quarter of a reported total context window. A manual reply
 budget must fit its configured output maximum and leave input space in a known
 context window. The gear shows model limits separately from a reply preference.
 
-Known incompatible image/text requests are rejected locally. A conservative
-UTF-8 text estimate guards input/context limits; images and exact token accounting
-remain provider-dependent. It can reject text that an exact tokenizer could
-fit. Rejected drafts remain editable. History is never silently truncated or
-summarized to fit a model.
+## Context and long chats
+
+Tap **Context** above the composer to inspect the estimated input and the
+model's available input budget. The estimate includes the instructions,
+active history, sources, attachments and current draft. It uses character
+and punctuation counts for text, image dimensions, PDF page markers and
+file sizes. Compressed documents and model-specific tokenization can make
+these estimates inaccurate. A question too large to send on its own stays
+editable.
+
+When you send a message near 80% of a known input budget, Scriflow can use
+one additional request to the **selected model** to summarize older
+exchanges. That request counts toward your plan or API usage. It excludes
+the pending question and uses no web tools. **Context → Compact context**
+runs a summary on demand without sending your draft. If the model does
+not report an input or context limit, compaction is manual.
+
+The model normally receives the saved summary and up to three recent
+exchanges in full after compaction. The cutoff depends on the remaining
+space. New turns then accumulate normally, keeping the summary stable.
+Tap **Context** to read the summary and see its reported token counts.
+Summaries can omit details. Reattach a file if you need the model to
+inspect it again. The original messages and attachments remain in History.
+Editing an earlier message starts a branch without any summary that
+includes that message or later replies.
+
+A much smaller model may need several manual compactions. If a single
+exchange is too large to summarize, choose a model with more room.
+A failed or stopped summary leaves the original context intact. An
+interrupted question waits for Retry.
 
 ## Token usage and caching
 
@@ -180,8 +205,8 @@ Tap the title to open the window options.
 Tap the **model name in the message bar**, then **Model** if shown, to
 choose a saved provider and model for the next reply. The choice also
 becomes the default for new chats. Existing messages retain their author
-labels. The active branch, its sources and its attachments go to the
-chosen provider on Send.
+labels. Send shares the active context, including any summary, remaining
+sources and attachments, with the chosen provider.
 
 Use the pencil under a question to edit it or the circular arrow under a reply
 to regenerate it using the current model. Use the arrows next to a message's
@@ -352,7 +377,7 @@ message; the chat has a 16 MiB total attachment budget in addition to text.
 
 Pending images appear as removable thumbnail cards inside the composer.
 Review them, add your question, and tap the **send arrow**. Sent images appear in
-the conversation and remain available to the model on follow-up turns.
+the conversation and remain available to the model until summarized.
 Appending while a reply is being generated prepares the next draft without
 changing the in-flight request. Unsent image drafts survive closing and are
 restored when their session is reopened from History.
@@ -379,10 +404,10 @@ the relevant visual/document input, and provider limits still apply.
 
 ## Data and request handling
 
-Sending transmits this chat's text, explicitly attached image and notebook history, and the app's Markdown
-formatting instructions directly to the configured provider over HTTPS.
-Scriflow does not upload handwriting, notes, figures or PDFs automatically.
-Paste text or use the selection's append icon to share it, then press the send arrow.
+Sending transmits the active context and the app's Markdown formatting
+instructions directly to the selected provider over HTTPS. Compaction
+sends earlier exchanges, including their files, to the same provider.
+Scriflow only includes notebook material that you chose to attach.
 Fetching models sends authenticated GET requests to the configured provider's
 model metadata API, without conversation or notebook content. For the standard
 OpenAI endpoint, selected-model specifications can also be fetched from public
@@ -407,12 +432,16 @@ the archive header. Earlier APKs cannot read those chat archives or restore the
 new window layout; existing legacy-provider chats and notebook files remain
 readable by the versions that already supported their formats.
 
-Each session is bounded to 80 messages, 128 KiB of UTF-8 per message, and 1 MiB
-total including the draft, with a separate 16 MiB attachment budget. There is no
-automatic summarization or mixing of sessions. Session archive format 1 wraps
-a checksummed conversation snapshot. PDF-bearing snapshots or snapshots with
-more than 8 MiB of attachments use version 3, which older APKs cannot read;
-ordinary smaller text/image chats retain version 2. Notebook and backup format 8 is
+There is no fixed 40-round cutoff. A branch has a 4 MiB text and draft
+budget including 512 bytes of overhead per message, 128 KiB per message
+including sources, and a separate 16 MiB attachment budget. The complete
+archive across branches also has a size limit. Compaction frees model
+context space while preserving the original files on the device. A full
+local archive requires a new chat.
+
+Scriflow reads previous chat snapshots. New snapshots with usage data
+use version 5 and compacted snapshots use version 6. Earlier APKs may be
+unable to open newer histories. Notebook and backup format 8 is
 unchanged. Questions and attachments are saved atomically before a provider
 request starts. Storage errors retain the in-memory text and offer Retry/Save;
 opening another window flushes the source draft and leaves its controller intact.

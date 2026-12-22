@@ -337,6 +337,15 @@ public final class ChatGptTest {
         check(parts.getJSONObject(3).getString("filename").equals("notes.md")
             &&parts.getJSONObject(3).getString("file_data").equals("data:text/markdown;base64,YWJj"),"native document survives reload");
         check(!ChatGptResponses.request(config,chat.messages,false).has("tools"),"no search by default");
+        NotebookAiContext.Plan plan=NotebookAiContext.plan(chat,config,true);
+        NotebookAiClient.Reply summary=client.complete(config,plan.request.requestMessages(),new Cancellation());
+        JSONObject summaryBody=new JSONObject(server.last().body.toString("UTF-8"));
+        check(!summaryBody.has("tools")&&summaryBody.getBoolean("stream")&&!summaryBody.getBoolean("store")
+            &&server.last().getURL().toString().equals(ChatGptHttp.API+"/responses")&&!summaryBody.toString().contains("Discuss"),
+            "compaction stays on ChatGPT without search or the pending question");
+        JSONObject followUp=ChatGptResponses.request(config,chat.summarized(plan.result(summary)).requestMessages(),true);
+        check(!followUp.toString().contains("file_data")&&followUp.getJSONArray("input").getJSONObject(1).getString("content").equals("Hello")
+            &&followUp.has("tools"),"ChatGPT receives the compacted context before resuming web search");
         server.answer=DELTA+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"TEST-SECRET\"}}}\n\n";
         try{client.stream(config,chat.messages,new Cancellation(),progress::add);throw new AssertionError("accepted failed stream");}
         catch(IOException e){check(e.getMessage().contains("Manage usage")&&!e.getMessage().contains("TEST-SECRET"),"quota errors after text show only safe recovery");}

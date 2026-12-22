@@ -36,6 +36,7 @@ export type Session = {
   models?: { model: string; provider: string; selected: boolean }[]
   effort?: Effort
   provider: string
+  context?: { used: number; limit: number; summarized: number }
   draft: Draft
   files: Attachment[]
   evidence: string

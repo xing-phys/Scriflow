@@ -411,7 +411,11 @@ $$e^{i\pi}+1=0$$`);
     history.push(turn(3,'user','Summarize in Chinese'), turn(5,'assistant',
       '# 演化与测量\n\n中文 **粗体** 和 $\\ket{\\psi}$。\n\n\`\`\`mermaid\ngraph LR\n  A[State] --> B[Measure]\n\`\`\`',
       {origin:'DeepSeek · model-b'}));
-    await show('chat-follow-up', {textSize:21, branches:[{ ids:[1,4] }]});
+    await show('chat-follow-up', {textSize:21, branches:[{ ids:[1,4] }],context:{used:2048,limit:0,summarized:1}});
+    await page.waitForSelector('.context-meter');
+    assert.match(await page.$eval('.context-meter',el=>el.textContent),/tokens · compacted/);
+    await page.click('.context-meter');
+    await sent('context',{pathRevision:revision,modelRevision:3});
     await page.waitForFunction(() => document.querySelectorAll('.assistant-content .md-diagram svg').length === 2);
     assert(await page.evaluate(() => window.firstReply === document.querySelector('.assistant-content')), 'Follow-up retains rendered turns');
     assert.equal(await page.$eval('.assistant', n => getComputedStyle(n).fontSize), '21px');
@@ -444,7 +448,7 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForSelector('.model-popup',{hidden:true});
     await page.tap('.model-picker');
     history.length=0;
-    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined,modelRevision:4});
+    await show('chat-basic', {context:undefined,onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined,modelRevision:4});
     await page.waitForSelector('.welcome');
     assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
     assert.equal(await page.$('.model-level, .model-popup'), null, 'Changing models clears the old effort menu');
@@ -482,7 +486,9 @@ $$e^{i\pi}+1=0$$`);
     history.push(turn(8,'user','Why does a density wave decay more slowly at long wavelengths?'),
       turn(9,'assistant','For diffusion, the density obeys $\\partial_t n = D\\nabla^2 n$. A sinusoidal mode with wave number $q$ evolves as\n\n$$n_q(t) = n_q(0)\\,e^{-Dq^2 t}.$$\n\nIts relaxation time is $\\tau_q=1/(Dq^2)$. **Doubling the wavelength** halves $q$, so the mode takes four times as long to decay.',
       {origin:'ChatGPT · GPT-6.3 Astra',usage:{input:800,output:90,cached:600,written:-1}}));
-    await show('chatgpt-reply',{textSize:16});
+    await show('chatgpt-reply',{textSize:16,context:{used:1840,limit:92000,summarized:0}});
+    await page.waitForSelector('.context-meter');
+    assert.match(await page.$eval('.context-meter',el=>el.textContent),/Context ≈ 2%/);
     await page.waitForSelector('.assistant-content mjx-container[display="true"]');
     assert.equal(await page.$eval('.token-usage summary', el => el.textContent),'Tokens · 75% cached');
     await page.click('.token-usage summary');

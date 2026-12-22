@@ -92,7 +92,7 @@ final class NotebookAiHistory {
             long created=meta.readLong(),updated=meta.readLong();int count=meta.readInt();boolean draft=meta.readBoolean();
             String providerId=meta.available()>0?meta.readUTF():provider;
             if (!id.equals(storedId)||title.length()>300||!profile.matches("[a-f0-9]{64}")||created<1||updated<created
-                    ||count<0||count>NotebookAiConversation.MAX_MESSAGES||meta.read()!=-1) throw new IOException("Invalid saved chat metadata");
+                    ||count<0||count>NotebookAiConversation.MAX_TOTAL_BYTES/NotebookAiConversation.TURN_OVERHEAD||meta.read()!=-1) throw new IOException("Invalid saved chat metadata");
             NotebookAiConfig config=null;
             if (!provider.isEmpty()) {
                 config=new NotebookAiConfig(NotebookAiConfig.Provider.valueOf(provider),providerId,url,model,"",null);

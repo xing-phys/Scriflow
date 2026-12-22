@@ -213,9 +213,30 @@ endpoint. One preferences commit publishes the connection, encrypted key,
 catalog and selected profiles. Thinking defaults to the provider's automatic
 behavior. The request policy clamps output budgets to configured limits,
 uses the appropriate provider effort/thinking fields, and rejects known
-non-chat/image-incompatible requests before network work. A conservative UTF-8
-text estimate guards known context/input limits while retaining the original
-history and an editable rejected draft; it is not an exact image/token counter.
+incompatible chat and image requests before network work.
+
+`NotebookAiContext` estimates text and attachment tokens on immutable
+messages. The input budget combines the input limit with the context window
+less the reply reserve. Near 80% of that budget, Send may request one
+summary of complete older exchanges from the selected model. Manual
+compaction uses the same path. The session saves the question or draft
+before starting a summary and checkpoints a successful result before
+answer generation. Both requests share cancellation and stale callback
+guards. Compaction excludes search tools and the pending question.
+
+Each branch can hold a summary and an even boundary in the original
+message list. Requests replay a stable user/assistant summary pair and
+the remaining turns. The renderer still displays the full branch.
+Forks before the boundary drop that summary. Snapshot version 5 stores
+usage per shared message and version 6 also stores the summary, its
+boundary and usage for each path. The reader accepts older snapshots.
+
+`NotebookAiUsage` merges cumulative stream events and adds separate
+search rounds. Unknown counters are omitted from display. Official
+Claude requests opt into ephemeral prompt caching. ChatGPT uses
+stateless streaming Responses for attachments, replies, hosted search
+and summary text. The summary can be used after switching providers.
+
 Model selection flushes the source draft and changes the next reply destination
 within the same window and history. History reopens the saved destination. A
 removed provider leaves its archived chats available for reading and model selection.

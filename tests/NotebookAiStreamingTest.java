@@ -147,13 +147,13 @@ public final class NotebookAiStreamingTest {
             NotebookAiSession interrupted=new NotebookAiSession(directory,config(NotebookAiConfig.Provider.OPENAI),ui::execute,()->{},storage,network,failure);
             interrupted.load();storage.drain();ui.drain();interrupted.send("question");storage.drain();ui.drain();network.drain();ui.drain();storage.drain();ui.drain();
             check(interrupted.status.contains("Partial reply saved")&&NotebookAiHistory.read(directory,interrupted.id).chat.lastAnswer().equals("Kept before interruption"),"an interrupted stream saves its partial reply and reports the interruption");interrupted.close();
-            String block=String.join("",Collections.nCopies(120000,"x")),largeReply=String.join("",Collections.nCopies(100000,"y"));
+            String block=String.join("",Collections.nCopies(121500,"x")),largeReply=String.join("",Collections.nCopies(100000,"y"));
             NotebookAiSession.Transport large=new NotebookAiSession.Transport(){
                 public NotebookAiClient.Reply complete(NotebookAiConfig c,NotebookAiConversation h,NotebookAiClient.Cancellation cancel){return null;}
                 public NotebookAiClient.Reply stream(NotebookAiConfig c,NotebookAiConversation h,NotebookAiClient.Cancellation cancel,Consumer<String> update){update.accept(largeReply);return new NotebookAiClient.Reply(largeReply,false);}
             };
             NotebookAiSession full=new NotebookAiSession(directory,config(NotebookAiConfig.Provider.OPENAI),ui::execute,()->{},storage,network,large);
-            full.load();storage.drain();ui.drain();for(int i=0;i<4;i++)full.chat=full.chat.question(block).answer(block);
+            full.load();storage.drain();ui.drain();for(int i=0;i<17;i++)full.chat=full.chat.question(block).answer(block);
             full.send("last");storage.drain();ui.drain();network.drain();ui.drain();storage.drain();ui.drain();
             check(full.chat.awaitingReply()&&full.displayAnswer().equals(largeReply)&&full.status.contains("Copy"),"a reply exceeding the archive budget remains visible and copyable");full.close();
         }finally{NotebookBackupDelete.delete(directory);}

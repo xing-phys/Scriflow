@@ -278,6 +278,9 @@ final class NotebookAiChat {
                 .put("onlineTools",tools.available()).put("toolBusy",tools.running()).put("voice",tools.voice())
                 .put("seconds",tools.seconds()).put("levels",new JSONArray(tools.levels())).put("speaking",tools.speaking())
                 .put("textSize",NotebookSettings.aiTextSize(activity)).put("attachmentHeight",NotebookSettings.aiAttachmentHeight(activity));
+            if(!chat.messages.isEmpty()||chat.draftTokens>0)
+                state.put("context",new JSONObject().put("used",chat.contextTokens+chat.draftTokens)
+                    .put("limit",NotebookAiContext.limit(config)).put("summarized",chat.summary.through/2));
             if(config.specs!=null&&!config.specs.efforts.isEmpty())
                 state.put("effort",new JSONObject().put("levels",new JSONArray(config.specs.effortLabels()))
                     .put("selected",config.specs.effortIndex()));
@@ -334,6 +337,10 @@ final class NotebookAiChat {
                         selectModel(selected);
                     }else if(action.equals("effort"))chooseEffort(index);
                     else manageUsage();
+                    break;
+                case "context":
+                    if(ready()&&modelDialog==null&&command.optInt("modelRevision",-1)==modelRevision
+                        &&surface.currentPath(command.optInt("pathRevision",-1),session.chat))showContext();
                     break;
                 case "toggle-search":
                     if(ready()&&(!drafting()||acceptDraft(command))){
@@ -513,6 +520,39 @@ final class NotebookAiChat {
                     displayProblem="";session.updateChat(session.chat);});
             }catch(Exception error){main.post(()->{if(!closed){session.switching=false;session.status="Could not select the model. Check its provider settings.";refresh();}});}
         },"ai-model-select").start();
+    }
+    private void showContext(){
+        saveDraft();hideKeyboard();
+        final NotebookAiSession target=session;
+        final NotebookAiConversation chat=target.chat;
+        final NotebookAiConfig config=target.config;
+        int limit=NotebookAiContext.limit(config);
+        String details=String.format(Locale.getDefault(),"Estimated input  %,d tokens",chat.contextTokens+chat.draftTokens)
+            +(limit>0?String.format(Locale.getDefault(),"\nInput budget  %,d tokens",limit):"\nInput budget unknown")
+            +"\n\nIncludes instructions, active history, files and draft. Actual counts depend on the model."
+            +(limit>0?" Near 80% of the input budget, Send can make an extra summary request.":" Automatic compaction needs a known input budget.");
+        boolean canCompact=chat.messages.size()/2>chat.summary.through/2;
+        if(canCompact)details+="\n\nCompact context asks "+target.modelLabel()+" to summarize earlier exchanges, including their attachments. "
+            +"This uses your account. Your draft stays local. Original messages stay in History.";
+        else details+="\n\nNo more completed exchanges to summarize.";
+        NotebookAiContext.Summary summary=chat.summary;
+        if(summary.through>0){
+            details+="\n\nSummary of the first "+summary.through/2+" exchanges";
+            NotebookAiUsage usage=summary.usage;
+            if(usage.input>=0)details+="\nInput tokens  "+usage.input;
+            if(usage.output>=0)details+="\nOutput tokens  "+usage.output;
+            if(usage.cached>=0)details+="\nCached tokens  "+usage.cached+(usage.input>0?" ("+Math.round(100.0*usage.cached/usage.input)+"%)":"");
+            if(usage.written>=0)details+="\nCache writes  "+usage.written;
+            details+="\n\n"+summary.text;
+        }
+        AlertDialog.Builder dialog=new AlertDialog.Builder(activity).setTitle("Chat context")
+            .setMessage(details).setNegativeButton("Close",null);
+        if(canCompact)dialog.setPositiveButton("Compact context",(d,w)->{
+            if(!closed&&session==target&&ready()&&target.chat==chat&&target.config==config){
+                tools.stopPlayback();displayProblem="";target.compact();
+            }
+        });
+        showChatDialog(dialog.create());
     }
     private void showChatDialog(AlertDialog dialog){
         if(closed||hidden)return;

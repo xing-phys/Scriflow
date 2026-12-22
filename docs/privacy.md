@@ -178,13 +178,13 @@ also removes the saved registration. If revocation cannot be confirmed, disconne
 in ChatGPT settings. Sign-out leaves your local chat history intact.
 The account does not sync ChatGPT history into Scriflow.
 
-Send shares the chat's text, explicitly appended image history and Markdown formatting instructions directly
+Send shares the active text, attachments and Markdown formatting instructions directly
 with the configured provider over HTTPS. Notebook pages, handwriting, figures
 and PDFs are not attached automatically. Content pasted into chat becomes part
 of that conversation. Selection controls can append Markdown source, selected
 handwriting or image copies to a local chat draft. Appending does not send them;
 Send submits the draft. Pending images can be removed first. Sent images are
-included in subsequent follow-ups and stored in the private transcript.
+included in follow-ups until summarized and stored in the private transcript.
 Fetch available models authenticates with your entered/saved key and retrieves
 model IDs, capabilities and limits without conversation or notebook content.
 For Google's standard endpoint, discovery uses its native model API with the key
@@ -204,7 +204,14 @@ OpenAI requests set `store: false`. Providers may cache prompt prefixes.
 Scriflow requests ephemeral prompt caching on the official Claude endpoint.
 Token and cache counts returned with replies are saved locally with the chat.
 They are excluded from the conversation text sent on subsequent turns.
-There are no automatic provider calls, retries, analytics or background sync.
+When you send near the model's known input limit, Scriflow may make one
+extra request to the same provider to summarize older turns. You can also
+request this with **Context → Compact context**. The summary request
+includes earlier messages, their files, sources and any previous summary.
+It excludes the new question and draft. Subsequent requests use the
+summary in place of those originals. Both remain stored locally. Summary
+requests use the selected account's allowance or API balance.
+Scriflow does not retry automatically, collect analytics or sync in the background.
 
 API keys are encrypted with AES-GCM using Android Keystore and kept in private
 preferences. They do not enter the Markdown WebView, notebook exports/backups,
@@ -330,7 +337,10 @@ query to the selected DeepSeek account. The query may include words from the
 conversation or attached material. The search results return to the selected
 model. Scriflow saves search queries and sources with the conversation.
 
-Send shares the active branch, including its retained source material and notebook attachments, with the provider and model selected in that chat. Switching models changes the destination for the next reply. Tool evidence, model attribution and alternate branches are stored in the same local chat archive. The first alpha’s separate Full AI history is not imported.
+Send shares the active context with the provider and model selected in
+that chat. If you switch providers, the new provider may receive the previous
+summary and the remaining messages, sources and attachments. Alternate
+branches remain local. The first alpha’s separate Full AI history is not imported.
 
 The embedded chat display receives the conversation and local previews for
 its own window. It uses the Android app's local archive. The WebView has no

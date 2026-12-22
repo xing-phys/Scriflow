@@ -10,6 +10,7 @@ final class NotebookAiAttachment {
     final String name;
     private final byte[] data;
     private final String mime;
+    final int tokens;
     static boolean pdf(byte[] data){
         return data!=null&&data.length>=16&&data[0]=='%'&&data[1]=='P'&&data[2]=='D'&&data[3]=='F'&&data[4]=='-';
     }
@@ -43,7 +44,31 @@ final class NotebookAiAttachment {
         mime=image?"image/png":pdf(data)?"application/pdf":documentType(name,data);
         if (name==null||name.isEmpty()||name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>120||name.matches("(?s).*\\p{Cntrl}.*")||mime==null||data.length>MAX_PDF_BYTES)
             throw new IllegalArgumentException("Invalid or oversized AI attachment");
-        this.name=name; this.data=data.clone();
+        this.name=name; this.data=data.clone();tokens=estimate();
+    }
+    // Compute only once, on import or archive load. Compressed PDFs can hide page
+    // dictionaries, so use a size estimate when no page markers are visible.
+    private int estimate(){
+        if(isImage()){
+            if(data.length<24)return 1024;
+            java.nio.ByteBuffer header=java.nio.ByteBuffer.wrap(data);
+            long w=header.getInt(16),h=header.getInt(20);
+            if(w<=0||h<=0)return 1024;
+            return 85+(int)Math.min(2048,((w+31)/32)*((h+31)/32));
+        }
+        if(isPdf()){
+            int pages=0;
+            for(int i=0;i+10<data.length;i++){
+                if(data[i]!='/'||data[i+1]!='T'||data[i+2]!='y'||data[i+3]!='p'||data[i+4]!='e')continue;
+                int j=i+5;
+                while(j<data.length&&data[j]>=0&&data[j]<=32)j++;
+                if(j+5<data.length&&data[j]=='/'&&data[j+1]=='P'&&data[j+2]=='a'&&data[j+3]=='g'
+                    &&data[j+4]=='e'&&data[j+5]!='s')pages++;
+            }
+            return Math.min(1000000,pages>0?Math.min(pages,500)*2000:Math.max(2000,data.length/128));
+        }
+        if(mime.startsWith("application/vnd."))return Math.max(500,data.length/2);
+        return NotebookAiContext.text(new String(data,StandardCharsets.UTF_8));
     }
     boolean isPdf(){return mime.equals("application/pdf");}
     boolean isImage(){return mime.equals("image/png");}

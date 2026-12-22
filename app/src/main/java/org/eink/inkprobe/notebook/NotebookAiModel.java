@@ -206,15 +206,23 @@ final class NotebookAiModel {
         limits+="\nThinking: "+(efforts.isEmpty()?"provider default":String.join(", ",efforts))+" · "+(source.isEmpty()?"Specs not published":source);
         return limits;
     }
+    /** Zero means no locally known input limit. */
+    int inputBudget(int budget){
+        if(context==0)return input;
+        int remaining=Math.max(1,context-budget);
+        return input>0?Math.min(input,remaining):remaining;
+    }
     void validateRequest(List<NotebookAiConversation.Message> messages,int budget) throws IOException {
+        validateInput(messages,budget,NotebookAiContext.estimate(messages));
+    }
+    void validateInput(List<NotebookAiConversation.Message> messages,int budget,int tokens)throws IOException {
         if(chat==0)throw new IOException("This model does not advertise text chat. Choose another saved model.");
         if(thinking.equals("enabled")&&(thinkingRequired||!effort.isEmpty())&&budget<=1024)throw new IOException("This model's output limit is too small for extended thinking. Choose another model.");
-        long text=NotebookAiConversation.bytes(NotebookAiClient.SYSTEM).length+32;
-        boolean images=false;
-        for(NotebookAiConversation.Message message:messages){text+=NotebookAiConversation.bytes(message.content).length+32;for(NotebookAiAttachment file:message.images)images|=!file.isOfficeOrText();}
-        if(images&&vision==0)throw new IOException("This model does not support image input. Choose an image-capable model.");
-        // UTF-8 bytes are a deliberately conservative text estimate, not an exact tokenizer.
-        long allowed=input>0?input:Long.MAX_VALUE;if(context>0)allowed=Math.min(allowed,Math.max(0,(long)context-budget));
-        if(text>allowed)throw new IOException("Chat text exceeds this model's conservative context budget. Shorten the message or start a new chat; saved history is kept.");
+        if(vision==0)for(NotebookAiConversation.Message message:messages)
+            for(NotebookAiAttachment file:message.images)if(!file.isOfficeOrText())
+                throw new IOException("This model does not support image input. Choose an image-capable model.");
+        int allowed=inputBudget(budget);
+        if(allowed>0&&tokens>allowed)
+            throw new IOException("Estimated input exceeds the model limit. Shorten the message, compact context or choose a larger model. Saved history is kept.");
     }
 }

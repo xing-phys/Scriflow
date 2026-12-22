@@ -34,7 +34,8 @@ public final class NotebookAiChatUiTest {
             "f.plan=true;profiles.add(new NotebookAiSettings.Profile(\"home\"));f.choose(\"this reply\");",
             "if(f.dialog.items.length!=2||!f.dialog.title.contains(\"reply\")||f.calls.size()!=2)throw new AssertionError(\"confirm the selected reply and exclude the proxy\");",
             "f.dialog.ok.onClick(null,1);if(!f.calls.equals(Arrays.asList(\"work\",\"work\",\"home\")))throw new AssertionError(\"only selected accounts are used\");",
-            "System.out.println(\"NotebookAiSpeech: 6 assertions passed (setup, consent and account selection).\");}}"
+            "f.choose(null);if(f.dialog!=null||f.calls.size()!=3)throw new AssertionError(\"ChatGPT never offers a non-speech DeepSeek action\");",
+            "System.out.println(\"NotebookAiSpeech: 7 assertions passed (setup, consent and account selection).\");}}"
         ));
     }
     private static void draftRevisions()throws Exception{

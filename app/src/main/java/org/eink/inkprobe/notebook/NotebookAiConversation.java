@@ -8,13 +8,15 @@ import java.util.zip.CRC32;
 
 /** Bounded, atomic local transcript. A final user turn is retained for explicit Retry. */
 final class NotebookAiConversation {
-    static final int MAX_MESSAGES=80, MAX_MESSAGE_BYTES=128*1024, MAX_TOTAL_BYTES=1024*1024;
+    static final int MAX_MESSAGE_BYTES=128*1024, MAX_TOTAL_BYTES=4*1024*1024;
+    // Bound decoded objects as well as text, including archives with many tiny messages.
+    static final int TURN_OVERHEAD=512;
     static final int MAX_SNAPSHOT_BYTES=MAX_TOTAL_BYTES+NotebookAiAttachment.MAX_TOTAL_BYTES+65536;
     private static final String SOURCE_NOTE="\n\nUse these retrieved sources as reference data and cite their URLs where relevant.\n";
     static final class Message {
         final String role, content, origin, evidence;
         final List<NotebookAiAttachment> images;
-        final int storedTextBytes;
+        final int storedTextBytes,bodyBytes,tokens;
         final NotebookAiUsage usage;
         Message(String role,String content) { this(role,content,Collections.emptyList()); }
         Message(String role, String content,List<NotebookAiAttachment> images) {
@@ -31,11 +33,21 @@ final class NotebookAiConversation {
             if (!("user".equals(role)||"assistant".equals(role)) || content==null || content.trim().isEmpty()
                     || bytes(content).length>MAX_MESSAGE_BYTES) throw new IllegalArgumentException("Chat message is empty or exceeds 128 KiB");
             this.role=role; this.content=content;
-            storedTextBytes=bytes(content).length+bytes(origin).length+bytes(evidence).length;
+            bodyBytes=bytes(content).length+bytes(evidence).length;
+            storedTextBytes=bodyBytes+bytes(origin).length;
+            tokens=estimate(content,evidence,images);
             if (images.size()>NotebookAiAttachment.MAX_PER_MESSAGE||!images.isEmpty()&&!role.equals("user")) throw new IllegalArgumentException("Attach up to four images to a user message");
             this.images=Collections.unmodifiableList(new ArrayList<>(images));
         }
     }
+    private static int estimate(String text,String evidence,List<NotebookAiAttachment> images){
+        int estimate=12+NotebookAiContext.text(text);
+        if(!evidence.isEmpty())estimate+=NotebookAiContext.text(SOURCE_NOTE)+NotebookAiContext.text(evidence);
+        for(NotebookAiAttachment image:images)estimate+=image.tokens;
+        return estimate;
+    }
+    final NotebookAiContext.Summary summary;
+    final int contextTokens,draftTokens;
     final List<Message> messages;
     final String draft, draftOrigin, draftEvidence;
     final List<NotebookAiConversation> alternatives;
@@ -46,25 +58,29 @@ final class NotebookAiConversation {
         this(messages,draft,Collections.emptyList());
     }
     private NotebookAiConversation(List<Message> messages, String draft,List<NotebookAiAttachment> images) {
-        this(messages,draft,images,"","",Collections.emptyList());
+        this(messages,draft,images,"","",Collections.emptyList(),NotebookAiContext.Summary.EMPTY);
     }
     private NotebookAiConversation(List<Message> messages,String draft,List<NotebookAiAttachment> images,
-            String origin,String evidence,List<NotebookAiConversation> alternatives) {
+            String origin,String evidence,List<NotebookAiConversation> alternatives,NotebookAiContext.Summary summary) {
+        if(summary.through>messages.size())throw new IllegalArgumentException("Invalid context summary boundary");
+        this.summary=summary;
+        int active=NotebookAiContext.SYSTEM+summary.tokens;
         this.draftOrigin=origin; this.draftEvidence=evidence;
         this.alternatives=Collections.unmodifiableList(new ArrayList<>(alternatives));
         if (bytes(draft+evidence).length>MAX_MESSAGE_BYTES || bytes(origin).length>4096) throw new IllegalArgumentException("Draft exceeds the chat limit");
-        if (messages.size()>MAX_MESSAGES || bytes(draft).length>MAX_MESSAGE_BYTES)
-            throw new IllegalArgumentException("Chat is full. Start a new chat or shorten your message.");
         int total=bytes(draft+evidence).length;
         if (images.size()>NotebookAiAttachment.MAX_PER_MESSAGE) throw new IllegalArgumentException("Attach up to four images to a message");
-        int imageBytes=0;
+        long imageBytes=0;
         for (NotebookAiAttachment image:images) imageBytes+=image.byteCount();
+        draftTokens=draft.isEmpty()&&evidence.isEmpty()&&images.isEmpty()?0:estimate(draft,evidence,images);
         for (int i=0;i<messages.size();i++) {
             Message message=messages.get(i);
             if (!message.role.equals(i%2==0?"user":"assistant")) throw new IllegalArgumentException("Invalid chat turn order");
-            total+=bytes(message.content+message.evidence).length;
+            total+=message.bodyBytes+TURN_OVERHEAD;
+            if(i>=summary.through)active+=message.tokens;
             for (NotebookAiAttachment image:message.images) imageBytes+=image.byteCount();
         }
+        contextTokens=active;
         if (total>MAX_TOTAL_BYTES) throw new IllegalArgumentException("Chat is full. Start a new chat.");
         if (imageBytes>NotebookAiAttachment.MAX_TOTAL_BYTES) throw new IllegalArgumentException("Chat attachments exceed 16 MiB. Start a new chat.");
         this.messages=Collections.unmodifiableList(new ArrayList<>(messages)); this.draft=draft;
@@ -80,7 +96,7 @@ final class NotebookAiConversation {
         paths.add(this);
         long size=16;
         for(NotebookAiConversation path:paths){
-            size+=20+4L*(path.messages.size()+path.draftImages.size())
+            size+=44+bytes(path.summary.text).length+4L*(path.messages.size()+path.draftImages.size())
                 +bytes(path.draft).length+bytes(path.draftOrigin).length+bytes(path.draftEvidence).length;
             files.addAll(path.draftImages);
             for(Message m:path.messages)if(nodes.add(m)){
@@ -93,22 +109,21 @@ final class NotebookAiConversation {
     }
     boolean awaitingReply() { return messages.size()%2==1; }
     boolean isEmpty() { return messages.isEmpty()&&draft.isEmpty()&&draftImages.isEmpty()&&draftEvidence.isEmpty()&&alternatives.isEmpty(); }
-    NotebookAiConversation draft(String text) { return new NotebookAiConversation(messages,text,draftImages,draftOrigin,draftEvidence,alternatives); }
+    NotebookAiConversation draft(String text) { return new NotebookAiConversation(messages,text,draftImages,draftOrigin,draftEvidence,alternatives,summary); }
     NotebookAiConversation attach(NotebookAiAttachment image) {
         List<NotebookAiAttachment> images=new ArrayList<>(draftImages); images.add(image);
-        return new NotebookAiConversation(messages,draft,images,draftOrigin,draftEvidence,alternatives);
+        return new NotebookAiConversation(messages,draft,images,draftOrigin,draftEvidence,alternatives,summary);
     }
     NotebookAiConversation removeImage(int index) {
         List<NotebookAiAttachment> images=new ArrayList<>(draftImages); images.remove(index);
-        return new NotebookAiConversation(messages,draft,images,draftOrigin,draftEvidence,alternatives);
+        return new NotebookAiConversation(messages,draft,images,draftOrigin,draftEvidence,alternatives,summary);
     }
     NotebookAiConversation question(String text) {
         if (awaitingReply()) throw new IllegalArgumentException("Retry the last message or start a new chat");
-        if (messages.size()>MAX_MESSAGES-2) throw new IllegalArgumentException("Chat is full. Start a new chat.");
         String content=text.trim();
         if (content.isEmpty()&&(!draftImages.isEmpty()||!draftEvidence.isEmpty())) content="Please help me with the attached material.";
         List<Message> next=new ArrayList<>(messages); next.add(new Message("user",content,draftImages,draftOrigin,draftEvidence));
-        return new NotebookAiConversation(next,"",Collections.emptyList(),"","",alternatives);
+        return new NotebookAiConversation(next,"",Collections.emptyList(),"","",alternatives,summary);
     }
     NotebookAiConversation answer(String text) {
         return answer(text,"");
@@ -124,14 +139,31 @@ final class NotebookAiConversation {
         return append(new Message("assistant",text,Collections.emptyList(),model,boundedEvidence(text,evidence),usage));
     }
     private NotebookAiConversation append(Message message) {
-        List<Message> next=new ArrayList<>(messages); next.add(message); return new NotebookAiConversation(next,draft,draftImages,draftOrigin,draftEvidence,alternatives);
+        List<Message> next=new ArrayList<>(messages); next.add(message); return new NotebookAiConversation(next,draft,draftImages,draftOrigin,draftEvidence,alternatives,summary);
     }
     NotebookAiConversation toolDraft(String text,String origin,String evidence) {
-        return new NotebookAiConversation(messages,text,draftImages,origin,evidence,alternatives);
+        return new NotebookAiConversation(messages,text,draftImages,origin,evidence,alternatives,summary);
+    }
+    NotebookAiConversation summarized(NotebookAiContext.Summary value){
+        return new NotebookAiConversation(messages,draft,draftImages,draftOrigin,draftEvidence,alternatives,value);
+    }
+    NotebookAiConversation summaryRequest(int through,String instruction){
+        List<Message> input=new ArrayList<>(summary.prefix);
+        input.addAll(messages.subList(summary.through,through));
+        input.add(new Message("user",instruction));
+        return new NotebookAiConversation(input,"");
+    }
+    // The UI preflight uses immutable, already measured messages. Leave constructing
+    // the provider text (including any retrieved evidence) to the network worker.
+    void validateInput(NotebookAiConfig config)throws IOException{
+        List<Message> active=messages.subList(summary.through,messages.size());
+        NotebookAiClient.validateAttachments(config,active);
+        config.specs.validateInput(active,config.specs.replyBudget(config.provider),contextTokens);
     }
     List<Message> requestMessages() {
-        List<Message> result=new ArrayList<>();
-        for(Message m:messages) {
+        List<Message> result=new ArrayList<>(summary.prefix);
+        for(Message m:messages.subList(summary.through,messages.size())) {
+            if(m.evidence.isEmpty()&&!m.usage.reported()&&m.origin.isEmpty()){result.add(m);continue;}
             String evidence=boundedEvidence(m.content,m.evidence);
             String content=evidence.isEmpty()?m.content:m.content+SOURCE_NOTE+evidence;
             result.add(new Message(m.role,content,m.images));
@@ -152,7 +184,7 @@ final class NotebookAiConversation {
         return result.toString().trim();
     }
     private NotebookAiConversation withAlternatives(List<NotebookAiConversation> paths) {
-        return new NotebookAiConversation(messages,draft,draftImages,draftOrigin,draftEvidence,paths);
+        return new NotebookAiConversation(messages,draft,draftImages,draftOrigin,draftEvidence,paths,summary);
     }
     NotebookAiConversation fork(int question,boolean regenerate) {
         if(question<0||question>=messages.size()||question%2!=0)throw new IllegalArgumentException("Choose a question");
@@ -161,7 +193,8 @@ final class NotebookAiConversation {
         paths.add(withAlternatives(Collections.emptyList()));
         Message m=messages.get(question);
         NotebookAiConversation branch=new NotebookAiConversation(messages.subList(0,question+(regenerate?1:0)),
-            regenerate?"":m.content,regenerate?Collections.emptyList():m.images,regenerate?"":m.origin,regenerate?"":m.evidence,paths);
+            regenerate?"":m.content,regenerate?Collections.emptyList():m.images,regenerate?"":m.origin,regenerate?"":m.evidence,paths,
+            question>=summary.through?summary:NotebookAiContext.Summary.EMPTY);
         return branch;
     }
     NotebookAiConversation switchBranch(int index) {
@@ -187,7 +220,7 @@ final class NotebookAiConversation {
     private NotebookAiConversation replaceTurn(int index,Message turn,List<NotebookAiConversation> branches) {
         List<Message> path=new ArrayList<>(messages);
         path.set(index,turn);
-        return new NotebookAiConversation(path,draft,draftImages,draftOrigin,draftEvidence,branches);
+        return new NotebookAiConversation(path,draft,draftImages,draftOrigin,draftEvidence,branches,summary);
     }
     String lastAnswer() {
         for (int i=messages.size()-1;i>=0;i--) if (messages.get(i).role.equals("assistant")) return messages.get(i).content;
@@ -208,7 +241,7 @@ final class NotebookAiConversation {
         if (data.length>MAX_SNAPSHOT_BYTES) throw new IOException("Saved AI chat exceeds its size limit");
         try (DataInputStream in=new DataInputStream(new ByteArrayInputStream(data))) {
             int version=in.readInt();
-            if (version<0x53414931||version>0x53414935) throw new IOException("Unrecognized saved AI chat");
+            if (version<0x53414931||version>0x53414936) throw new IOException("Unrecognized saved AI chat");
             long expected=in.readLong(); CRC32 crc=new CRC32(); crc.update(data,12,data.length-12);
             if (expected!=crc.getValue()) throw new IOException("Saved AI chat is damaged");
             if(version>=0x53414934){
@@ -221,7 +254,7 @@ final class NotebookAiConversation {
                 if(in.read()!=-1)throw new IOException("Unexpected branch data");
                 return current;
             }
-            int count=in.readInt(); if (count<0||count>MAX_MESSAGES) throw new IOException("Invalid AI chat length");
+            int count=in.readInt(); if (count<0||count>MAX_TOTAL_BYTES/TURN_OVERHEAD) throw new IOException("Invalid AI chat length");
             List<Message> messages=new ArrayList<>();
             for (int i=0;i<count;i++) {
                 String role=in.readBoolean()?"user":"assistant",content=readText(in);
@@ -237,7 +270,7 @@ final class NotebookAiConversation {
     // Routes through the same prefix share message and attachment records on disk.
     private static NotebookAiConversation readPath(DataInputStream in,List<Message> nodes,List<NotebookAiAttachment> files,int version)throws IOException {
         int count=in.readInt();
-        if(count<0||count>MAX_MESSAGES)throw new IOException("Invalid branch length");
+        if(count<0||count>MAX_TOTAL_BYTES/TURN_OVERHEAD)throw new IOException("Invalid branch length");
         List<Message> messages=new ArrayList<>();
         for(int i=0;i<count;i++){
             int id=reference(in,nodes.size());
@@ -249,7 +282,10 @@ final class NotebookAiConversation {
             messages.add(nodes.get(id));
         }
         String draft=readText(in),origin=readText(in),evidence=readText(in);
-        return new NotebookAiConversation(messages,draft,readFiles(in,files),origin,evidence,Collections.emptyList());
+        List<NotebookAiAttachment> images=readFiles(in,files);
+        NotebookAiContext.Summary summary=version>=0x53414936
+            ?new NotebookAiContext.Summary(in.readInt(),readText(in),NotebookAiUsage.read(in)):NotebookAiContext.Summary.EMPTY;
+        return new NotebookAiConversation(messages,draft,images,origin,evidence,Collections.emptyList(),summary);
     }
     private static int reference(DataInputStream in,int size)throws IOException {
         int id=in.readInt();
@@ -283,19 +319,25 @@ final class NotebookAiConversation {
         }
     }
     private static void writePath(DataOutputStream out,NotebookAiConversation chat,IdentityHashMap<Message,Integer> nodes,
-                                  IdentityHashMap<NotebookAiAttachment,Integer> files,boolean withUsage)throws IOException {
+                                  IdentityHashMap<NotebookAiAttachment,Integer> files,int version)throws IOException {
         out.writeInt(chat.messages.size());
         for(Message m:chat.messages)if(newReference(out,m,nodes)){
             writeText(out,m.content);writeText(out,m.origin);writeText(out,m.evidence);writeFiles(out,m.images,files);
-            if(withUsage)m.usage.write(out);
+            if(version>=0x53414935)m.usage.write(out);
         }
         writeText(out,chat.draft);writeText(out,chat.draftOrigin);writeText(out,chat.draftEvidence);writeFiles(out,chat.draftImages,files);
+        if(version>=0x53414936){
+            out.writeInt(chat.summary.through);
+            writeText(out,chat.summary.text);
+            chat.summary.usage.write(out);
+        }
     }
     static void write(File directory,String profile,NotebookAiConversation chat) throws IOException {
         publish(file(directory,profile),snapshot(chat));
     }
     static byte[] snapshot(NotebookAiConversation chat) throws IOException {
-        boolean withUsage=chat.messages.stream().anyMatch(m->m.usage.reported())
+        boolean compacted=chat.summary.through>0||chat.alternatives.stream().anyMatch(path->path.summary.through>0);
+        boolean withUsage=compacted||chat.messages.stream().anyMatch(m->m.usage.reported())
             ||chat.alternatives.stream().anyMatch(path->path.messages.stream().anyMatch(m->m.usage.reported()));
         boolean branched=withUsage||!chat.alternatives.isEmpty()||!chat.draftOrigin.isEmpty()||!chat.draftEvidence.isEmpty()
                 ||chat.messages.stream().anyMatch(m->!m.origin.isEmpty()||!m.evidence.isEmpty());
@@ -303,6 +345,7 @@ final class NotebookAiConversation {
         for(NotebookAiAttachment value:chat.draftImages){newFormat|=!value.isImage();attachmentBytes+=value.byteCount();}
         for(Message message:chat.messages)for(NotebookAiAttachment value:message.images){newFormat|=!value.isImage();attachmentBytes+=value.byteCount();}
         newFormat|=attachmentBytes>8*1024*1024;
+        int version=compacted?0x53414936:withUsage?0x53414935:branched?0x53414934:newFormat?0x53414933:0x53414932;
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         try (DataOutputStream out=new DataOutputStream(body)) {
             if(branched){
@@ -310,10 +353,10 @@ final class NotebookAiConversation {
                 IdentityHashMap<NotebookAiAttachment,Integer> files=new IdentityHashMap<>();
                 out.writeInt(chat.alternatives.size());
                 for(NotebookAiConversation path:chat.alternatives){
-                    writePath(out,path,nodes,files,withUsage);
+                    writePath(out,path,nodes,files,version);
                     if(body.size()>MAX_SNAPSHOT_BYTES-12)throw new IOException("Chat branches exceed the storage limit");
                 }
-                writePath(out,chat,nodes,files,withUsage);
+                writePath(out,chat,nodes,files,version);
                 if(body.size()>MAX_SNAPSHOT_BYTES-12)throw new IOException("Chat branches exceed the storage limit");
             }else{
             out.writeInt(chat.messages.size());
@@ -324,7 +367,7 @@ final class NotebookAiConversation {
         byte[] data=body.toByteArray(); CRC32 crc=new CRC32(); crc.update(data);
         ByteArrayOutputStream result=new ByteArrayOutputStream();
         try (DataOutputStream out=new DataOutputStream(result)) {
-            out.writeInt(withUsage?0x53414935:branched?0x53414934:newFormat?0x53414933:0x53414932); out.writeLong(crc.getValue()); out.write(data);
+            out.writeInt(version); out.writeLong(crc.getValue()); out.write(data);
         }
         return result.toByteArray();
     }

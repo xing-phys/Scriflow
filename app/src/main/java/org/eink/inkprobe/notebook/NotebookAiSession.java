@@ -130,7 +130,7 @@ final class NotebookAiSession {
     void draft(String text) {
         if (closed||!loaded||loadFailed||switching) return;
         if (chat.draft.equals(text)) return;
-        try { chat=chat.draft(text); save(chat,null); }
+        try { chat=chat.draft(text); save(chat,null); changed.run(); }
         catch (IllegalArgumentException error) { status=error.getMessage(); changed.run(); }
     }
     void attach(NotebookAiAttachment image) {
@@ -149,26 +149,87 @@ final class NotebookAiSession {
         visible.add(new NotebookAiConversation.Message("assistant",streamText));return visible;
     }
     String displayAnswer(){return streamText.trim().isEmpty()?chat.lastAnswer():streamText;}
-    void send(String text) {
+    void send(String text) { begin(text,false); }
+    void compact() { begin("",true); }
+
+    private void begin(String text,boolean manual) {
         if (closed||!loaded||loadFailed||busy||switching) return;
         if(!sendProblem.isEmpty()){status=sendProblem;changed.run();return;}
         if(config.provider==NotebookAiConfig.Provider.CHATGPT&&(config.account==null||!config.account.enabled())){
             status=ChatGptAccount.SIGN_IN;changed.run();return;
         }
-        try { config.validate();NotebookAiConversation candidate=chat.awaitingReply()?chat:chat.question(text);
-            config.specs.validateRequest(candidate.requestMessages(),config.specs.replyBudget(config.provider));NotebookAiClient.validateAttachments(config,candidate.messages);chat=candidate; }
-        catch (IllegalArgumentException|IOException error) { status=error.getMessage(); changed.run(); return; }
+        final NotebookAiContext.Plan plan;
+        try {
+            config.validate();
+            NotebookAiConversation candidate=manual||chat.awaitingReply()?chat:chat.question(text);
+            if(!manual){
+                // A new question that cannot fit on its own must stay editable.
+                config.specs.validateRequest(Collections.singletonList(candidate.messages.get(candidate.messages.size()-1)),
+                    config.specs.replyBudget(config.provider));
+            }
+            plan=NotebookAiContext.plan(candidate,config,manual);
+            if(plan==null){
+                if(manual)throw new IOException("No earlier exchanges to compact.");
+                candidate.validateInput(config);
+            }else if(!manual){
+                List<NotebookAiConversation.Message> recent=candidate.messages.subList(plan.through,candidate.messages.size());
+                NotebookAiClient.validateAttachments(config,recent);
+                config.specs.validateRequest(recent,config.specs.replyBudget(config.provider));
+            }
+            chat=candidate;
+        }catch(IllegalArgumentException|IOException error){status=error.getMessage();changed.run();return;}
+        busy=true;streamText="";streamEvidence="";
+        final int request=++generation;
+        cancellation=new NotebookAiClient.Cancellation();
+        if(plan==null){generate(request);return;}
+        status="Compacting earlier turns with "+config.model+"…";
+        changed.run();
+        // Save the pending question or unsent draft before any billable request.
+        save(chat,()->summarize(request,plan,manual));
+    }
+
+    private void summarize(int request,NotebookAiContext.Plan plan,boolean manual){
+        final NotebookAiConfig destination=config;
+        final NotebookAiClient.Cancellation cancel=cancellation;
+        network.execute(()->{
+            try {
+                cancel.check();
+                // No web tools or draft content. The same connection handles the summary and reply.
+                NotebookAiContext.Summary summary=plan.result(transport.complete(destination,plan.request,cancel));
+                cancel.check();
+                dispatch.accept(()->{
+                    if(closed||!busy||request!=generation)return;
+                    try{
+                        NotebookAiConversation next=chat.summarized(summary);
+                        if(!manual)next.validateInput(destination);
+                        chat=next;
+                        if(!manual){generate(request);return;}
+                        busy=false;cancellation=null;
+                        status="Context compacted. Full history kept on this device.";
+                        save(chat,null);changed.run();
+                    }catch(IllegalArgumentException|IOException error){compactFailed(request,error);}
+                });
+            }catch(IOException|RuntimeException error){dispatch.accept(()->compactFailed(request,error));}
+        });
+    }
+    private void compactFailed(int request,Exception error){
+        if(closed||!busy||request!=generation)return;
+        busy=false;cancellation=null;
+        String detail=error instanceof IOException?error.getMessage():null;
+        status="Could not compact context. "+(detail==null?"Original messages kept.":detail);
+        changed.run();
+    }
+
+    private void generate(int request) {
         final NotebookAiSearch.Lookup lookup=webSearch;
         final NotebookAiConfig destination=config;
-        busy=true; streamText=""; streamEvidence="";
-        status=lookup==null?"Generating…":"Web search enabled · preparing reply…";
-        final int request=++generation;
-        cancellation=new NotebookAiClient.Cancellation(); final NotebookAiClient.Cancellation cancel=cancellation;
+        final NotebookAiClient.Cancellation cancel=cancellation;
         final NotebookAiConversation history=chat;
+        status=lookup==null?"Generating…":"Web search enabled · preparing reply…";
         changed.run();
-        // A question is recoverable before any potentially billable provider request.
+        // Persist a completed summary before starting the answer. Retry can reuse it.
         save(history,()->{
-            if (closed||request!=generation) return;
+            if (closed||!busy||request!=generation) return;
             network.execute(()->{
                 NotebookAiClient.Reply reply=null; String problem=null;
                 try {
@@ -211,6 +272,7 @@ final class NotebookAiSession {
         if (!busy) return;
         ++generation; busy=false;
         if (cancellation!=null) cancellation.cancel(); cancellation=null;
+        if(!chat.awaitingReply()){status="Context compaction stopped.";changed.run();return;}
         boolean partial=retainPartial();
         status=partial?"Stopped. Partial reply saved.":streamText.trim().isEmpty()?"Stopped. Tap Retry to send the last message again.":"Stopped. Copy the visible reply from the window options."; changed.run();
     }
@@ -257,7 +319,7 @@ final class NotebookAiSession {
             dispatch.accept(()->{
                 if (closed||request!=generation) return;
                 if (snapshot!=chat && after==null) return;
-                if (failure!=null) { busy=false; switching=false; saveFailed=true;loadFailed=removed;
+                if (failure!=null) { ++generation;busy=false; switching=false; saveFailed=true;loadFailed=removed;
                     if (cancellation!=null) cancellation.cancel(); cancellation=null;
                     status=removed?"This saved chat was deleted. Start a new chat.":failure;changed.run(); }
                 else { saveFailed=false; if (after!=null) after.run(); }
