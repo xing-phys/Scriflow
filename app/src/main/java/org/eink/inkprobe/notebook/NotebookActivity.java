@@ -2652,6 +2652,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         for (int i = 0; i < fits.length; i++) {
             final int index = i;
             NotebookButton fit = new NotebookButton(this); fit.setText(fits[i]); fit.setTextSize(13);
+            NotebookUi.choice(fit, zoomFit == (i == 0 ? NotebookViewport.Fit.WIDTH
+                : i == 1 ? NotebookViewport.Fit.HEIGHT : NotebookViewport.Fit.PAGE));
             fit.setOnClickListener(v -> { choice[0] = index; viewMenu.dismiss(); });
             fitRow.addView(fit, new LinearLayout.LayoutParams(0, dp(36), 1));
         }
@@ -2662,6 +2664,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 final int index = i;
                 NotebookButton preset = new NotebookButton(this);
                 preset.setText(Math.round(percentages[i] * 100) + "%"); preset.setTextSize(13);
+                NotebookUi.choice(preset, zoomFit == NotebookViewport.Fit.CUSTOM && Math.abs(zoom - percentages[i]) < .001f);
                 preset.setOnClickListener(v -> { choice[0] = index + 3; viewMenu.dismiss(); });
                 presetRow.addView(preset, new LinearLayout.LayoutParams(0, dp(34), 1));
             }

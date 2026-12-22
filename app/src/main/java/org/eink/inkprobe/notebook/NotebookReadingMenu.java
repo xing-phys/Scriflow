@@ -91,8 +91,8 @@ final class NotebookReadingMenu {
         settings=value;refreshChoices();listener.changed(settings);
     }
     private void choice(LinearLayout row,String text,java.util.function.BooleanSupplier selected,Runnable action){
-        NotebookButton button=add(row,"",action);
-        Runnable update=()->button.setText((selected.getAsBoolean()?"✓ ":"")+text);
+        NotebookButton button=add(row,text,action);
+        Runnable update=()->NotebookUi.choice(button,selected.getAsBoolean());
         choiceUpdates.add(update);update.run();
     }
     private void refreshChoices(){for(Runnable update:choiceUpdates)update.run();}

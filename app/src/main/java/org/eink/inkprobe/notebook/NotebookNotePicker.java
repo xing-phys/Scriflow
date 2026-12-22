@@ -85,7 +85,8 @@ final class NotebookNotePicker {
         TextView item = label(text, 15); item.setSingleLine(true); item.setEllipsize(android.text.TextUtils.TruncateAt.END);
         NotebookIconDrawable symbol = new NotebookIconDrawable(icon); symbol.setBounds(0, 0, dp(20), dp(20));
         item.setCompoundDrawablesRelative(symbol, null, null, null); item.setCompoundDrawablePadding(dp(10));
-        item.setPadding(dp(6), 0, dp(6), 0); item.setOnClickListener(v -> action.run());
+        NotebookUi.choice(item, false);
+        item.setPadding(dp(10), 0, dp(10), 0); item.setOnClickListener(v -> action.run());
         content.addView(item, new LinearLayout.LayoutParams(-1, dp(42)));
     }
     private TextView label(String text, int size) {
