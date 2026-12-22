@@ -453,9 +453,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private String aiFileSession,aiFileProfile;
     private android.net.Uri aiFileUri;
     void pickAiDocument(String session,String profile){
-        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        Intent intent=NotebookFilePicker.open(this,"all");
         try{aiFileSession=session;aiFileProfile=profile;aiFileUri=null;startActivityForResult(intent,PICK_AI_DOCUMENT);}
-        catch(android.content.ActivityNotFoundException e){aiFileSession=null;Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
+        catch(android.content.ActivityNotFoundException e){aiFileSession=null;aiFileProfile=null;Toast.makeText(this,"File picker unavailable.",Toast.LENGTH_LONG).show();}
     }
     private String dictateSession,dictateProfile;
     void requestAiDictation(String session,String profile){
@@ -481,7 +481,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if(request==PICK_AI_DOCUMENT){
             aiFileUri=result==RESULT_OK&&data!=null?data.getData():null;
-            if(aiFileUri==null||!"content".equals(aiFileUri.getScheme())){aiFileUri=null;aiFileSession=null;return;}
+            if(aiFileUri==null||!"content".equals(aiFileUri.getScheme())){aiFileUri=null;aiFileSession=null;aiFileProfile=null;return;}
             if(aiWindows!=null)aiWindows.deliverTools(aiFileSession);
             return;
         }
