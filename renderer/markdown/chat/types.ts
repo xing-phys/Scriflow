@@ -26,11 +26,12 @@ export type Branch = {
 export type Effort = {
   levels: string[]
   selected: number
-  modelRevision: number
 }
 
 export type Session = {
   model: string
+  modelRevision: number
+  models?: { model: string; provider: string; selected: boolean }[]
   effort?: Effort
   provider: string
   draft: Draft

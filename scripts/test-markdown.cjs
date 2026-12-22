@@ -234,7 +234,7 @@ $$e^{i\pi}+1=0$$`);
     const history = [];
     const state = {
       model:'DeepSeek Flash', provider:'DeepSeek',
-      effort:{levels:['Auto','Low','High','Max'],selected:0,modelRevision:1},
+      effort:{levels:['Auto','Low','High','Max'],selected:0},modelRevision:1,
       draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'', streamEvidence:'', webSearch:false,
       sendMode:'send', ready:true, drafting:true, onlineTools:true, toolBusy:false, voice:'idle',
       seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240,
@@ -250,20 +250,30 @@ $$e^{i\pi}+1=0$$`);
     const turn = (id, role, content, extras = {}) => ({id, role, content, origin:'', evidence:'', files:[], ...extras});
     await show('chat-composer');
     await page.waitForSelector(selector('Dictate')+' svg');
-    assert(await page.$(selector('Reasoning effort, Auto')));
-    await page.click('.effort-picker');
-    await page.waitForSelector('.effort-options');
-    assert.deepEqual(await page.$$eval('.effort-options button',buttons=>buttons.map(b=>b.textContent)),state.effort.levels);
-    assert.equal(await page.$eval('.effort-options [aria-pressed="true"]',b=>b.innerText),'Auto');
-    assert(!await page.evaluate(()=>chatActions.some(a=>a.action==='effort')),'Opening tabs does not change effort');
+    assert(await page.$(selector('Choose model, DeepSeek Flash, DeepSeek, reasoning effort Auto')));
+    await page.click('.model-picker');
+    await page.waitForSelector('.model-popup');
+    assert(await page.evaluate(()=>{
+      const group=document.querySelector('[role=group][aria-label="Model options"]');
+      const button=group?.querySelector('[aria-haspopup=menu][aria-expanded=true]');
+      const menu=button && document.getElementById(button.getAttribute('aria-controls'));
+      return !!menu && menu===group.querySelector('[role=menu]');
+    }), 'Android accessibility can find the popup in the same group as its trigger');
+    assert.equal(await page.$eval('.picker-caption',b=>b.textContent),'Intelligence');
+    assert.deepEqual(await page.$$eval('.picker-list button',buttons=>buttons.map(b=>b.textContent)),state.effort.levels);
+    assert.equal(await page.$eval('.picker-list [aria-checked="true"]',b=>b.innerText),'Auto');
+    assert(await page.$('.picker-list [aria-checked="true"] svg'));
+    assert(!await page.evaluate(()=>chatActions.some(a=>a.action==='effort')),'Opening the menu keeps the current effort');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Low');
     await page.keyboard.press('Escape');
-    await page.waitForSelector('.effort-options',{hidden:true});
-    await page.click('.effort-picker');
-    await page.click('.effort-options button:nth-child(3)');
+    await page.waitForSelector('.model-popup',{hidden:true});
+    await page.click('.model-picker');
+    await page.click('.picker-list button:nth-child(3)');
     await sent('effort', {text:'', revision:0, index:2, modelRevision:1});
-    await show('chat-effort-high',{effort:{...state.effort,selected:2,modelRevision:2}});
-    await page.waitForSelector(selector('Reasoning effort, High'));
-    assert.equal(await page.$('.effort-options'),null);
+    await show('chat-effort-high',{effort:{...state.effort,selected:2},modelRevision:2});
+    await page.waitForSelector(selector('Choose model, DeepSeek Flash, DeepSeek, reasoning effort High'));
+    assert.equal(await page.$('.model-popup'),null);
     assert(await page.$(selector('Add attachments')+' svg'));
     assert(await page.$(selector('Web search')+' svg'));
     assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
@@ -288,7 +298,7 @@ $$e^{i\pi}+1=0$$`);
     await page.click(selector('Dictate'));
     await sent('dictate');
     await show('chat-recording', {voice:'recording', seconds:3, levels:[0.5], toolBusy:true, drafting:false, ready:false});
-    await page.waitForSelector('.effort-picker:disabled');
+    await page.waitForSelector('.model-picker:disabled');
     await page.waitForSelector('.spectrum time');
     assert.equal(await page.$eval('.spectrum time', el => el.textContent),'0:03');
     await page.click(selector('Finish dictation'));
@@ -319,11 +329,20 @@ $$e^{i\pi}+1=0$$`);
     await page.keyboard.press('Enter');
     await page.keyboard.up('Control');
     await sent('send', {text:'Dictated text plus a note', revision:1});
-    await page.click('.effort-picker');
-    await page.click('.effort-options button:first-child');
+    await page.click('.model-picker');
+    await page.click('.picker-list button:first-child');
     await sent('effort', {text:'Dictated text plus a note', revision:1,index:0,modelRevision:2});
     await page.click('.model-picker');
-    await sent('model', {text:'Dictated text plus a note'});
+    await page.click('.model-row');
+    await sent('model', {text:'Dictated text plus a note',revision:1,modelRevision:2});
+    await show('chat-models',{models:[
+      {model:'DeepSeek Flash',provider:'DeepSeek',selected:true},
+      {model:'model-a',provider:'Custom',selected:false},
+    ]});
+    await page.waitForSelector('.picker-list button:nth-child(2)');
+    await page.click('.picker-list button:nth-child(2)');
+    await sent('select-model',{index:1,text:'Dictated text plus a note',revision:1,modelRevision:2});
+    await page.waitForSelector('.model-popup',{hidden:true});
 
     history.push(turn(1,'user','Explain a state. <b>Plain user text</b>', {
       files:[{id:1,name:'Handwriting selection',image:true},{id:2,name:'Notebook: Quantum',image:false}],
@@ -331,7 +350,7 @@ $$e^{i\pi}+1=0$$`);
     }), turn(2,'assistant',sample,{origin:'Custom · model-a',evidence:'Cited sources\nhttps://example.org/paper'}));
     await show('chat-rich', {
       status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom',
-      effort:{levels:['Auto','None','Minimal','Low','Medium','High','Extra high','Max','Ultra'],selected:6,modelRevision:3},
+      effort:{levels:['Auto','None','Minimal','Low','Medium','High','Extra High','Max','Ultra'],selected:6},modelRevision:3,models:undefined,
     });
     await page.waitForSelector('.assistant-content mjx-container', {timeout:60000});
     await page.waitForSelector('.assistant-content .md-diagram svg', {timeout:60000});
@@ -361,7 +380,7 @@ $$e^{i\pi}+1=0$$`);
     await page.click(selector('Next version'));
     await sent('switch-branch', {index:0});
     await page.setViewport({width:252,height:290,deviceScaleFactor:2,isMobile:true,hasTouch:true});
-    assert(await page.$(selector('Reasoning effort, Extra high')), 'Effort follows custom model capabilities');
+    assert(await page.$(selector('Choose model, model-a, Custom, reasoning effort Extra High')), 'Effort follows custom model capabilities');
     assert(await page.evaluate(() => {
       const composer = document.querySelector('.composer').getBoundingClientRect();
       if (composer.left > 13 || Math.abs(composer.left - (innerWidth - composer.right)) > 1) return false;
@@ -372,26 +391,37 @@ $$e^{i\pi}+1=0$$`);
       }) && document.documentElement.scrollWidth <= innerWidth;
     }), 'The narrow composer uses balanced insets and keeps every icon in the pane');
     await page.screenshot({path:path.join(output,'ai-chat-preview.png')});
-    await page.tap('.effort-picker');
-    await page.waitForSelector('.effort-options');
+    await page.tap('.model-picker');
+    await page.waitForSelector('.model-popup');
     assert(await page.evaluate(()=>{
-      const strip=document.querySelector('.effort-options').getBoundingClientRect();
-      return strip.left>=0 && strip.top>=0 && strip.right<=innerWidth &&
-        strip.bottom<=document.querySelector('.composer').getBoundingClientRect().top;
-    }), 'A long set of choices wraps within the narrow pane');
-    await page.touchscreen.tap(120,15);
-    await page.waitForSelector('.effort-options',{hidden:true});
-    await page.click('.effort-picker');
+      const box=document.querySelector('.model-popup').getBoundingClientRect();
+      const list=document.querySelector('.picker-list');
+      const clip=list.getBoundingClientRect();
+      const active=list.querySelector('[aria-checked=true]').getBoundingClientRect();
+      return box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight &&
+        list.scrollHeight>list.clientHeight && active.top>=clip.top-1 && active.bottom<=clip.bottom+1;
+    }), 'Long menus scroll to the selected level inside a short, narrow pane');
+    await page.screenshot({path:path.join(output,'narrow-effort-popup.png')});
+    await page.touchscreen.tap(2,15);
+    await page.waitForSelector('.model-popup',{hidden:true});
+    await page.tap('.model-picker');
     history.length=0;
-    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined});
+    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined,modelRevision:4});
     await page.waitForSelector('.welcome');
     assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
-    assert.equal(await page.$('.effort-picker'), null, 'A model with no effort levels has no selector');
+    assert.equal(await page.$('.model-level, .model-popup'), null, 'Changing models clears the old effort menu');
     assert(await page.$(selector('Add attachments')), 'Basic chat keeps notebook attachments');
-    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false,
-      effort:{levels:['Auto','Low','Medium','High','Extra high'],selected:3,modelRevision:4}});
+    await page.tap('.model-picker');
+    await sent('model',{modelRevision:4});
+    assert(await page.$('.model-popup[aria-label="Model"]'),'Models without effort open the model list directly');
+    await page.touchscreen.tap(2,15);
+    await sent('close-models',{modelRevision:4});
+    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.3 Astra',webSearch:false,
+      effort:{levels:['Auto','Low','Medium','High','Extra High','Max','Ultra'],selected:5},modelRevision:5});
     await page.waitForSelector(selector('ChatGPT web search'));
-    assert(await page.$(selector('Reasoning effort, High')));
+    assert(await page.$(selector('Choose model, GPT-6.3 Astra, ChatGPT, reasoning effort Max')));
+    assert.equal(await page.$eval('.model-name',b=>b.textContent),'6.3 Astra');
+    assert.equal(await page.$eval('.model-level',b=>b.textContent),'Max');
     await page.evaluate(()=>{window.chatActions=[];});
     await page.click(selector('Set up DeepSeek dictation'));
     await sent('dictate', {revision:2});
@@ -409,7 +439,7 @@ $$e^{i\pi}+1=0$$`);
     await page.setViewport({width:455,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     history.push(turn(8,'user','Why does a density wave decay more slowly at long wavelengths?'),
       turn(9,'assistant','For diffusion, the density obeys $\\partial_t n = D\\nabla^2 n$. A sinusoidal mode with wave number $q$ evolves as\n\n$$n_q(t) = n_q(0)\\,e^{-Dq^2 t}.$$\n\nIts relaxation time is $\\tau_q=1/(Dq^2)$. **Doubling the wavelength** halves $q$, so the mode takes four times as long to decay.',
-      {origin:'ChatGPT · GPT-6.2 Sol'}));
+      {origin:'ChatGPT · GPT-6.3 Astra'}));
     await show('chatgpt-reply',{textSize:16});
     await page.waitForSelector('.assistant-content mjx-container[display="true"]');
     await page.click(selector('Set up DeepSeek read aloud'));
@@ -424,39 +454,53 @@ $$e^{i\pi}+1=0$$`);
     await page.evaluate(()=>{document.activeElement.blur();return document.fonts.ready});
     await page.screenshot({path:path.join(output,'chatgpt-preview.png')});
     const composerHeight=await page.$eval('.composer',form=>form.offsetHeight);
-    await page.tap(selector('Reasoning effort, High'));
-    await page.waitForSelector('.effort-options');
-    assert.equal(await page.$eval('.composer',form=>form.offsetHeight),composerHeight,'Tabs do not reflow the draft or messages');
-    assert((await page.$eval('.effort-options',strip=>strip.offsetHeight))<=44,'Five options fit one compact strip');
-    assert(await page.evaluate(()=>document.querySelector('.effort-options').getBoundingClientRect().bottom <=
-      document.querySelector('.composer').getBoundingClientRect().top),'Floating tabs keep the draft readable');
-    assert.equal(await page.$eval('.effort-options [aria-pressed=true]',b=>b.textContent),'High');
-    await page.screenshot({path:path.join(output,'chatgpt-effort-tabs.png')});
-    await page.setViewport({width:700,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
-    await page.waitForFunction(()=>{
-      const strip=document.querySelector('.effort-options').getBoundingClientRect();
-      const tools=document.querySelector('.composer-right').getBoundingClientRect();
-      const trigger=document.querySelector('.effort-picker').getBoundingClientRect();
-      return strip.left===trigger.left && strip.right<tools.left && strip.top<=trigger.top && strip.bottom>=trigger.bottom;
-    },{timeout:5000});
-    await page.screenshot({path:path.join(output,'chatgpt-effort-inline.png')});
-    await page.tap('.effort-options button:nth-child(3)');
-    await sent('effort',{index:2,modelRevision:4,revision:2});
-    await page.setViewport({width:455,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
-    await show('chatgpt-speaking',{speaking:1});
+    await page.tap('.model-picker');
+    await page.waitForSelector('.model-popup');
+    assert.equal(await page.$eval('.composer',form=>form.offsetHeight),composerHeight,'Opening the menu keeps the composer height');
+    assert.equal(await page.$eval('.picker-list [aria-checked=true]',b=>b.textContent),'Max');
+    assert.equal(await page.$eval('.model-row small',b=>b.textContent),state.model);
+    assert(await page.evaluate(()=>{
+      const rows=Array.from(document.querySelectorAll('.picker-list button'),button=>button.getBoundingClientRect());
+      const menu=document.querySelector('.model-popup').getBoundingClientRect();
+      const label=document.querySelector('.model-picker').getBoundingClientRect();
+      const mic=document.querySelector('.composer-right').getBoundingClientRect();
+      return rows.length===7 && rows.every((row,i)=>!i||row.top>=rows[i-1].bottom) &&
+        menu.width<innerWidth/2 && menu.right<=innerWidth && menu.bottom<=label.top &&
+        label.right<=mic.left && mic.left-label.right<10;
+    }), 'The compact vertical menu opens above the combined label next to the microphone');
+    await page.screenshot({path:path.join(output,'chatgpt-effort-popup.png')});
+    await page.tap('.model-row');
+    await sent('model',{revision:2,modelRevision:5});
+    await show('chatgpt-models',{models:[
+      {model:state.model,provider:'ChatGPT',selected:true},
+      {model:'deepseek-flash',provider:'DeepSeek',selected:false},
+    ]});
+    await page.waitForSelector('.picker-list [aria-checked=true] svg');
+    assert.equal(await page.$eval('.model-row small',b=>b.textContent),'Using ChatGPT plan');
+    await page.screenshot({path:path.join(output,'chatgpt-model-popup.png')});
+    await page.keyboard.press('Escape');
+    await sent('close-models',{modelRevision:5});
+    await page.waitForSelector('.model-popup[aria-label="Intelligence"]');
+    await page.tap('.model-row');
+    await page.tap('.model-row');
+    await sent('manage-usage',{modelRevision:5});
+    await page.tap('.model-picker');
+    await page.tap('.picker-list button:nth-child(3)');
+    await sent('effort',{index:2,modelRevision:5,revision:2});
+    await show('chatgpt-speaking',{speaking:1,models:undefined,effort:{...state.effort,selected:2},modelRevision:6});
     await page.waitForSelector(selector('Stop audio'));
     await page.click(selector('Stop audio'));
     await sent('speak',{index:1,pathRevision:revision});
     await show('chatgpt-finished',{speaking:-1,onlineTools:false});
     await show('chatgpt-limit',{status:'ChatGPT plan or app limit reached. Tap the chat title → Manage usage.'});
     await page.waitForSelector('.session-status');
-    assert(await page.$(selector('Reasoning effort, High')));
+    assert.equal(await page.$eval('.model-level',b=>b.textContent),'Medium');
     await show('chatgpt-offline',{planActive:false});
     await page.waitForFunction(()=>!document.querySelector('.search-toggle'));
     history.length=0;
-    await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:'',effort:undefined});
-    await page.waitForFunction(()=>!document.querySelector('.effort-picker'));
-    assert.equal(await page.$('.effort-picker, .voice-button'),null);
+    await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:'',effort:undefined,modelRevision:7});
+    await page.waitForFunction(()=>!document.querySelector('.model-level'));
+    assert.equal(await page.$('.model-level, .voice-button'),null);
     history.push(turn(6,'user','Test'),turn(7,'assistant',
       '<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'));
     await show('chat-sanitized');

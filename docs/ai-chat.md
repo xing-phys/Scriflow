@@ -17,8 +17,9 @@ ChatGPT, OpenAI (API key), Anthropic, Google Gemini, and custom HTTPS endpoints.
    a reasoning effort. You can also change [effort in the composer](#choose-reasoning-effort).
    Select **Use as default provider** if desired.
    Tap **Save** to apply model choices. The connection itself is saved at sign-in.
-4. Choose the ChatGPT model in a chat. Open the model selector to see **Using
-   ChatGPT plan**. Tap **Manage usage** there or in the chat title menu to
+4. Choose a ChatGPT model in a chat. Tap its name in the composer, then
+   **Model** if shown, to see **Using ChatGPT plan**.
+   Tap **Manage usage** there or in the chat title menu to
    open [ChatGPT usage settings](https://chatgpt.com/settings/usage).
    Eligible requests count against your existing allowance or enabled credits.
    If you hit a limit, check both your app and plan limits. Scriflow leaves
@@ -162,7 +163,11 @@ The chat header shows the conversation title and offers **Branches** when an
 alternative exists. **New chat** and **History** are in the toolbox tray.
 Tap the title to open the window options.
 
-Tap the **model name in the message bar** to choose the provider and model for the next reply in this conversation. The choice also becomes the default for new chats. Existing messages retain their author labels. The active branch, its sources and its attachments go to the chosen provider on Send.
+Tap the **model name in the message bar**, then **Model** if shown, to
+choose a saved provider and model for the next reply. The choice also
+becomes the default for new chats. Existing messages retain their author
+labels. The active branch, its sources and its attachments go to the
+chosen provider on Send.
 
 Use the pencil under a question to edit it or the circular arrow under a reply
 to regenerate it using the current model. Use the arrows next to a message's
@@ -171,20 +176,22 @@ all saved paths. Each branch keeps its own draft and shares one history entry.
 
 ### Choose reasoning effort
 
-Tap **Effort · Auto** beside the model name. In narrow windows the button
-shows just the current level. A small strip of tabs opens in place or above
-the composer, with the current level highlighted. Tap a level to use it for the next reply,
-retry or regeneration. Tap outside the strip or press Escape to dismiss it.
-Changing effort preserves your draft, attachments and web search setting.
+The composer shows the model and current effort together, for example
+**deepseek-flash High**. Tap that label to open **Intelligence**. A checkmark
+shows the current level. Tap a level to use it for the next reply, retry or
+regeneration. In a short window, scroll the list to see more levels.
+Tap outside or press Escape to close the menu. Changing effort preserves
+your draft, attachments and web search setting.
 
 Scriflow remembers the choice for each saved model and provider profile.
 Other open windows keep their current choice. For a model removed from the
 picker but still used by a saved chat, the choice lasts for that window.
 Choose **Auto** to remove the override.
 
-The button appears when Scriflow knows the supported levels. ChatGPT uses
-the connected account's model list. For API models, use **Fetch models**
-or check **Model settings** if the button is missing. Scriflow also knows
+When Scriflow has no reasoning levels for a model, tapping its name opens
+the saved model list directly. ChatGPT uses the connected account's model
+list. For API models, use **Fetch models** or check **Model settings** if
+levels are missing. Scriflow also knows
 the documented levels for [DeepSeek Flash and V4 Pro](https://api-docs.deepseek.com/guides/thinking_mode/)
 and [selected Gemini models](https://ai.google.dev/gemini-api/docs/thinking#thinking-levels)
 on their official endpoints. Custom servers use their own metadata or your
@@ -416,8 +423,8 @@ keys, an in-memory Keystore fixture and simulated HTTPS responses. It exercises
 consent, identity checks, token rotation, concurrent windows, disconnection,
 attachments, citations and partial failures without using a live account.
 The offline composer test in `scripts/test-markdown.cjs` covers ChatGPT web
-search without DeepSeek, speech buttons with and without a saved key, and
-effort tab selection and dismissal on narrow and wide layouts. The native speech fixture
+search without DeepSeek, speech buttons with and without a saved key,
+and the model and effort menus on narrow and wide layouts. The native speech fixture
 checks account selection and the setup prompt before any recording or upload.
 
 Run `scripts/test.sh` and Android debug/release lint and builds. AI tests use

@@ -6,6 +6,12 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.0-alpha.4 — Model and reasoning menu (2026-12-22)
+
+- Tap the model and level beside the microphone to open **Intelligence**. A checkmark shows the current level. Tap another level to change it, or **Auto** to reset it.
+- Choose **Model** in the same popup to switch providers or models. Models without reasoning levels open the saved model list directly.
+- ARM64 · Android versionCode 201. [AI chat guide](docs/ai-chat.md#choose-reasoning-effort)
+
 ## 0.58.0-alpha.3 — Compact AI composer (2026-12-22)
 
 - Tap the effort beside the model to open a small strip of tabs. The selected level is highlighted. Choose a level or tap outside to close the strip.

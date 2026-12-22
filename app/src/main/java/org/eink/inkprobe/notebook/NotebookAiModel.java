@@ -63,7 +63,7 @@ final class NotebookAiModel {
     }
     static String effortLabel(String value) {
         if(value.isEmpty())return "Auto";
-        if(value.equals("xhigh"))return "Extra high";
+        if(value.equals("xhigh"))return "Extra High";
         return Character.toUpperCase(value.charAt(0))+value.substring(1);
     }
     List<String> effortLabels(){

@@ -1,12 +1,13 @@
 // Adapted from DeepSeek chat-demo v0.1.4, components/chatInput (MIT).
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
-  IconChevronDownOutline14, IconCloseOutline16, IconDataOutline16, IconGlobeLanguageOutline14,
+  IconCloseOutline16, IconDataOutline16, IconGlobeLanguageOutline14,
   IconLinkOutline14, IconMicFill16, IconMicOutline16, IconPaperclipOutline16,
   IconRefreshOutline16, IconSendOutline16, IconStopFill16,
 } from './icons'
 import { Evidence } from './MessageList'
-import type { Dispatch, Effort, Session } from './types'
+import { ModelPicker } from './ModelPicker'
+import type { Dispatch, Session } from './types'
 
 export function ChatInput({ session, dispatch }: { session: Session; dispatch: Dispatch }) {
   const [draft, setDraft] = useState(session.draft.text)
@@ -31,7 +32,7 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
     }
   }, [revision, text, cursor])
 
-  const withDraft = (action: string, choice?: { index: number; modelRevision: number }) => {
+  const withDraft = (action: string, choice?: { index?: number; modelRevision: number }) => {
     const field = editor.current
     dispatch({ action, ...choice, revision, text: field?.value ?? draft,
       start: field?.selectionStart, end: field?.selectionEnd })
@@ -84,25 +85,7 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
         <div className="textarea-mirror" aria-hidden="true">{recording ? '\n' : `${draft}\n`}</div>
       </div>
       <div className="composer-actions">
-        <div className="composer-choices">
-          <button className="model-picker" type="button" disabled={!session.ready}
-            title={`${session.provider} · ${session.model}`}
-            aria-label={`Choose model, ${session.model}, ${session.provider}`}
-            onClick={() => withDraft('model')}>
-            <span>{session.model || 'Choose model'}</span><IconChevronDownOutline14 />
-          </button>
-          {session.effort && <EffortPicker key={session.effort.modelRevision} effort={session.effort}
-            ready={session.ready} select={(index, modelRevision) => withDraft('effort', { index, modelRevision })} />}
-        </div>
-        <div className="composer-right">
-          {(session.chatGpt ? session.planActive : session.onlineTools) &&
-            <button className="icon-button search-toggle" type="button" title={session.chatGpt ? 'ChatGPT web search' : 'Web search'}
-              aria-label={session.chatGpt ? 'ChatGPT web search' : 'Web search'} aria-pressed={session.webSearch}
-              disabled={!session.ready} onClick={() => withDraft('toggle-search')}>
-              <IconGlobeLanguageOutline14 />
-            </button>}
-          {(session.chatGpt || session.onlineTools) &&
-            <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />}
+        <div className="composer-left">
           <div className="attachment-menu">
             <button className="icon-button" ref={paperclip} type="button" title="Add attachments"
               aria-label="Add attachments" aria-expanded={attachmentsOpen && session.drafting}
@@ -136,6 +119,19 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
               </div>
             </>}
           </div>
+          {(session.chatGpt ? session.planActive : session.onlineTools) &&
+            <button className="icon-button search-toggle" type="button" title={session.chatGpt ? 'ChatGPT web search' : 'Web search'}
+              aria-label={session.chatGpt ? 'ChatGPT web search' : 'Web search'} aria-pressed={session.webSearch}
+              disabled={!session.ready} onClick={() => withDraft('toggle-search')}>
+              <IconGlobeLanguageOutline14 />
+            </button>}
+        </div>
+        <ModelPicker key={session.modelRevision} session={session}
+          choose={(action, index) => withDraft(action, { index, modelRevision: session.modelRevision })}
+          closeModels={() => dispatch({ action: 'close-models', modelRevision: session.modelRevision })} />
+        <div className="composer-right">
+          {(session.chatGpt || session.onlineTools) &&
+            <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />}
           <button className="send-button" type="submit" title={sendLabel} aria-label={sendLabel}
             disabled={!canSend}>
             {sendMode === 'send' ? <IconSendOutline16 />
@@ -145,72 +141,6 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
       </div>
     </form>
   )
-}
-
-function EffortPicker({ effort, ready, select }: {
-  effort: Effort; ready: boolean; select: (index: number, modelRevision: number) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const choices = useRef<HTMLDivElement>(null)
-  const current = effort.levels[effort.selected]
-
-  useLayoutEffect(() => {
-    if (!open) return
-    if (!ready) { setOpen(false); return }
-    const button = trigger.current!
-    const strip = choices.current!
-    // Expand over the trigger if the toolbar has space. Otherwise clear the draft
-    // and keep the strip inside the chat pane, including after a window resize.
-    const place = () => {
-      const rect = button.getBoundingClientRect()
-      const tools = button.form!.querySelector('.composer-right')!.getBoundingClientRect()
-      if (rect.left + strip.offsetWidth + 5 <= tools.left && strip.offsetHeight <= 40) {
-        strip.style.left = '0px'
-        strip.style.bottom = `${(rect.height - strip.offsetHeight) / 2}px`
-        return
-      }
-      const center = (rect.width - strip.offsetWidth) / 2
-      strip.style.left = `${Math.max(8 - rect.left, Math.min(center, innerWidth - 8 - rect.left - strip.offsetWidth))}px`
-      const above = button.form!.getBoundingClientRect().top - 5 - strip.offsetHeight
-      strip.style.bottom = `${rect.bottom - strip.offsetHeight - Math.max(4, above)}px`
-    }
-    const dismiss = (event: Event) => {
-      if (!button.parentElement?.contains(event.target as Node)) setOpen(false)
-    }
-    place()
-    window.addEventListener('resize', place)
-    document.addEventListener('pointerdown', dismiss, true)
-    document.addEventListener('focusin', dismiss, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      document.removeEventListener('pointerdown', dismiss, true)
-      document.removeEventListener('focusin', dismiss, true)
-    }
-  }, [open, ready])
-
-  return <div className="effort-menu" onKeyDown={event => {
-    if (event.key === 'Escape' && open) {
-      setOpen(false)
-      trigger.current?.focus()
-    }
-  }}>
-    <button type="button" className="effort-picker" ref={trigger} disabled={!ready}
-      title="Reasoning effort" aria-label={`Reasoning effort, ${current}`} aria-expanded={open}
-      onClick={() => setOpen(value => !value)}>
-      <span><span className="effort-title">Effort · </span>{current === 'Extra high' ? 'XHigh' : current}</span>
-      <IconChevronDownOutline14 />
-    </button>
-    {open && ready && <div className="effort-options" role="group" aria-label="Reasoning effort" ref={choices}>
-      {effort.levels.map((level, index) =>
-        <button type="button" key={level} aria-pressed={effort.selected === index}
-          onClick={() => {
-            setOpen(false)
-            trigger.current?.focus()
-            if (index !== effort.selected) select(index, effort.modelRevision)
-          }}>{level}</button>)}
-    </div>}
-  </div>
 }
 
 function VoiceButton({ session, dispatch, dictate }: {

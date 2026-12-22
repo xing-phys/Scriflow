@@ -50,6 +50,7 @@ final class NotebookAiChat {
     private AlertDialog modelDialog;
     private String visibleSessionId;
     private int openingGeneration,rendererGeneration,modelRevision;
+    private List<NotebookAiConfig> modelChoices;
     private final Runnable saveDraft=this::saveDraft;
     private final Runnable finishWebContact=this::finishContact;
     private boolean webContact;
@@ -184,6 +185,7 @@ final class NotebookAiChat {
         content.addView(surface.view,new FrameLayout.LayoutParams(-1,-1));
     }
     private void releaseRenderer(){
+        modelChoices=null;
         if(writingGate!=null)writingGate.cancel(refreshAfterWriting);
         ++rendererGeneration;
         if(surface!=null){content.removeView(surface.view);surface.close();surface=null;}
@@ -191,6 +193,7 @@ final class NotebookAiChat {
     }
     private void openSession(NotebookAiConfig publicConfig,String id,boolean rebind) {
         final int request=++openingGeneration;
+        modelChoices=null;
         modelRevision++;
         main.removeCallbacks(saveDraft);saveDraft();
         if(session!=null)session.close();session=null;composerLoaded=false;visibleSessionId=null;
@@ -262,6 +265,7 @@ final class NotebookAiChat {
         try {
             JSONObject state=new JSONObject()
                 .put("model",config.specs==null?config.model:config.specs.name)
+                .put("modelRevision",modelRevision)
                 .put("provider",NotebookAiSettings.name(activity,config.providerId,config.provider))
                 .put("chatGpt",config.provider==NotebookAiConfig.Provider.CHATGPT)
                 .put("planActive",config.account!=null&&config.account.enabled())
@@ -274,7 +278,16 @@ final class NotebookAiChat {
                 .put("textSize",NotebookSettings.aiTextSize(activity)).put("attachmentHeight",NotebookSettings.aiAttachmentHeight(activity));
             if(config.specs!=null&&!config.specs.efforts.isEmpty())
                 state.put("effort",new JSONObject().put("levels",new JSONArray(config.specs.effortLabels()))
-                    .put("selected",config.specs.effortIndex()).put("modelRevision",modelRevision));
+                    .put("selected",config.specs.effortIndex()));
+            if(modelChoices!=null){
+                JSONArray rows=new JSONArray();
+                for(NotebookAiConfig choice:modelChoices){
+                    boolean selected=choice.providerId.equals(config.providerId)&&choice.sameEndpoint(config)&&choice.model.equals(config.model);
+                    rows.put(new JSONObject().put("model",choice.specs.name).put("selected",selected)
+                        .put("provider",NotebookAiSettings.name(activity,choice.providerId,choice.provider)));
+                }
+                state.put("models",rows);
+            }
             surface.present(chat,state);
         } catch (JSONException error) { throw new IllegalStateException(error); }
     }
@@ -291,6 +304,10 @@ final class NotebookAiChat {
         if(closed||hidden||surface==null)return;
         String action=command.optString("action");
         if(action.equals("focus")){editorFocused=command.optBoolean("focused");return;}
+        if(action.equals("close-models")){
+            if(modelChoices!=null&&command.optInt("modelRevision",-1)==modelRevision){modelChoices=null;refresh();}
+            return;
+        }
         if(action.equals("draft")){if(drafting()&&acceptDraft(command))scheduleDraft();return;}
         if(session==null||!session.loaded||session.loadFailed||session.switching)return;
         if(!contact){if(!listener.contactStart())return;contact=true;}
@@ -300,12 +317,21 @@ final class NotebookAiChat {
                 case "send":
                     if(session.busy||ready()&&(session.chat.awaitingReply()||session.saveFailed||acceptDraft(command)))send();
                     break;
-                case "model":
-                    if(ready()&&(!drafting()||acceptDraft(command)))chooseModel();
-                    break;
-                case "effort":
-                    if(ready()&&command.optInt("modelRevision",-1)==modelRevision&&(!drafting()||acceptDraft(command)))
-                        chooseEffort(index);
+                case "model": case "select-model": case "effort": case "manage-usage":
+                    if(!ready()||modelDialog!=null||command.optInt("modelRevision",-1)!=modelRevision
+                            ||drafting()&&!acceptDraft(command))break;
+                    // The renderer receives only labels. Resolve a selection against the
+                    // exact list opened in this window, never a supplied endpoint or ID.
+                    if(action.equals("model")){
+                        modelChoices=NotebookAiSettings.savedModels(activity);
+                        refresh();
+                    }else if(action.equals("select-model")){
+                        if(modelChoices==null||index<0||index>=modelChoices.size())break;
+                        NotebookAiConfig selected=modelChoices.get(index);
+                        modelChoices=null;
+                        selectModel(selected);
+                    }else if(action.equals("effort"))chooseEffort(index);
+                    else manageUsage();
                     break;
                 case "toggle-search":
                     if(ready()&&(!drafting()||acceptDraft(command))){
@@ -468,21 +494,6 @@ final class NotebookAiChat {
     void manageUsage(){
         if(closed||configuration().provider!=NotebookAiConfig.Provider.CHATGPT)return;
         saveDraft();hideKeyboard();NotebookChatGptBrowser.usage(activity);
-    }
-    private void chooseModel(){
-        if(!ready()||modelDialog!=null)return;
-        saveDraft();hideKeyboard();
-        java.util.List<NotebookAiConfig> choices=NotebookAiSettings.savedModels(activity);
-        if(choices.isEmpty()){Toast.makeText(activity,"Add models in Settings → AI chat → Fetch available models",Toast.LENGTH_LONG).show();finishContact();return;}
-        String[] labels=new String[choices.size()];for(int i=0;i<choices.size();i++){NotebookAiConfig config=choices.get(i);labels[i]=NotebookAiSettings.name(activity,config.providerId,config.provider)+" · "+config.specs.name;}
-        AlertDialog.Builder pickerDialog=new AlertDialog.Builder(activity).setTitle("Model for this chat")
-            .setItems(labels,(picker,index)->selectModel(choices.get(index)))
-            .setNegativeButton("Cancel",null);
-        if(session.config.provider==NotebookAiConfig.Provider.CHATGPT){
-            if(session.config.account!=null&&session.config.account.enabled())pickerDialog.setTitle("Model for this chat · Using ChatGPT plan");
-            pickerDialog.setNeutralButton("Manage usage",(d,w)->manageUsage());
-        }
-        showChatDialog(pickerDialog.create());
     }
     private void selectModel(NotebookAiConfig config){
         if(session.busy||tools.running()||session.switching)return;

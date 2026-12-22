@@ -307,7 +307,7 @@ for syntax, recovery, size limits and compatibility.
 Open **Settings → AI providers** and choose a provider or tap **Add provider**.
 For **ChatGPT**, tap **Continue with ChatGPT** and allow plan usage in your
 system browser. Return to Scriflow and tap **Fetch models**, select your models
-and tap **Save**. Tap the chat title or model name and choose **Manage usage** to check limits. See
+and tap **Save**. Tap the chat title and choose **Manage usage** to check limits. See
 [ChatGPT setup and sign-out](ai-chat.md#connect-a-chatgpt-plan).
 **OpenAI (API key)** uses separate API billing.
 
@@ -322,8 +322,9 @@ defaults** resets the form to its latest fetched values. Fetching again keeps
 your overrides. Thinking defaults to Automatic; unavailable specifications use
 provider defaults. The connection can also be saved before choosing a model.
 
-When a model supports reasoning levels, tap the effort beside the model name
-in the composer. Choose a tab to change the level or **Auto** to reset it.
+When a model supports reasoning levels, the composer shows its name and
+level together. Tap this label to open **Intelligence**. A checkmark shows
+the current level. Tap a level to change it or **Auto** to reset it.
 Scriflow remembers the choice for that model and provider profile.
 
 Tap **AI chats** on Home to see saved conversations. Search by title, provider
@@ -366,9 +367,10 @@ Use its trash icon to confirm deletion. History is shared across notebooks;
 empty untouched sessions are not saved. Older chats are imported automatically.
 All window placements, minimized states and sessions restore across rotation,
 Settings and app reopen. Returning from Settings retains each window's original
-model. Tap the **model name in the message bar** to select a saved model
-for a new window; existing windows remain open. This choice becomes the toolbox
-default. AI settings remain in app Settings; there is no settings icon in the chat.
+model. To switch models, tap the **model name in the message bar** and
+choose **Model** if shown. Your choice applies to the next reply in this
+window and becomes the default for new chats. Other open windows keep
+their models. AI settings remain in app Settings.
 
 Sending shares this chat's text and history with the configured provider;
 provider usage may incur charges. Notebook pages and PDFs are not automatically
