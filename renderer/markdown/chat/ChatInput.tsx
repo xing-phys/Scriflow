@@ -50,7 +50,8 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
         {session.files.map(file => <div className="draft-file" key={file.id}>
           {file.image && <img alt="" src={`chat-attachment/${file.id}.png`} />}
           {!file.image && <span className="pdf-mark" aria-hidden="true">PDF</span>}
-          <span className="file-name" title={file.name}>{file.name}</span>
+          {(!file.image || file.name !== 'Handwriting selection') &&
+            <span className="file-name" title={file.name}>{file.name}</span>}
           <button type="button" className="icon-button remove-file" title={`Remove ${file.name}`}
             aria-label={`Remove ${file.name}`} disabled={!session.drafting}
             onClick={() => dispatch({ action: 'remove-file', index: file.id })}><IconCloseOutline16 /></button>
