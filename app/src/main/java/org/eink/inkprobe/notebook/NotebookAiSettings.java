@@ -193,8 +193,36 @@ final class NotebookAiSettings {
         if(id.isEmpty())return null;
         NotebookAiModel latest=NotebookAiModelLibrary.find(catalog(context,profile,url),id);
         NotebookAiModel saved=NotebookAiModelLibrary.find(models(context,profile,url),id);
-        if(saved!=null)return latest==null||!latest.known()?saved:latest.refreshed(saved);
-        return latest==null?new NotebookAiModel(id):latest;
+        String endpoint=new NotebookAiConfig(profile.provider,url,"","").endpoint();
+        if(latest!=null&&latest.known())return latest.withDocumentedEfforts(profile.provider,endpoint).refreshed(saved);
+        return (saved==null?new NotebookAiModel(id):saved).withDocumentedEfforts(profile.provider,endpoint);
+    }
+    /** Update only this model. Keep the live credential, default provider and conversation intact. */
+    static synchronized NotebookAiConfig selectEffort(Context context,NotebookAiConfig current,String effort)throws IOException{
+        Profile profile=profile(context,current.providerId);
+        if(profile==null||profile.provider!=current.provider||
+                !new NotebookAiConfig(profile.provider,baseUrl(context,profile),"","").sameEndpoint(current))
+            throw new IOException("The provider changed. Choose the model again.");
+        NotebookAiModel specs=model(context,profile,current.baseUrl,current.model);
+        if(specs==null||specs.efforts.isEmpty()||!effort.isEmpty()&&!specs.efforts.contains(effort))
+            throw new IOException("Reasoning options changed. Choose the model again.");
+        NotebookAiModel updated=specs.withEffort(effort);
+        List<NotebookAiModel> selected=models(context,profile,current.baseUrl);
+        NotebookAiModel previous=NotebookAiModelLibrary.find(selected,current.model);
+        // An archived chat can still use a catalog model removed from the picker.
+        // Don't re-add it or change the active model on the user's behalf.
+        String preferred=model(context,profile);
+        boolean suggested=preferred.isEmpty()&&current.model.equals(profile.provider.model)&&suggestedDeepSeekModel(context,profile);
+        boolean implicit=suggested||!hasSavedModels(context,profile,current.baseUrl)&&current.model.equals(preferred);
+        if(previous!=null||implicit){
+            if(previous==null)selected.add(updated);
+            else selected.set(selected.indexOf(previous),updated);
+            SharedPreferences.Editor editor=prefs(context).edit().putString(libraryKey(profile,current.baseUrl),NotebookAiModelLibrary.encode(selected));
+            if(suggested)editor.putString(prefix(profile)+".model",current.model);
+            if(!editor.commit())
+                throw new IOException("Could not save reasoning effort. Check storage and retry.");
+        }
+        return new NotebookAiConfig(current.provider,current.providerId,current.baseUrl,current.model,current.apiKey,updated,current.account);
     }
     static void saveCatalog(Context context,Profile profile,String url,java.util.List<NotebookAiModel> models)throws IOException{
         if(!prefs(context).edit().putString("catalog."+libraryKey(profile,url),NotebookAiModelLibrary.encodeCatalog(models)).commit())

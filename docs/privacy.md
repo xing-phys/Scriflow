@@ -304,9 +304,16 @@ logs for personal information. Use a disposable notebook whenever possible.
 
 The notebook chat uses the official DeepSeek tools API for speech, link and document actions, manual searches, and the optional search function for other models. Dictation sends the recording and returns editable text. Read aloud sends the reply text. Search sends the query, Read link sends the URL, and Read file sends the selected file for recognition. With multiple official DeepSeek profiles, the tool prompts for the account to charge.
 
-For ChatGPT, the globe allows OpenAI to search the web. The separate DeepSeek
-tools ask you to select a DeepSeek account before sending content from a
-ChatGPT chat. Changing provider profiles turns web search off.
+For ChatGPT, the globe allows OpenAI to search the web. Before starting
+dictation or reading a ChatGPT reply aloud, Scriflow asks you to confirm the
+DeepSeek account that will receive the recording or selected reply text and
+pay for speech. Without an official DeepSeek key the buttons offer setup.
+The transcript stays in the editable draft until you send it. Other DeepSeek
+tools also ask you to choose an account in a ChatGPT chat. Changing provider
+profiles turns web search off.
+Scriflow saves reasoning effort with each selected model on the device.
+Changing the setting makes no network request. The next model request uses
+the selected level.
 With the globe enabled, official DeepSeek Flash can search as part of the
 model request. Other tool-capable models can ask Scriflow to send a generated
 query to the selected DeepSeek account. The query may include words from the

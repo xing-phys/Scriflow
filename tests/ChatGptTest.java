@@ -214,7 +214,16 @@ public final class ChatGptTest {
         NotebookAiConfig config=NotebookAiSettings.read(context);
         check(config.apiKey.isEmpty()&&config.account!=null&&config.specs.effort.equals("high")
             &&config.provider==CHATGPT&&NotebookAiSettings.configured(context),"selected provider has a handle and no API key");
-        testReply(config,client,server);
+        int beforeEffort=server.log.size();
+        NotebookAiConfig low=NotebookAiSettings.selectEffort(context,config,"low");
+        check(low.account==config.account&&low.apiKey.isEmpty()&&low.profile().equals(config.profile())
+            &&NotebookAiSettings.read(context).specs.effort.equals("low"),"composer choice keeps the authorized account and reopens offline");
+        NotebookAiConfig auto=NotebookAiSettings.selectEffort(context,low,"");
+        check(!ChatGptResponses.request(auto,new NotebookAiConversation().question("Question").messages,false).has("reasoning"),
+            "Automatic removes the ChatGPT effort override");
+        fails(()->NotebookAiSettings.selectEffort(context,auto,"max"),"ChatGPT rejects unlisted effort levels");
+        check(server.log.size()==beforeEffort&&NotebookAiSettings.read(context).specs.effort.isEmpty(),"local preference changes never call the account");
+        testReply(NotebookAiSettings.selectEffort(context,auto,"high"),client,server);
         server.subject="somebody-else";
         fails(()->server.login(account,false),"reject changed account");
         server.subject="signed-user";

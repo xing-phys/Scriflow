@@ -72,7 +72,7 @@ final class NotebookAiClient {
                 JSONArray data=response.getJSONArray(gemini?"models":"data");
                 for (int i=0;i<data.length();i++) {
                     NotebookAiModel model=NotebookAiModel.provider(config.provider,data.getJSONObject(i));
-                    result.put(model.id,model);
+                    result.put(model.id,model.withDocumentedEfforts(config.provider,config.endpoint()));
                     if (result.size()>1000) throw new IOException("Provider lists too many models. Enter a model ID manually.");
                 }
                 if (gemini?response.optString("nextPageToken","").isEmpty():!response.optBoolean("has_more",false))
@@ -310,7 +310,8 @@ final class NotebookAiClient {
         if(!specs.effort.isEmpty()){
             if(anthropic)request.put("output_config",new JSONObject().put("effort",specs.effort));
             else request.put("reasoning_effort",specs.effort);
-            if(config.provider==NotebookAiConfig.Provider.DEEPSEEK)request.put("thinking",new JSONObject().put("type","enabled"));
+            if(config.provider==NotebookAiConfig.Provider.DEEPSEEK)
+                request.put("thinking",new JSONObject().put("type",specs.effort.equals("none")?"disabled":"enabled"));
         }
         if(anthropic&&!specs.thinking.isEmpty()&&(specs.thinkingRequired||!specs.effort.isEmpty())){
             JSONObject thinking=new JSONObject().put("type",specs.thinking);
@@ -343,8 +344,6 @@ final class NotebookAiClient {
         if(config.provider==NotebookAiConfig.Provider.GEMINI) {
             if(!config.endpoint().equals(NotebookAiConfig.Provider.GEMINI.baseUrl+"/chat/completions")||!config.model.matches("[A-Za-z0-9._-]{1,200}"))
                 throw new IOException("Notebook PDFs require the standard Gemini endpoint and a valid Gemini model ID.");
-            if(!config.specs.effort.isEmpty())
-                throw new IOException("Set Gemini thinking effort to Automatic before sending a notebook PDF.");
         }
     }
     private static boolean hasPdf(List<NotebookAiConversation.Message> history){
@@ -354,8 +353,8 @@ final class NotebookAiClient {
     private static boolean usesNativeGemini(NotebookAiConfig config,List<NotebookAiConversation.Message> history){
         return config.provider==NotebookAiConfig.Provider.GEMINI&&hasPdf(history);
     }
-    /** Gemini's OpenAI-compatible endpoint does not accept PDFs; use its native API only for those chats. */
-    static JSONObject geminiRequest(NotebookAiConfig config,List<NotebookAiConversation.Message> history)throws JSONException {
+    /** Notebook PDFs and web search use native Gemini instead of the compatible chat endpoint. */
+    static JSONObject geminiRequest(NotebookAiConfig config,List<NotebookAiConversation.Message> history)throws JSONException,IOException {
         JSONArray contents=new JSONArray();
         for(NotebookAiConversation.Message message:history) {
             JSONArray parts=new JSONArray().put(new JSONObject().put("text",message.content));
@@ -363,8 +362,30 @@ final class NotebookAiClient {
                 .put("mimeType",attachment.isPdf()?"application/pdf":"image/png").put("data",attachment.base64())));
             contents.put(new JSONObject().put("role",message.role.equals("assistant")?"model":"user").put("parts",parts));
         }
+        JSONObject generation=new JSONObject().put("maxOutputTokens",config.specs.replyBudget(config.provider));
+        String effort=config.specs.effort;
+        if(!effort.isEmpty()){
+            JSONObject thinking=new JSONObject();
+            if(config.model.startsWith("gemini-2.5-")){
+                // Match Google's OpenAI-compatible reasoning_effort to thinkingBudget mapping.
+                int budget;
+                switch(effort){
+                    case "none":budget=0;break;
+                    case "minimal":case "low":budget=1024;break;
+                    case "medium":budget=8192;break;
+                    case "high":budget=24576;break;
+                    default:throw new IOException("Choose a supported Gemini 2.5 reasoning effort or Automatic.");
+                }
+                thinking.put("thinkingBudget",budget);
+            }else{
+                if(!Arrays.asList("minimal","low","medium","high","xhigh").contains(effort))
+                    throw new IOException("Choose a supported Gemini reasoning effort or Automatic.");
+                thinking.put("thinkingLevel",effort.toUpperCase(Locale.ROOT));
+            }
+            generation.put("thinkingConfig",thinking);
+        }
         return new JSONObject().put("systemInstruction",new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",SYSTEM))))
-            .put("contents",contents).put("generationConfig",new JSONObject().put("maxOutputTokens",config.specs.replyBudget(config.provider)));
+            .put("contents",contents).put("generationConfig",generation);
     }
     static Reply geminiResponse(String data)throws IOException,JSONException {
         JSONArray candidates=new JSONObject(data).optJSONArray("candidates");

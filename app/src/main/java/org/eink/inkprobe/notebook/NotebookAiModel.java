@@ -14,12 +14,14 @@ final class NotebookAiModel {
     final boolean thinkingRequired;
     final List<String> efforts;
     private final String automatic,overrides;
+    private final boolean noEfforts;
 
     NotebookAiModel(String id) { this(new JSONObject(),id); }
     private NotebookAiModel(JSONObject data,String id) {
         if(id.isEmpty()||id.length()>200||id.matches("(?s).*[\\p{Cntrl}].*"))throw new IllegalArgumentException("Invalid model ID");
         JSONObject original=data.optJSONObject("automatic");if(original==null)original=data;
         JSONObject edits=data.optJSONObject("overrides");
+        noEfforts=original.optBoolean("noEfforts");
         automatic=fields(original,false).toString();overrides=fields(edits,true).toString();
         String preference=data.optString("effort","");
         data=fields(original,false);
@@ -38,7 +40,7 @@ final class NotebookAiModel {
     private static final List<String> EDITABLE=Arrays.asList("context","input","output","reply","vision","efforts");
     private static JSONObject fields(JSONObject value,boolean edits){
         JSONObject result=new JSONObject();if(value==null)return result;
-        try{for(String key:edits?EDITABLE:Arrays.asList("id","name","source","context","input","output","vision","chat","fetched","efforts","thinking","thinkingRequired","outputParameter"))if(value.has(key))result.put(key,value.get(key));}
+        try{for(String key:edits?EDITABLE:Arrays.asList("id","name","source","context","input","output","vision","chat","fetched","efforts","noEfforts","thinking","thinkingRequired","outputParameter"))if(value.has(key))result.put(key,value.get(key));}
         catch(JSONException error){throw new IllegalArgumentException("Invalid model settings",error);}return result;
     }
     private static String text(JSONObject value,String key,String fallback,int bound){String s=value.optString(key,fallback);return s.length()<=bound&&!s.matches("(?s).*[\\p{Cntrl}].*")?s:fallback;}
@@ -50,6 +52,7 @@ final class NotebookAiModel {
         JSONObject value=new JSONObject().put("id",id).put("name",name).put("source",source).put("context",context).put("input",input).put("output",output)
             .put("vision",vision).put("chat",chat).put("fetched",fetched).put("efforts",new JSONArray(efforts)).put("effort",effort)
             .put("thinking",thinking).put("thinkingRequired",thinkingRequired).put("outputParameter",outputParameter);
+        if(noEfforts)value.put("noEfforts",true);
         if(edited())value.put("automatic",new JSONObject(automatic)).put("overrides",new JSONObject(overrides)).put("reply",reply);
         return value;
     }
@@ -57,6 +60,44 @@ final class NotebookAiModel {
     NotebookAiModel withEffort(String value) {
         if(!value.isEmpty()&&!efforts.contains(value))throw new IllegalArgumentException("This model does not advertise that thinking effort");
         try{return new NotebookAiModel(json().put("effort",value),id);}catch(JSONException error){throw new IllegalArgumentException("Invalid model settings",error);}
+    }
+    static String effortLabel(String value) {
+        if(value.isEmpty())return "Auto";
+        if(value.equals("xhigh"))return "Extra high";
+        return Character.toUpperCase(value.charAt(0))+value.substring(1);
+    }
+    // The initial DeepSeek model can be used before fetching a catalog. Gemini's
+    // model list typically reports only a thinking flag. Match exact official IDs
+    // and endpoints, and give fetched levels and explicit local edits priority.
+    NotebookAiModel withDocumentedEfforts(NotebookAiConfig.Provider provider,String endpoint) {
+        if(noEfforts||!efforts.isEmpty())return this;
+        List<String> levels;
+        if(provider==NotebookAiConfig.Provider.DEEPSEEK && endpoint.matches("https://api\\.deepseek\\.com(?:/v1)?/chat/completions")
+                && (id.equals("deepseek-flash")||id.equals("deepseek-v4-pro"))){
+            levels=Arrays.asList("low","high","max");
+        }else if(provider==NotebookAiConfig.Provider.GEMINI && endpoint.equals(provider.baseUrl+"/chat/completions")){
+            switch(id){
+                case "gemini-4-carbon": case "gemini-3.8-flash": case "gemini-3.1-pro-preview":
+                    levels=Arrays.asList("low","medium","high");break;
+                case "gemini-4-neon": case "gemini-4-hydrogen":
+                    levels=Arrays.asList("low","medium","high","xhigh");break;
+                case "gemini-helium":
+                    levels=Arrays.asList("minimal","low","medium","high","xhigh");break;
+                case "gemini-3.6-flash": case "gemini-3.5-flash-lite": case "gemini-3.1-flash-lite":
+                case "gemini-3-flash-preview": case "gemini-robotics-er-2-preview":
+                    levels=Arrays.asList("minimal","low","medium","high");break;
+                case "gemini-3-pro-preview":levels=Arrays.asList("low","high");break;
+                case "gemini-2.5-flash": case "gemini-2.5-flash-lite": case "gemini-2.5-pro":
+                    levels=Arrays.asList("low","medium","high");break;
+                default:return this;
+            }
+        }else return this;
+        try{
+            if(new JSONObject(overrides).has("efforts"))return this;
+            JSONObject defaults=new JSONObject(automatic).put("efforts",new JSONArray(levels));
+            if(source.isEmpty())defaults.put("source",provider.label+" documentation");
+            return new NotebookAiModel(defaults,id).refreshed(this);
+        }catch(JSONException error){throw new IllegalArgumentException("Invalid model settings",error);}
     }
     boolean edited(){return !overrides.equals("{}");}
     NotebookAiModel automatic(){
@@ -95,8 +136,16 @@ final class NotebookAiModel {
             .put("output",row.optLong("max_output_tokens",row.optLong("outputTokenLimit",row.optLong("max_tokens",0))))
             .put("source","Provider metadata").put("fetched",System.currentTimeMillis());
         JSONObject caps=row.optJSONObject("capabilities"),effort=row.optJSONObject("effort");
-        JSONArray levels=effort==null?row.optJSONArray("reasoning_efforts"):effort.optJSONArray("supported_levels");
-        if(levels==null)levels=new JSONArray();
+        JSONArray reported=effort==null?null:effort.optJSONArray("supported_levels");
+        if(reported==null)reported=row.optJSONArray("supported_reasoning_levels");
+        if(reported==null)reported=row.optJSONArray("supported_reasoning_efforts");
+        if(reported==null)reported=row.optJSONArray("reasoning_efforts");
+        JSONArray levels=new JSONArray();
+        if(reported!=null)for(int i=0;i<reported.length();i++){
+            JSONObject choice=reported.optJSONObject(i);
+            String level=choice==null?reported.optString(i):choice.optString("effort");
+            if(EFFORTS.contains(level)&&!contains(levels,level))levels.put(level);
+        }
         if(caps!=null){
             data.put("vision",support(caps,"image_input"));
             JSONObject e=caps.optJSONObject("effort");if(e!=null)for(String level:EFFORTS)if(support(e,level)==1&&!contains(levels,level))levels.put(level);
@@ -116,6 +165,8 @@ final class NotebookAiModel {
         if(provider==NotebookAiConfig.Provider.ANTHROPIC || provider==NotebookAiConfig.Provider.CHATGPT && outputs==null)data.put("chat",1);
         JSONArray params=row.optJSONArray("supported_parameters");
         data.put("outputParameter",provider==NotebookAiConfig.Provider.OPENAI||contains(params,"max_completion_tokens")?"max_completion_tokens":"max_tokens");
+        if(levels.length()==0&&(reported!=null||support(row,"thinking")==0||support(caps,"effort")==0))
+            data.put("noEfforts",true);
         data.put("efforts",levels);
         // A server returning only IDs has not published any limits or capabilities.
         if(!data.has("vision")&&!data.has("chat")&&limit(data,"context")==0&&limit(data,"input")==0&&limit(data,"output")==0&&levels.length()==0)data.put("source","");
@@ -138,7 +189,7 @@ final class NotebookAiModel {
         }catch(JSONException error){throw new IOException("Invalid official model specifications",error);}
     }
     private static int number(String text,String expression){Matcher match=Pattern.compile(expression,Pattern.CASE_INSENSITIVE).matcher(text);if(!match.find())return 0;try{long n=Long.parseLong(match.group(1).replace(",",""));return n>0&&n<=100000000?(int)n:0;}catch(NumberFormatException error){return 0;}}
-    boolean known(){return context>0||input>0||output>0||vision>=0||chat>=0||!efforts.isEmpty();}
+    boolean known(){return context>0||input>0||output>0||vision>=0||chat>=0||noEfforts||!efforts.isEmpty();}
     int replyBudget(NotebookAiConfig.Provider provider){int target=reply>0?reply:!efforts.isEmpty()||!thinking.isEmpty()?32768:provider==NotebookAiConfig.Provider.OPENAI?16384:8192;if(context>0)target=Math.min(target,Math.max(1,reply>0?context-1:context/4));return output>0?Math.min(target,output):target;}
     String summary(NotebookAiConfig.Provider provider){
         String limits=context>0?"Context: "+String.format(Locale.ROOT,"%,d",context)+" tokens":input>0?"Input: "+String.format(Locale.ROOT,"%,d",input)+" tokens":"Context: provider default";

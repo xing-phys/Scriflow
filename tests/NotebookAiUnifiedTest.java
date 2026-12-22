@@ -48,6 +48,9 @@ public final class NotebookAiUnifiedTest {
         check(calls.get(2).body.toString("ISO-8859-1").contains("RIFF"),"ASR receives WAV multipart");
         ByteBuffer audio=ByteBuffer.wrap(tools.speak("answer",key,cancel)).order(ByteOrder.LITTLE_ENDIAN);
         check(audio.getInt(24)==24000&&audio.getInt(40)==4,"read-aloud PCM wrapped as 24 kHz mono");
+        JSONObject speech=posted(calls.get(3));
+        check("answer".equals(speech.getString("text"))&&!speech.has("messages")&&!speech.has("input")
+            &&!speech.has("instructions")&&!speech.has("model"),"speech receives only the selected reply and playback options");
         check(tools.recognize("page.pdf",new byte[]{1},key,cancel).contains("Page text"),"recognized file pages kept");
         for(Fixture c:calls)check(c.getURL().getHost().equals("api.deepseek.com")&&!c.getInstanceFollowRedirects()
             &&c.getRequestProperty("Authorization").equals("Bearer "+key),"tool uses official origin and independent account");
@@ -133,6 +136,15 @@ public final class NotebookAiUnifiedTest {
         result=client(new ArrayList<>(),sse(answer,new JSONObject().put("finish_reason","stop"))).web(config,chat.messages,
             new NotebookAiClient.Cancellation(),partial::add,unused,(status,evidence)->{throw new AssertionError("No search expected");});
         check(result.evidence.isEmpty(),"a model may answer directly with web search enabled");
+        check(posted(requests.get(0)).getJSONObject("thinking").getString("type").equals("disabled"),
+            "Automatic keeps the existing lightweight DeepSeek search mode");
+        NotebookAiModel flash=config.specs.withDocumentedEfforts(config.provider,config.endpoint()).withEffort("max");
+        NotebookAiConfig thinking=new NotebookAiConfig(config.provider,config.baseUrl,config.model,config.apiKey,flash);
+        client(requests,sse(start,answer,finish)).web(thinking,restored.question("Why?").requestMessages(),
+            new NotebookAiClient.Cancellation(),partial::add,unused,(status,evidence)->{});
+        JSONObject deep=posted(requests.get(1));
+        check(deep.getString("reasoning_effort").equals("max")&&deep.getJSONObject("thinking").getString("type").equals("enabled")
+            &&deep.has("tools"),"explicit effort survives web search on a follow-up");
     }
 
     private static JSONObject function(String id,String query){

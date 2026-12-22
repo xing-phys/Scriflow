@@ -85,13 +85,12 @@ final class NotebookAiSearch {
 
     static void enableNative(JSONObject payload) throws JSONException {
         payload.put("tools", new JSONArray().put(new JSONObject().put("type","deepseek_web_search")));
-        // Search server-side without a reasoning transcript from earlier saved turns.
         deepSeekSearchMode(payload);
     }
 
     static void deepSeekSearchMode(JSONObject payload) throws JSONException {
-        payload.remove("reasoning_effort");
-        payload.put("thinking",new JSONObject().put("type","disabled"));
+        // Keep lightweight search for Automatic. An explicit effort enables deep thinking search.
+        if(!payload.has("reasoning_effort"))payload.put("thinking",new JSONObject().put("type","disabled"));
     }
 
     void nativeEvent(JSONObject choice, JSONObject message) throws IOException {

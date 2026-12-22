@@ -25,6 +25,7 @@ export type Branch = {
 
 export type Session = {
   model: string
+  effort?: string
   provider: string
   draft: Draft
   files: Attachment[]

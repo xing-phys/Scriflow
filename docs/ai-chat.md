@@ -14,13 +14,17 @@ ChatGPT, OpenAI (API key), Anthropic, Google Gemini, and custom HTTPS endpoints.
    during sign-in. If Android closes Scriflow, start again.
 3. Tap **Fetch models**. The first available model is selected initially.
    Add any other models you want. Tap a selected model to prefer it or choose
-   an advertised thinking effort. Select **Use as default provider** if desired.
+   a reasoning effort. You can also change [effort in the composer](#choose-reasoning-effort).
+   Select **Use as default provider** if desired.
    Tap **Save** to apply model choices. The connection itself is saved at sign-in.
 4. Choose the ChatGPT model in a chat. **Using ChatGPT plan** identifies the
    billing method. **Manage usage** opens [ChatGPT usage settings](https://chatgpt.com/settings/usage).
    Eligible requests count against your existing allowance or enabled credits.
    If you hit a limit, check both your app and plan limits. Scriflow leaves
    changing provider or billing method up to you.
+
+For [dictation and read aloud](#deepseek-tools), connect a DeepSeek API key
+separately. You can leave ChatGPT selected for replies.
 
 **Sign out** removes the local tokens and tries to end the renewable session.
 The profile keeps its account binding and selected models for reconnection.
@@ -74,10 +78,10 @@ future replies. **Use fetched defaults** clears your overrides in the form.
 Blank limits use provider defaults when available. A blank reply budget uses
 automatic sizing.
 
-Thinking defaults to **Automatic (provider default)**. Fetched effort choices
-come from advertised levels. The supported-level list can also be edited for
-a manual configuration. Requests use the existing provider-specific effort
-and thinking fields.
+**Automatic** leaves the reasoning level unset. You can choose a different
+level in the [composer](#choose-reasoning-effort). For a manually configured
+API model, enter the levels supported by that endpoint under **Supported
+thinking efforts** in **Model settings**.
 
 Each provider can save up to 64 models. Its preferred model is preselected in
 the provider configuration. Choose **Use as default provider** to make that
@@ -164,10 +168,38 @@ to regenerate it using the current model. Use the arrows next to a message's
 version count to switch between its alternatives or open **Branches** to see
 all saved paths. Each branch keeps its own draft and shares one history entry.
 
+### Choose reasoning effort
+
+Tap **Effort · Auto** beside the model name in the composer. The picker shows
+**Automatic** and the levels available for this model. Tap a level to apply
+it to the next reply, retry or regeneration. Changing effort leaves your
+draft, attachments, web search setting and conversation in place.
+
+Scriflow remembers the choice for each saved model and provider profile.
+Other open windows keep their current choice. For a model removed from the
+picker but still used by a saved chat, the choice lasts for that window.
+Choose **Automatic** to remove the override.
+
+The button appears when Scriflow knows the supported levels. ChatGPT uses
+the connected account's model list. For API models, use **Fetch models**
+or check **Model settings** if the button is missing. Scriflow also knows
+the documented levels for [DeepSeek Flash and V4 Pro](https://api-docs.deepseek.com/guides/thinking_mode/)
+and [selected Gemini models](https://ai.google.dev/gemini-api/docs/thinking#thinking-levels)
+on their official endpoints. Custom servers use their own metadata or your
+manual settings.
+
 ### DeepSeek tools
 
-Save an official DeepSeek key in **Settings → AI providers** to enable the
-tool icons in all chat layouts.
+Save an official DeepSeek API key in **Settings → AI providers**. In ChatGPT
+chats the microphone and speaker are always visible. Without a key, either
+opens a setup prompt. Tap **AI providers**, save the DeepSeek key, return to
+the chat and tap the action again.
+
+In a ChatGPT chat, confirm the DeepSeek account each time you start a speech
+action. [Dictation](https://api-docs.deepseek.com/guides/asr/) sends the recording
+to DeepSeek. [Read aloud](https://api-docs.deepseek.com/guides/tts/) sends the
+selected reply text. Both use the selected DeepSeek API balance. ChatGPT
+receives the edited transcript only when you send the message.
 
 - Tap the microphone to dictate. The composer shows the microphone level and
   elapsed time. Tap the microphone again to insert the transcript at the cursor,
@@ -194,7 +226,9 @@ turns the globe off. DeepSeek speech, link reading, file recognition and manual
 source tools remain optional and ask which DeepSeek account to use in a ChatGPT
 chat. Those actions use the selected DeepSeek balance.
 
-Official DeepSeek Flash uses DeepSeek's server-side search in text mode.
+Official DeepSeek Flash uses DeepSeek's [server-side search](https://api-docs.deepseek.com/guides/web_tools/).
+**Automatic** keeps lightweight search with thinking off. Selecting **Low**,
+**High** or **Max** enables thinking during search.
 The remaining tool-capable models use Scriflow's DeepSeek search function. Scriflow
 sends the model's query to the selected DeepSeek search account and returns
 the results to the model. It runs up to three distinct searches per reply.
@@ -308,8 +342,9 @@ OpenAI and Anthropic use their documented
 [file](https://developers.openai.com/api/docs/guides/file-inputs) and
 [document](https://platform.claude.com/docs/en/build-with-claude/pdf-support)
 formats. Standard Gemini uses its [native document API](https://ai.google.dev/gemini-api/docs/generate-content/document-processing)
-for chats containing PDFs; set its thinking effort to Automatic for these
-requests. A custom OpenAI-compatible endpoint may support OpenAI's file format.
+for chats containing PDFs. Scriflow translates your effort choice into a
+native thinking level or the [corresponding Gemini 2.5 budget](https://ai.google.dev/gemini-api/docs/openai#thinking).
+A custom OpenAI-compatible endpoint may support OpenAI's file format.
 DeepSeek and nonstandard Gemini endpoints cannot receive these PDF parts here;
 Send explains the limitation and leaves the draft intact. A model must support
 the relevant visual/document input, and provider limits still apply.
@@ -378,8 +413,10 @@ while typing in chat, including while keyboard dismissal completes.
 keys, an in-memory Keystore fixture and simulated HTTPS responses. It exercises
 consent, identity checks, token rotation, concurrent windows, disconnection,
 attachments, citations and partial failures without using a live account.
-The offline composer test in `scripts/test-markdown.cjs` covers the usage link
-and ChatGPT web search without DeepSeek.
+The offline composer test in `scripts/test-markdown.cjs` covers the usage link,
+ChatGPT web search without DeepSeek, speech buttons with and without a saved
+key, and effort controls on narrow and wide layouts. The native speech fixture
+checks account selection and the setup prompt before any recording or upload.
 
 Run `scripts/test.sh` and Android debug/release lint and builds. AI tests use
 the production HTTP, transcript, and session code with deterministic connection

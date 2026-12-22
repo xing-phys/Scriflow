@@ -42,6 +42,15 @@ public final class NotebookAiModelsTest {
         NotebookAiModel compatible=NotebookAiModel.provider(NotebookAiConfig.Provider.CUSTOM,json("{\"id\":\"compatible\",\"context_length\":32000,\"max_output_tokens\":4096,\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"image\"],\"supported_parameters\":[\"max_completion_tokens\"],\"reasoning_efforts\":[\"high\",\"bogus\",\"high\"]}"));
         check(compatible.context==32000&&compatible.output==4096&&compatible.outputParameter.equals("max_completion_tokens"),"Compatible servers can advertise their actual token parameter");
         check(compatible.chat==0&&compatible.vision==1&&compatible.efforts.equals(Collections.singletonList("high")),"Unknown or duplicate effort values cannot configure a request");
+        NotebookAiModel levels=NotebookAiModel.provider(NotebookAiConfig.Provider.CUSTOM,json("{\"id\":\"other\",\"supported_reasoning_levels\":[{\"effort\":\"medium\"},\"high\"]}"));
+        check(levels.efforts.equals(Arrays.asList("medium","high")),"structured reasoning levels are shared across provider types");
+        String official="https://api.deepseek.com/chat/completions";
+        NotebookAiModel empty=NotebookAiModel.provider(NotebookAiConfig.Provider.DEEPSEEK,json("{\"id\":\"deepseek-flash\",\"effort\":{\"supported_levels\":[]}}"));
+        check(NotebookAiModel.stored(empty.json()).withDocumentedEfforts(NotebookAiConfig.Provider.DEEPSEEK,official).efforts.isEmpty(),
+            "an explicit empty effort list takes priority over built-in defaults after reopening");
+        NotebookAiModel cleared=new NotebookAiModel("deepseek-flash").withDocumentedEfforts(NotebookAiConfig.Provider.DEEPSEEK,official)
+            .edit(0,0,0,0,-1,"","");
+        check(cleared.withDocumentedEfforts(NotebookAiConfig.Provider.DEEPSEEK,official).efforts.isEmpty(),"manual clearing also disables the selector");
         NotebookAiModel malformed=NotebookAiModel.provider(NotebookAiConfig.Provider.CUSTOM,json("{\"id\":\"bounded\",\"context_window\":-10,\"max_input_tokens\":999999999999,\"max_output_tokens\":\"unknown\"}"));
         check(malformed.context==0&&malformed.input==0&&malformed.output==0,"Invalid limits remain unknown rather than creating unsafe budgets");
         fails(IllegalArgumentException.class,()->new NotebookAiModel("bad\nmodel"));

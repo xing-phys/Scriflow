@@ -130,6 +130,8 @@ function UserMessage({ turn, index, session, dispatch, switcher }: MessageProps)
 
 function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageProps) {
   const speaking = session.speaking === index
+  const speechLabel = speaking ? 'Stop audio' : !session.chatGpt ? 'Read aloud'
+    : session.onlineTools ? 'Read aloud with DeepSeek' : 'Set up DeepSeek read aloud'
   return <>
     <div className="message-origin">{turn.origin || 'AI'}</div>
     <Markdown content={turn.content} />
@@ -137,7 +139,7 @@ function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageP
     <div className="turn-actions">
       {switcher}
       <IconAction label="Copy reply" run={() => dispatch({ action: 'copy', index })}><IconCopyOutline16 /></IconAction>
-      {session.onlineTools && <IconAction label={speaking ? 'Stop audio' : 'Read aloud'}
+      {(session.chatGpt || session.onlineTools) && <IconAction label={speechLabel}
         disabled={!session.ready && !speaking} run={() => dispatch({ action: 'speak', index })}>
         {speaking ? <IconStopFill16 /> : <IconPlayMediaOutline16 />}
       </IconAction>}

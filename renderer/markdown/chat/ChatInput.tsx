@@ -85,15 +85,23 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
       </div>
       {session.chatGpt && <div className="chatgpt-plan">
         <span>{session.planActive ? 'Using ChatGPT plan' : 'ChatGPT plan offline'}</span>
+        <span className="voice-provider">Voice via DeepSeek</span>
         <button type="button" onClick={() => dispatch({ action: 'manage-usage' })}>Manage usage</button>
       </div>}
-      <div className="composer-actions">
-        <button className="model-picker" type="button" disabled={!session.ready}
-          title={`${session.provider} · ${session.model}`}
-          aria-label={`Choose model, ${session.model}, ${session.provider}`}
-          onClick={() => withDraft('model')}>
-          <span>{session.model || 'Choose model'}</span><IconChevronDownOutline14 />
-        </button>
+      <div className={`composer-actions${session.effort ? ' has-effort' : ''}`}>
+        <div className="composer-choices">
+          <button className="model-picker" type="button" disabled={!session.ready}
+            title={`${session.provider} · ${session.model}`}
+            aria-label={`Choose model, ${session.model}, ${session.provider}`}
+            onClick={() => withDraft('model')}>
+            <span>{session.model || 'Choose model'}</span><IconChevronDownOutline14 />
+          </button>
+          {session.effort && <button type="button" className="effort-picker" disabled={!session.ready}
+            title="Reasoning effort" aria-label={`Reasoning effort, ${session.effort}`} aria-haspopup="dialog"
+            onClick={() => withDraft('effort')}>
+            <span>Effort · {session.effort}</span><IconChevronDownOutline14 />
+          </button>}
+        </div>
         <div className="composer-right">
           {(session.chatGpt ? session.planActive : session.onlineTools) &&
             <button className="icon-button search-toggle" type="button" title={session.chatGpt ? 'ChatGPT web search' : 'Web search'}
@@ -101,7 +109,8 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
               disabled={!session.ready} onClick={() => withDraft('toggle-search')}>
               <IconGlobeLanguageOutline14 />
             </button>}
-          {session.onlineTools && <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />}
+          {(session.chatGpt || session.onlineTools) &&
+            <VoiceButton session={session} dispatch={dispatch} dictate={() => withDraft('dictate')} />}
           <div className="attachment-menu">
             <button className="icon-button" ref={paperclip} type="button" title="Add attachments"
               aria-label="Add attachments" aria-expanded={attachmentsOpen && session.drafting}
@@ -151,7 +160,8 @@ function VoiceButton({ session, dispatch, dictate }: {
 }) {
   const { voice } = session
   const label = voice === 'recording' ? 'Finish dictation'
-    : voice === 'transcribing' ? 'Cancel transcription' : 'Dictate'
+    : voice === 'transcribing' ? 'Cancel transcription'
+    : !session.chatGpt ? 'Dictate' : session.onlineTools ? 'Dictate with DeepSeek' : 'Set up DeepSeek dictation'
   return <button type="button" className={`icon-button voice-button voice-${voice}`}
     aria-label={label} title={label} aria-pressed={voice === 'recording'}
     disabled={voice === 'idle' && !session.drafting}

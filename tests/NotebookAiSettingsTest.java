@@ -18,6 +18,7 @@ public final class NotebookAiSettingsTest {
     private static int checks;
     public static void main(String[] args) throws Exception {
         Security.addProvider(new FakeAndroidProvider());
+        composerEffort();
         FakeContext context=new FakeContext();
         NotebookAiSettings.Profile legacy=NotebookAiSettings.profile(context,"OPENAI");
         NotebookAiModel oldModel=new NotebookAiModel("legacy-model");
@@ -83,6 +84,41 @@ public final class NotebookAiSettingsTest {
         System.out.println("NotebookAiSettings: "+checks+" assertions passed (legacy migration, provider names, encrypted key and model isolation). No live API calls.");
     }
     private static void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
+
+    private static void composerEffort()throws Exception{
+        FakeContext context=new FakeContext();
+        NotebookAiSettings.Profile deep=NotebookAiSettings.profile(context,"DEEPSEEK");
+        String official=deep.provider.baseUrl;
+        NotebookAiSettings.save(context,deep,deep.name,official,"","speech-key",null,null);
+        NotebookAiConfig initial=NotebookAiSettings.configuration(context,deep,official,deep.provider.model,"speech-key");
+        check(initial.specs.efforts.equals(Arrays.asList("low","high","max")),"initial official Flash offers documented effort before fetching");
+        NotebookAiConfig flash=NotebookAiSettings.selectEffort(context,initial,"max");
+        check(flash.apiKey.equals(initial.apiKey)&&NotebookAiSettings.publicConfig(context).model.equals(initial.model)
+            &&NotebookAiSettings.model(context,deep,official,initial.model).effort.equals("max"),
+            "the implicit Flash model keeps its effort on reopen");
+        check(NotebookAiSettings.model(context,deep,"https://proxy.example",initial.model).efforts.isEmpty(),
+            "similar IDs on another endpoint never inherit official defaults");
+        String url="https://ai.example/v1";
+        NotebookAiSettings.Profile a=NotebookAiSettings.addProfile(context,NotebookAiConfig.Provider.CUSTOM,"Work");
+        NotebookAiSettings.Profile b=NotebookAiSettings.addProfile(context,NotebookAiConfig.Provider.CUSTOM,"Home");
+        NotebookAiModel model=new NotebookAiModel("same").edit(40000,0,8000,4096,1,"low,high","low");
+        NotebookAiModel other=new NotebookAiModel("other").edit(0,0,0,0,-1,"low,high","low");
+        NotebookAiSettings.save(context,a,a.name,url,other.id,"work-key",Arrays.asList(other,model),null);
+        NotebookAiSettings.save(context,b,b.name,url,model.id,"home-key",Collections.singletonList(model),null);
+        NotebookAiConfig current=NotebookAiSettings.configuration(context,a,url,model.id,"work-key");
+        NotebookAiConfig high=NotebookAiSettings.selectEffort(context,current,"high");
+        check(high.specs.effort.equals("high")&&high.specs.reply==4096&&high.specs.vision==1&&high.apiKey.equals("work-key")
+            &&NotebookAiSettings.model(context,a,url,model.id).effort.equals("high"),"effort persists without overwriting overrides or keys");
+        check(NotebookAiSettings.read(context).providerId.equals(b.id)&&NotebookAiSettings.read(context).specs.effort.equals("low")
+            &&NotebookAiSettings.model(context,a).equals(other.id)&&NotebookAiSettings.model(context,a,url,other.id).effort.equals("low"),
+            "same-model profiles and neighboring models retain their own effort and default selection");
+        NotebookAiSettings.save(context,a,a.name,url,other.id,"",Collections.singletonList(other),Collections.singletonList(model),false);
+        check(NotebookAiSettings.selectEffort(context,current,"high").specs.effort.equals("high")
+            &&NotebookAiSettings.models(context,a,url).size()==1,"archived-only model is not restored to the picker");
+        NotebookAiSettings.deleteProfile(context,a);
+        try{NotebookAiSettings.selectEffort(context,current,"low");throw new AssertionError("deleted provider restored");}
+        catch(java.io.IOException expected){checks++;}
+    }
 
     static final class FakeContext extends Context {
         final FakePreferences preferences=new FakePreferences();

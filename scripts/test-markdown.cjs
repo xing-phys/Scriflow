@@ -233,7 +233,7 @@ $$e^{i\pi}+1=0$$`);
     let revision = 0;
     const history = [];
     const state = {
-      model:'DeepSeek V4 Flash', provider:'DeepSeek',
+      model:'DeepSeek Flash', provider:'DeepSeek', effort:'Auto',
       draft:{ revision:0, text:'', cursor:0 }, files:[], evidence:'', status:'', stream:'', streamEvidence:'', webSearch:false,
       sendMode:'send', ready:true, drafting:true, onlineTools:true, toolBusy:false, voice:'idle',
       seconds:0, levels:[], speaking:-1, branches:[], textSize:14, attachmentHeight:240,
@@ -249,6 +249,9 @@ $$e^{i\pi}+1=0$$`);
     const turn = (id, role, content, extras = {}) => ({id, role, content, origin:'', evidence:'', files:[], ...extras});
     await show('chat-composer');
     await page.waitForSelector(selector('Dictate')+' svg');
+    assert(await page.$(selector('Reasoning effort, Auto')));
+    await page.click('.effort-picker');
+    await sent('effort', {text:'', revision:0});
     assert(await page.$(selector('Add attachments')+' svg'));
     assert(await page.$(selector('Web search')+' svg'));
     assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
@@ -272,13 +275,14 @@ $$e^{i\pi}+1=0$$`);
     await show('chat-web-search-ready', {status:'', streamEvidence:''});
     await page.click(selector('Dictate'));
     await sent('dictate');
-    await show('chat-recording', {voice:'recording', seconds:3, levels:[0.5], toolBusy:true, drafting:false});
+    await show('chat-recording', {voice:'recording', seconds:3, levels:[0.5], toolBusy:true, drafting:false, ready:false});
+    await page.waitForSelector('.effort-picker:disabled');
     await page.waitForSelector('.spectrum time');
     assert.equal(await page.$eval('.spectrum time', el => el.textContent),'0:03');
     await page.click(selector('Finish dictation'));
     await page.waitForFunction(() => window.chatActions.filter(a => a.action === 'dictate').length === 2);
     await show('chat-dictated', {
-      voice:'idle', toolBusy:false, drafting:true,
+      voice:'idle', toolBusy:false, drafting:true, ready:true,
       draft:{revision:1,text:'Dictated text',cursor:8},
       files:[{id:1,name:'Handwriting selection',image:true}], evidence:'https://example.org/paper',
     });
@@ -303,6 +307,8 @@ $$e^{i\pi}+1=0$$`);
     await page.keyboard.press('Enter');
     await page.keyboard.up('Control');
     await sent('send', {text:'Dictated text plus a note', revision:1});
+    await page.click('.effort-picker');
+    await sent('effort', {text:'Dictated text plus a note', revision:1});
     await page.click('.model-picker');
     await sent('model', {text:'Dictated text plus a note'});
 
@@ -311,7 +317,7 @@ $$e^{i\pi}+1=0$$`);
       evidence:'Web search · DeepSeek\nhttps://example.org/paper',
     }), turn(2,'assistant',sample,{origin:'Custom · model-a',evidence:'Cited sources\nhttps://example.org/paper'}));
     await show('chat-rich', {
-      status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom',
+      status:'', draft:{revision:2,text:'',cursor:0}, files:[], evidence:'', model:'model-a', provider:'Custom', effort:'Extra high',
     });
     await page.waitForSelector('.assistant-content mjx-container', {timeout:60000});
     await page.waitForSelector('.assistant-content .md-diagram svg', {timeout:60000});
@@ -341,6 +347,7 @@ $$e^{i\pi}+1=0$$`);
     await page.click(selector('Next version'));
     await sent('switch-branch', {index:0});
     await page.setViewport({width:252,height:290,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    assert(await page.$(selector('Reasoning effort, Extra high')), 'Effort follows custom model capabilities');
     assert(await page.evaluate(() => {
       const composer = document.querySelector('.composer').getBoundingClientRect();
       if (composer.left > 13 || Math.abs(composer.left - (innerWidth - composer.right)) > 1) return false;
@@ -351,13 +358,22 @@ $$e^{i\pi}+1=0$$`);
     }), 'The narrow composer uses balanced insets and keeps every icon in the pane');
     await page.screenshot({path:path.join(output,'ai-chat-preview.png')});
     history.length=0;
-    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14});
+    await show('chat-basic', {onlineTools:false, branches:[], provider:'Custom', textSize:14, effort:undefined});
     await page.waitForSelector('.welcome');
     assert.equal(await page.$(selector('Dictate')), null, 'Basic chat has no DeepSeek actions');
+    assert.equal(await page.$('.effort-picker'), null, 'A model with no effort levels has no selector');
     assert(await page.$(selector('Add attachments')), 'Basic chat keeps notebook attachments');
-    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false});
+    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.2 Sol',webSearch:false,effort:'High'});
     await page.waitForSelector(selector('ChatGPT web search'));
-    assert.equal(await page.$(selector('Dictate')),null,'ChatGPT search works independently of speech tools');
+    assert(await page.$(selector('Reasoning effort, High')));
+    await page.evaluate(()=>{window.chatActions=[];});
+    await page.click(selector('Set up DeepSeek dictation'));
+    await sent('dictate', {revision:2});
+    await page.click(selector('Add attachments'));
+    await page.waitForSelector('.attachment-options');
+    assert.equal(await page.$$eval('.attachment-options button', buttons=>buttons.length),1,
+      'Speech setup does not enable unrelated tools without a key');
+    await page.click('.dismiss-menu');
     assert.equal(await page.$eval('.chatgpt-plan span',n=>n.textContent),'Using ChatGPT plan');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       document.querySelector('.chatgpt-plan button').getBoundingClientRect().right<=innerWidth));
@@ -372,16 +388,34 @@ $$e^{i\pi}+1=0$$`);
       {origin:'ChatGPT · GPT-6.2 Sol'}));
     await show('chatgpt-reply',{textSize:16});
     await page.waitForSelector('.assistant-content mjx-container[display="true"]');
+    await page.click(selector('Set up DeepSeek read aloud'));
+    await sent('speak',{index:1,pathRevision:revision});
+    await show('chatgpt-speech',{onlineTools:true});
+    await page.waitForSelector(selector('Dictate with DeepSeek'));
+    await page.evaluate(()=>{window.chatActions=[];});
+    await page.click(selector('Dictate with DeepSeek'));
+    await sent('dictate',{revision:2});
+    await page.click(selector('Read aloud with DeepSeek'));
+    await sent('speak',{index:1,pathRevision:revision});
+    await page.click(selector('Reasoning effort, High'));
+    await sent('effort',{revision:2});
+    assert.equal(await page.$eval('.voice-provider',el=>el.innerText),'Voice via DeepSeek');
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:path.join(output,'chatgpt-preview.png')});
+    await show('chatgpt-speaking',{speaking:1});
+    await page.waitForSelector(selector('Stop audio'));
+    await page.click(selector('Stop audio'));
+    await sent('speak',{index:1,pathRevision:revision});
+    await show('chatgpt-finished',{speaking:-1,onlineTools:false});
     await show('chatgpt-limit',{status:'ChatGPT plan or app limit reached. Open Manage usage to review limits.'});
     await page.waitForSelector('.session-status');
     assert(await page.$('.chatgpt-plan button'));
     await show('chatgpt-offline',{planActive:false});
     await page.waitForFunction(()=>!document.querySelector('.search-toggle'));
     history.length=0;
-    await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:''});
+    await show('chatgpt-switch',{chatGpt:false,provider:'Custom',status:'',effort:undefined});
     await page.waitForFunction(()=>!document.querySelector('.chatgpt-plan'));
+    assert.equal(await page.$('.effort-picker, .voice-button'),null);
     history.push(turn(6,'user','Test'),turn(7,'assistant',
       '<script>window.compromised=true</script><img src="https://invalid.example/chat.png" onerror="window.compromised=true">\n\n[unsafe](javascript:alert(1))\n\n**Safe reply**'));
     await show('chat-sanitized');

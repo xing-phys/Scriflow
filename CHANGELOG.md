@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.0-alpha.2 — Voice and reasoning controls (2026-12-22)
+
+- In ChatGPT chats, tap the microphone to dictate or the speaker under a reply to hear it. Scriflow asks before sharing audio or reply text with DeepSeek and using its API balance. Without a key, either button opens setup.
+- Tap **Effort** beside the model name to choose a supported reasoning level or **Automatic**. Scriflow remembers the choice for each saved model in each provider profile.
+- Explicit effort choices now carry through to DeepSeek web search and Gemini notebook and search requests.
+- ARM64 · Android versionCode 199. [AI chat guide](docs/ai-chat.md#choose-reasoning-effort)
+
 ## 0.58.0-alpha.1 — ChatGPT provider (2026-12-21)
 
 - Open **Settings → AI providers → Add provider → ChatGPT** to connect an eligible ChatGPT plan in your system browser. Plan access requires separate consent. OpenAI API keys and DeepSeek accounts keep their existing billing.

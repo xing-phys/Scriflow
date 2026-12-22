@@ -247,7 +247,16 @@ public final class NotebookAiTest {
             fails(IOException.class,()->NotebookAiClient.validateAttachments(proxy,unsupported.messages));
             NotebookAiModel manual=gemini.specs.edit(0,0,0,0,-1,"low,high","high");
             NotebookAiConfig effort=new NotebookAiConfig(gemini.provider,gemini.baseUrl,gemini.model,gemini.apiKey,manual);
-            fails(IOException.class,()->NotebookAiClient.validateAttachments(effort,unsupported.messages));
+            NotebookAiClient.validateAttachments(effort,unsupported.messages);
+            check(NotebookAiClient.geminiRequest(effort,unsupported.messages).getJSONObject("generationConfig")
+                .getJSONObject("thinkingConfig").getString("thinkingLevel").equals("HIGH"),
+                "Native Gemini notebook requests use the selected reasoning level");
+            check(!NotebookAiClient.geminiRequest(gemini,unsupported.messages).getJSONObject("generationConfig").has("thinkingConfig"),
+                "Automatic keeps native Gemini defaults");
+            NotebookAiModel older=new NotebookAiModel("gemini-2.5-flash").withDocumentedEfforts(gemini.provider,gemini.endpoint());
+            NotebookAiConfig budget=new NotebookAiConfig(gemini.provider,gemini.baseUrl,older.id,gemini.apiKey,older.withEffort("medium"));
+            check(NotebookAiClient.geminiRequest(budget,unsupported.messages).getJSONObject("generationConfig")
+                .getJSONObject("thinkingConfig").getInt("thinkingBudget")==8192,"Gemini 2.5 uses its native token budget");
             fails(IOException.class,()->NotebookAiClient.validateAttachments(config(NotebookAiConfig.Provider.DEEPSEEK),unsupported.messages));
             NotebookAiConversation recoveredSent=NotebookAiConversation.fromSnapshot(NotebookAiConversation.snapshot(restoredBook));
             check(recoveredSent.messages.get(0).images.get(1).isPdf(),"sent notebook PDF survives chat history recovery");

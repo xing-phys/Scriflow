@@ -261,6 +261,7 @@ final class NotebookAiChat {
         try {
             JSONObject state=new JSONObject()
                 .put("model",config.specs==null?config.model:config.specs.name)
+                .put("effort",config.specs==null||config.specs.efforts.isEmpty()?null:NotebookAiModel.effortLabel(config.specs.effort))
                 .put("provider",NotebookAiSettings.name(activity,config.providerId,config.provider))
                 .put("chatGpt",config.provider==NotebookAiConfig.Provider.CHATGPT)
                 .put("planActive",config.account!=null&&config.account.enabled())
@@ -298,6 +299,9 @@ final class NotebookAiChat {
                     break;
                 case "model":
                     if(ready()&&(!drafting()||acceptDraft(command)))chooseModel();
+                    break;
+                case "effort":
+                    if(ready()&&(!drafting()||acceptDraft(command)))chooseEffort();
                     break;
                 case "manage-usage":
                     if(session.config.provider==NotebookAiConfig.Provider.CHATGPT){
@@ -437,6 +441,31 @@ final class NotebookAiChat {
     }
     private void chooseNotebook() {
         optionsOpen=true;listener.attachNotebook(this);
+    }
+    private void chooseEffort(){
+        NotebookAiConfig current=session.config;
+        if(modelDialog!=null||current.specs==null||current.specs.efforts.isEmpty())return;
+        saveDraft();hideKeyboard();
+        showChatDialog(NotebookAiModelDialog.effortPicker(activity,current.specs,effort->{
+            if(closed||!ready()||session.config!=current||effort.equals(current.specs.effort))return;
+            NotebookAiSession target=session;
+            target.switching=true;refresh();
+            new Thread(()->{
+                try{
+                    NotebookAiConfig updated=NotebookAiSettings.selectEffort(activity,current,effort);
+                    main.post(()->{
+                        if(closed||session!=target)return;
+                        target.config=updated;target.switching=false;refresh();
+                    });
+                }catch(java.io.IOException|IllegalArgumentException error){
+                    main.post(()->{
+                        if(closed||session!=target)return;
+                        target.switching=false;refresh();
+                        Toast.makeText(activity,error.getMessage(),Toast.LENGTH_LONG).show();
+                    });
+                }
+            },"ai-effort-select").start();
+        }));
     }
     private void chooseModel(){
         if(!ready()||modelDialog!=null)return;

@@ -29,16 +29,6 @@ final class ChatGptResponses {
                 JSONObject row = models.getJSONObject(i);
                 if (!"list".equals(row.optString("visibility")) || row.optString("slug","").isEmpty()) continue;
                 row.put("id",row.getString("slug"));
-                JSONArray efforts = row.optJSONArray("supported_reasoning_levels");
-                if (efforts == null) efforts = row.optJSONArray("supported_reasoning_efforts");
-                if (efforts != null) {
-                    JSONArray levels = new JSONArray();
-                    for (int j=0; j<efforts.length(); j++) {
-                        JSONObject choice = efforts.optJSONObject(j);
-                        levels.put(choice == null ? efforts.optString(j) : choice.optString("effort"));
-                    }
-                    row.put("reasoning_efforts",levels);
-                }
                 NotebookAiModel model = NotebookAiModel.provider(config.provider,row);
                 if (model.chat != 0) catalog.put(model.id,model);
             }

@@ -434,18 +434,13 @@ final class NotebookAiSettingsSection {
                 }).setNegativeButton("Cancel",null).create());
         }
 
-        private void showModelSettings(NotebookAiModel model) {
+        private void showModelSettings(NotebookAiModel selectedModel) {
+            NotebookAiModel model=selectedModel.withDocumentedEfforts(profile.provider,endpoint());
             if(account!=null){
-                List<String> choices=new ArrayList<>();
-                choices.add("Automatic");
-                choices.addAll(model.efforts);
-                int current=Math.max(0,choices.indexOf(model.effort));
-                showSecondary(new AlertDialog.Builder(activity).setTitle(model.name+" · Thinking effort")
-                    .setSingleChoiceItems(choices.toArray(new String[0]),current,(d,index)->{
-                        selected.put(model.id,model.withEffort(index==0?"":choices.get(index)));
-                        status.setText("Save to apply model changes.");
-                        d.dismiss();
-                    }).setNegativeButton("Cancel",null).create());
+                showSecondary(NotebookAiModelDialog.effortPicker(activity,model,effort->{
+                    selected.put(model.id,model.withEffort(effort));
+                    status.setText("Save to apply model changes.");
+                }));
                 return;
             }
             AlertDialog settings=NotebookAiModelDialog.show(activity,model,updated->{

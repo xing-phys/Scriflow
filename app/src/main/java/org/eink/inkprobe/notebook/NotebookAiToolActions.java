@@ -1,6 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.database.Cursor;
 import android.media.MediaPlayer;
 import android.net.Uri;
@@ -49,14 +50,36 @@ final class NotebookAiToolActions {
         return false;
     }
     private void select(Consumer<NotebookAiSettings.Profile> action){
+        select(null,action);
+    }
+    private void select(String speechData,Consumer<NotebookAiSettings.Profile> action){
         if(closed||running())return;
         if(playing())cancel();
         List<NotebookAiSettings.Profile> profiles=new ArrayList<>();
         for(NotebookAiSettings.Profile p:NotebookAiSettings.profiles(activity))if(NotebookAiSettings.fullAiAvailable(activity,p))profiles.add(p);
-        if(profiles.isEmpty()){notice("Save an official DeepSeek key in Settings → AI chat.");return;}
-        if(profiles.size()==1&&!host.chatGpt()){action.accept(profiles.get(0));return;}
+        boolean chatGpt=host.chatGpt(),speech=chatGpt&&speechData!=null;
+        if(profiles.isEmpty()){
+            if(!speech){notice("Save an official DeepSeek key in Settings → AI providers.");return;}
+            show(new AlertDialog.Builder(activity).setTitle("Set up DeepSeek speech")
+                .setMessage("Dictation sends your recording to DeepSeek. Read aloud sends the selected reply. Both use your DeepSeek API balance. Save an official DeepSeek key in AI providers, then try again.")
+                .setPositiveButton("AI providers",(d,w)->activity.startActivity(new Intent(activity,NotebookSettingsActivity.class)
+                    .putExtra("showAiProviders",true))).setNegativeButton("Cancel",null));
+            return;
+        }
+        String title=chatGpt?"Send to DeepSeek and use its balance?":"DeepSeek account for this tool";
+        if(speech)title="Send "+speechData+" to DeepSeek?";
+        if(profiles.size()==1){
+            NotebookAiSettings.Profile profile=profiles.get(0);
+            if(!chatGpt){action.accept(profile);return;}
+            if(speech){
+                show(new AlertDialog.Builder(activity).setTitle(title)
+                    .setMessage("This uses the DeepSeek API balance for "+profile.name+". Chat replies stay on your ChatGPT plan.")
+                    .setPositiveButton("Continue",(d,w)->action.accept(profile)).setNegativeButton("Cancel",null));
+                return;
+            }
+        }
         String[] names=profiles.stream().map(p->p.name).toArray(String[]::new);
-        show(new AlertDialog.Builder(activity).setTitle(host.chatGpt()?"Send to DeepSeek and use its balance?":"DeepSeek account for this tool")
+        show(new AlertDialog.Builder(activity).setTitle(speech?title+" Choose the account to charge.":title)
             .setItems(names,(d,i)->action.accept(profiles.get(i))).setNegativeButton("Cancel",null));
     }
     void chooseWebSearch(NotebookAiConfig model,Consumer<NotebookAiSearch.Lookup> enabled){
@@ -106,7 +129,7 @@ final class NotebookAiToolActions {
     }
     void dictate(){
         if(recording!=null){finishRecording();return;}
-        select(p->activity.requestAiDictation(host.sessionId(),p.id));
+        select("your recording",p->activity.requestAiDictation(host.sessionId(),p.id));
     }
     void beginRecording(String profileId){
         if(closed||running())return;
@@ -155,7 +178,7 @@ final class NotebookAiToolActions {
         stopPlayback();
         if(wasSpeaking)return;
         if(text.isEmpty()){notice("No reply to read aloud.");return;}
-        select(p->{
+        select("this reply",p->{
             speaking=index;
             run(p,"Preparing speech…",(key,cancel)->client.speak(text,key,cancel),audio->{
                 File file=null;

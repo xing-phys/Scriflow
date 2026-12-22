@@ -8,7 +8,35 @@ public final class NotebookAiChatUiTest {
     private static String read(String name)throws Exception{return new String(Files.readAllBytes(Paths.get("app/src/main/java/org/eink/inkprobe/notebook/"+name+".java")),StandardCharsets.UTF_8);}
     private static String method(String source,String signature){return NotebookWorkspaceActivationTest.method(source,signature);}
     private static void run(String name,String body)throws Exception{NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook."+name,body);}
-    public static void main(String[] args)throws Exception{draftRevisions();tray();historyLifecycle();historyHost();}
+    public static void main(String[] args)throws Exception{draftRevisions();speechRouting();tray();historyLifecycle();historyHost();}
+    private static void speechRouting()throws Exception{
+        run("AiSpeechFixture",String.join("\n",
+            "package org.eink.inkprobe.notebook;import java.util.*;import java.util.function.Consumer;public class AiSpeechFixture {",
+            "static class NotebookAiSettings {static class Profile {String name;Profile(String n){name=n;}}",
+            "static List<Profile> profiles=new ArrayList<>();static List<Profile> profiles(Object a){return profiles;}",
+            "static boolean fullAiAvailable(Object a,Profile p){return !p.name.equals(\"proxy\");}}",
+            "static class NotebookSettingsActivity{} static class Intent{boolean setup;Intent(Object a,Class<?> c){} Intent putExtra(String k,boolean v){setup=k.equals(\"showAiProviders\")&&v;return this;}}",
+            "interface Click{void onClick(Object d,int i);}static class AlertDialog {static class Builder {String title,message;Click ok;String[] items;",
+            "Builder(Object a){} Builder setTitle(String s){title=s;return this;}Builder setMessage(String s){message=s;return this;}",
+            "Builder setPositiveButton(String name,Click c){ok=c;return this;}Builder setItems(String[] s,Click c){items=s;ok=c;return this;}",
+            "Builder setNegativeButton(String name,Click c){return this;}}}",
+            "AiSpeechFixture activity=this,host=this;boolean closed,setup,plan=true;boolean running(){return false;}boolean playing(){return false;}void cancel(){}",
+            "boolean chatGpt(){return plan;}void notice(String s){throw new AssertionError(s);}void startActivity(Intent i){setup=i.setup;}",
+            "AlertDialog.Builder dialog;void show(AlertDialog.Builder b){dialog=b;}List<String> calls=new ArrayList<>();",
+            method(read("NotebookAiToolActions"),"private void select(String speechData,"),
+            "void choose(String what){dialog=null;select(what,p->calls.add(p.name));}public static void run(){AiSpeechFixture f=new AiSpeechFixture();",
+            "List<NotebookAiSettings.Profile> profiles=NotebookAiSettings.profiles;profiles.add(new NotebookAiSettings.Profile(\"proxy\"));",
+            "f.choose(\"this reply\");if(f.setup||!f.calls.isEmpty())throw new AssertionError(\"no automatic setup or proxy\");f.dialog.ok.onClick(null,0);",
+            "if(!f.setup||!f.calls.isEmpty())throw new AssertionError(\"setup opens providers without starting speech\");",
+            "profiles.add(new NotebookAiSettings.Profile(\"work\"));f.choose(\"your recording\");",
+            "if(!f.calls.isEmpty()||!f.dialog.title.contains(\"recording\")||!f.dialog.message.contains(\"work\"))throw new AssertionError(\"show billing before dictation\");",
+            "f.dialog.ok.onClick(null,0);f.plan=false;f.choose(\"this reply\");if(f.dialog!=null)throw new AssertionError(\"keep single-account DeepSeek behavior\");",
+            "f.plan=true;profiles.add(new NotebookAiSettings.Profile(\"home\"));f.choose(\"this reply\");",
+            "if(f.dialog.items.length!=2||!f.dialog.title.contains(\"reply\")||f.calls.size()!=2)throw new AssertionError(\"confirm the selected reply and exclude the proxy\");",
+            "f.dialog.ok.onClick(null,1);if(!f.calls.equals(Arrays.asList(\"work\",\"work\",\"home\")))throw new AssertionError(\"only selected accounts are used\");",
+            "System.out.println(\"NotebookAiSpeech: 6 assertions passed (setup, consent and account selection).\");}}"
+        ));
+    }
     private static void draftRevisions()throws Exception{
         run("AiDraftRevisionFixture",String.join("\n",
             "package org.eink.inkprobe.notebook;import java.util.*;public class AiDraftRevisionFixture {",
