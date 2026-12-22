@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   IconCloseOutline16, IconDataOutline16, IconGlobeLanguageOutline14,
-  IconLinkOutline14, IconMicFill16, IconMicOutline16, IconPaperclipOutline16,
+  IconLinkOutline14, IconMicOutline16, IconPaperclipOutline16,
   IconRefreshOutline16, IconSendOutline16, IconStopFill16,
 } from './icons'
 import { Evidence } from './MessageList'
@@ -164,7 +164,6 @@ function VoiceButton({ session, dispatch, dictate }: {
     aria-label={label} title={label} aria-pressed={voice === 'recording'}
     disabled={voice === 'idle' && !session.drafting}
     onClick={() => voice === 'transcribing' ? dispatch({ action: 'cancel-tool' }) : dictate()}>
-    {voice === 'recording' ? <IconMicFill16 />
-      : voice === 'transcribing' ? <IconCloseOutline16 /> : <IconMicOutline16 />}
+    {voice === 'transcribing' ? <IconCloseOutline16 /> : <IconMicOutline16 />}
   </button>
 }

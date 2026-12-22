@@ -248,8 +248,23 @@ $$e^{i\pi}+1=0$$`);
       }, { history, state, revision:++revision });
     }
     const turn = (id, role, content, extras = {}) => ({id, role, content, origin:'', evidence:'', files:[], ...extras});
+    const checkNoOutline = async target => {
+      assert.equal(await page.$eval(target, el => getComputedStyle(el).outlineStyle),'none',target);
+    };
+    const checkSelectedIcon = async target => {
+      assert(await page.$eval(target, el => {
+        const style = getComputedStyle(el);
+        return el.getAttribute('aria-pressed') === 'true' && style.outlineStyle === 'none' &&
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.color === 'rgb(0, 0, 0)' &&
+          style.border === '1px solid rgb(0, 0, 0)' && style.borderRadius === '50%' &&
+          el.offsetWidth === el.offsetHeight;
+      }), target + ' uses a black circle on the white composer');
+    };
     await show('chat-composer');
     await page.waitForSelector(selector('Dictate')+' svg');
+    await page.tap('.composer textarea');
+    await checkNoOutline('.composer:focus-within');
+    await checkNoOutline('.composer textarea:focus');
     assert(await page.$(selector('Choose model, DeepSeek Flash, DeepSeek, reasoning effort Auto')));
     await page.click('.model-picker');
     await page.waitForSelector('.model-popup');
@@ -266,6 +281,9 @@ $$e^{i\pi}+1=0$$`);
     assert(!await page.evaluate(()=>chatActions.some(a=>a.action==='effort')),'Opening the menu keeps the current effort');
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Low');
+    await checkNoOutline('.model-popup button:focus');
+    assert.notEqual(await page.$eval('.model-popup button:focus', b => getComputedStyle(b).boxShadow),'none',
+      'Arrow-key navigation retains a visible marker');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.model-popup',{hidden:true});
     await page.click('.model-picker');
@@ -285,6 +303,7 @@ $$e^{i\pi}+1=0$$`);
     assert(await page.$eval(selector('Send message (Ctrl+Enter)'), b => b.disabled));
     await page.click(selector('Add attachments'));
     await page.waitForSelector('.attachment-options');
+    await checkNoOutline('.attachment-menu button:focus');
     assert((await page.$eval('.attachment-options', el => el.textContent)).includes('Attach a notebook'));
     await page.click('.attachment-options button:nth-of-type(2)');
     await sent('read-file');
@@ -292,6 +311,7 @@ $$e^{i\pi}+1=0$$`);
     await sent('toggle-search');
     await show('chat-web-search-on', {webSearch:true});
     await page.waitForSelector('.search-toggle[aria-pressed="true"]');
+    await checkSelectedIcon('.search-toggle:focus');
     await page.click(selector('Add attachments'));
     await page.click('.attachment-options button:nth-of-type(4)');
     await sent('search');
@@ -299,7 +319,7 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForFunction(() => document.querySelector('.assistant summary')?.textContent === 'Web search activity');
     assert.equal(await page.$eval('.composer', el => getComputedStyle(el).boxShadow),'none');
     assert.equal(await page.$eval('.composer', el => getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
-    assert.equal(await page.$eval('.search-toggle', el => getComputedStyle(el).backgroundColor),'rgb(0, 0, 0)');
+    const idleMic=await page.$eval('.voice-button svg', el => el.outerHTML);
     await show('chat-web-search-ready', {status:'', streamEvidence:''});
     await page.click(selector('Dictate'));
     await sent('dictate');
@@ -308,6 +328,8 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForSelector('.spectrum time');
     assert(await page.$eval(selector('Attach current note'), b => b.disabled));
     assert.equal(await page.$eval('.spectrum time', el => el.textContent),'0:03');
+    await checkSelectedIcon('.voice-recording');
+    assert.equal(await page.$eval('.voice-button svg', el => el.outerHTML),idleMic);
     await page.click(selector('Finish dictation'));
     await page.waitForFunction(() => window.chatActions.filter(a => a.action === 'dictate').length === 2);
     await show('chat-dictated', {
@@ -378,10 +400,12 @@ $$e^{i\pi}+1=0$$`);
     await sent('speak', {index:1});
     await page.click(selector('Edit question'));
     await page.waitForSelector('textarea[aria-label="Edit question"]');
+    await checkNoOutline('.edit-question textarea:focus');
     await page.click('.edit-question button[type=submit]');
     await sent('edit', {index:0, text:history[0].content});
     await page.click(selector('Regenerate reply'));
     await sent('regenerate', {index:1});
+    await checkNoOutline(selector('Regenerate reply')+':focus');
     await page.evaluate(() => { window.firstReply = document.querySelector('.assistant-content'); });
     history.push(turn(3,'user','Summarize in Chinese'), turn(5,'assistant',
       '# 演化与测量\n\n中文 **粗体** 和 $\\ket{\\psi}$。\n\n\`\`\`mermaid\ngraph LR\n  A[State] --> B[Measure]\n\`\`\`',
