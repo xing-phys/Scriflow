@@ -6,6 +6,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.view.View;
 import android.widget.TextView;
+import java.util.function.Consumer;
 import static org.eink.inkprobe.notebook.NotebookAlphaXiv.*;
 import static org.eink.inkprobe.notebook.NotebookBrowserUi.*;
 import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
@@ -17,18 +18,12 @@ final class NotebookAlphaXivLibrary {
 
     NotebookAlphaXivLibrary(NotebookAlphaXivActivity host) { this.host = host; }
 
-    private static boolean editable(Folder folder) {
-        if (folder == null || folder.id.isEmpty()) return false;
-        String type = folder.type.replace('_', '-');
-        return !type.equalsIgnoreCase("publications") && !type.equalsIgnoreCase("private-papers");
-    }
-
     interface Tools { void add(Icon icon, String label, Runnable action); }
 
     void buttons(Tools tools, Folder folder, Page page) {
         if (folder == null) {
             tools.add(Icon.NEW_FOLDER, "New folder", () -> name(null, false));
-        } else if (editable(folder)) {
+        } else if (folder.editable()) {
             tools.add(Icon.NEW_FOLDER, "New subfolder", () -> name(folder, false));
             if ("custom".equalsIgnoreCase(folder.type)) {
                 tools.add(Icon.PEN, "Rename folder", () -> name(folder, true));
@@ -71,6 +66,11 @@ final class NotebookAlphaXivLibrary {
 
     void bookmark(LinearLayout row, Paper paper) {
         View button = host.ui.round(Icon.RIBBON, "Manage folders", null);
+        bindBookmark(button, paper, page -> {});
+        row.addView(button);
+    }
+
+    private void bindBookmark(View button, Paper paper, Consumer<Page> update) {
         button.setOnClickListener(anchor -> {
             if (host.locked()) return;
             if (!host.connected()) { host.connection(); return; }
@@ -79,19 +79,19 @@ final class NotebookAlphaXivLibrary {
             chooser.heading("Loading folders…");
             chooser.show();
             host.loadFolders(page -> {
-                if (chooser.visible()) folders(chooser, paper, page);
+                update.accept(page);
+                if (chooser.visible()) folders(chooser, paper, page, update);
             }, message -> {
                 chooser.dismiss();
                 host.status(message);
             });
         });
-        row.addView(button);
     }
 
-    private void folders(NotebookAlphaXivMenu chooser, Paper paper, Page page) {
+    private void folders(NotebookAlphaXivMenu chooser, Paper paper, Page page, Consumer<Page> update) {
         chooser.clear();
         boolean partial = false;
-        for (Folder folder : page.folders) if (editable(folder)) {
+        for (Folder folder : page.folders) if (folder.editable()) {
             Paper saved = folder.membership(paper);
             String name = page.path(folder);
             if (saved == null && folder.truncated) {
@@ -108,7 +108,8 @@ final class NotebookAlphaXivLibrary {
                     else api.membership(key, saved, folder, null);
                 }, () -> {
                     folder.setMember(paper, saved == null);
-                    if (chooser.visible()) folders(chooser, paper, page);
+                    update.accept(page);
+                    if (chooser.visible()) folders(chooser, paper, page, update);
                 }, message -> {
                     chooser.dismiss();
                     host.status(message);
@@ -124,8 +125,23 @@ final class NotebookAlphaXivLibrary {
     }
 
     void paperActions(LinearLayout row, Paper paper, Folder folder, Page library) {
-        bookmark(row, paper);
-        if (!editable(folder)) return;
+        NotebookButton bookmark = new NotebookButton(host);
+        row.addView(bookmark, new LinearLayout.LayoutParams(-2, host.ui.dp(48)));
+        View move = folder != null && folder.editable() ? moveButton(paper, folder, library) : null;
+        if (move != null) row.addView(move);
+        Consumer<Page> update = page -> {
+            host.ui.bookmarkState(bookmark, page == null ? "" : page.bookmarkLabel(paper));
+            if (move != null) move.setVisibility(folder.membership(paper) == null ? View.GONE : View.VISIBLE);
+        };
+        update.accept(library);
+        bindBookmark(bookmark, paper, update);
+        // Explore and Recent can open a paper before the first visit to My library.
+        if (library == null && host.connected()) host.loadFolders(update, ignored -> {
+            bookmark.setTooltipText("Couldn’t load folders. Tap to retry.");
+        });
+    }
+
+    private View moveButton(Paper paper, Folder folder, Page library) {
         View button = host.ui.round(Icon.MOVE_PAGE, "Move to folder", null);
         button.setOnClickListener(anchor -> {
             if (host.locked()) return;
@@ -133,7 +149,7 @@ final class NotebookAlphaXivLibrary {
             dismiss();
             NotebookAlphaXivMenu chooser = menu = new NotebookAlphaXivMenu(host.ui, anchor, 264);
             chooser.heading("Move from " + library.path(folder));
-            for (Folder to : library.folders) if (editable(to) && to != folder) {
+            for (Folder to : library.folders) if (to.editable() && to != folder) {
                 chooser.option(NotebookAlphaXivShelf.icon(to), library.path(to), to.membership(paper) != null, () ->
                     host.confirm("Move on alphaXiv?", "Move “" + paper.label() + "” from “" + library.path(folder)
                         + "” to “" + library.path(to) + "”?", "Move", () ->
@@ -142,6 +158,6 @@ final class NotebookAlphaXivLibrary {
             chooser.option(Icon.NEW_FOLDER, "New folder", false, () -> name(null, false));
             chooser.show();
         });
-        row.addView(button);
+        return button;
     }
 }

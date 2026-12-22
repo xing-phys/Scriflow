@@ -47,6 +47,28 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         return item;
     }
 
+    void bookmarkState(NotebookButton button, String label) {
+        boolean saved = !label.isEmpty();
+        String description = saved ? "Manage folders, saved in " + label : "Manage folders";
+        button.setText(label);
+        button.setContentDescription(description);
+        button.setTooltipText(description);
+        button.setSelected(saved);
+        button.setGravity(Gravity.CENTER);
+        button.setSingleLine(true);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setMaxWidth(dp(240));
+        button.setTextSize(14);
+        button.setTypeface(MEDIUM);
+        button.setBackground(new android.graphics.drawable.InsetDrawable(
+            surface(saved ? 0xffdedede : TINT, Color.TRANSPARENT, 24), dp(4)));
+        int padding = dp(saved ? 17 : 13);
+        button.setPaddingRelative(padding, 0, padding, 0);
+        button.setCompoundDrawablePadding(saved ? dp(8) : 0);
+        button.setCompoundDrawablesRelative(symbol(saved ? Icon.SAVED_RIBBON : Icon.RIBBON, 22), null,
+            saved ? symbol(Icon.CHEVRON_DOWN, 17) : null, null);
+    }
+
     private GradientDrawable pill(boolean chosen) {
         if (!chosen) return surface(TINT, Color.TRANSPARENT, 28);
         GradientDrawable outline = surface(Color.WHITE, Color.BLACK, 28);

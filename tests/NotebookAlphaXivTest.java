@@ -124,6 +124,16 @@ public final class NotebookAlphaXivTest {
         Folder folder = new Folder(new JSONObject("{\"name\":\"Codes\",\"type\":\"custom\",\"folder_id\":\"b\",\"parent_id\":\"a\",\"papers\":[]}"));
         library.folders.add(folder);
         assert library.path(folder).equals("Reading / Codes");
+        Paper versioned = new Paper(paper.id + "v2", "Another version");
+        assert library.bookmarkLabel(paper).isEmpty();
+        folder.setMember(paper, true);
+        assert library.bookmarkLabel(versioned).equals("Codes");
+        reading.setMember(versioned, true);
+        assert library.bookmarkLabel(paper).equals("2 folders");
+        folder.setMember(versioned, false);
+        assert library.bookmarkLabel(paper).equals("Reading");
+        reading.setMember(paper, false);
+        assert library.bookmarkLabel(versioned).isEmpty();
         Reply create = event(18, "{\"folder_id\":\"b\"}");
         client.createFolder("fake-key", "Codes", reading);
         assert arguments(create, "create_folder").getString("parent_folder_id").equals("a");

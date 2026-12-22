@@ -65,7 +65,8 @@ may show the first version when alphaXiv supplies an unversioned ID. Downloaded 
 use their local first page.
 
 Use the folder controls to create folders and subfolders, rename custom folders or delete them with
-their nested folders and memberships. Tap the bookmark on a paper to see its folders.
+their nested folders and memberships. On a paper's overview, a checked bookmark shows the
+folder name or the number of folders. Tap the bookmark to see the full folder paths.
 Tap a row to add the paper or a checked row to remove it. Each tap updates your account.
 You can change several folders before tapping outside to close the menu. A **?** means
 the folder listing is incomplete. Open a paper from a folder to move it. Cloud changes leave

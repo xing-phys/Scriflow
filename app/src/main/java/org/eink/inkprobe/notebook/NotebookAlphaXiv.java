@@ -107,6 +107,11 @@ final class NotebookAlphaXiv {
             truncated = item.optBoolean("papers_truncated") || total > papers.size();
         }
 
+        boolean editable() {
+            String kind = type.replace('_', '-');
+            return !id.isEmpty() && !kind.equalsIgnoreCase("publications") && !kind.equalsIgnoreCase("private-papers");
+        }
+
         Paper membership(Paper item) {
             String id = item.libraryId();
             for (Paper paper : papers) if (paper.libraryId().equals(id)) return paper;
@@ -168,6 +173,18 @@ final class NotebookAlphaXiv {
         String message = "";
 
         Page() {}
+
+        /** Match the folders offered by the bookmark menu, including nested folders. */
+        String bookmarkLabel(Paper paper) {
+            int count = 0;
+            String name = "";
+            for (Folder folder : folders) {
+                if (!folder.editable() || folder.membership(paper) == null) continue;
+                count++;
+                name = folder.name;
+            }
+            return count > 1 ? count + " folders" : name;
+        }
 
         String path(Folder folder) {
             String path = folder.name;

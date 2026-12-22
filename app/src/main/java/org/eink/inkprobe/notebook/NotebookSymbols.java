@@ -104,12 +104,17 @@ public final class NotebookSymbols {
                     line(out, 16, 10, 22, 10); line(out, 19, 7, 19, 13);
                 } else line(out, 15, 10, 18, 13, 22, 8);
                 break;
+            case "CHEVRON_DOWN":
+                line(out, 6, 9, 12, 15, 18, 9);
+                break;
             case "RIBBON":
+            case "SAVED_RIBBON":
             case "REMOVE_RIBBON":
                 out.begin(); out.moveTo(5, 21); out.lineTo(5, 5); out.quadTo(5, 3, 7, 3);
                 out.lineTo(17, 3); out.quadTo(19, 3, 19, 5);
                 out.lineTo(19, 21); out.lineTo(12, 16); out.close(); out.end(false);
                 if (icon.equals("REMOVE_RIBBON")) line(out, 9, 10, 15, 10);
+                if (icon.equals("SAVED_RIBBON")) line(out, 8.5f, 10, 11, 12.5f, 15.5f, 7.5f);
                 break;
             case "FILTERS":
                 line(out, 3, 6, 6, 6); circle(out, 8, 6, 2, false); line(out, 10, 6, 21, 6);

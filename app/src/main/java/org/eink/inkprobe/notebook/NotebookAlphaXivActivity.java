@@ -664,7 +664,8 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             article.addView(summary);
         } else if (item.arxiv()) {
             article.addView(button(this, "Load abstract from arXiv", () -> {
-                if (locked() || request != null) return;
+                if (locked()) return;
+                cancel();
                 status("Looking up the abstract…");
                 Paper copy = new Paper(item);
                 run(() -> {
