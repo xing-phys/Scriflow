@@ -34,9 +34,14 @@ final class NotebookAiClient {
     static final class Reply {
         final String text,evidence;
         final boolean truncated;
+        final NotebookAiUsage usage;
         Reply(String text,boolean truncated) { this(text,truncated,""); }
-        Reply(String text,boolean truncated,String evidence) { this.text=text; this.truncated=truncated; this.evidence=evidence; }
-        Reply withEvidence(String value) { return new Reply(text,truncated,value); }
+        Reply(String text,boolean truncated,String evidence) { this(text,truncated,evidence,NotebookAiUsage.UNKNOWN); }
+        Reply(String text,boolean truncated,String evidence,NotebookAiUsage usage) {
+            this.text=text; this.truncated=truncated; this.evidence=evidence; this.usage=usage;
+        }
+        Reply withEvidence(String value) { return new Reply(text,truncated,value,usage); }
+        Reply withUsage(NotebookAiUsage value) { return new Reply(text,truncated,evidence,value); }
     }
     private final Connections connections;
     NotebookAiClient() { this(url->(HttpURLConnection)url.openConnection()); }
@@ -148,12 +153,18 @@ final class NotebookAiClient {
             NotebookAiSearch.Protocol protocol=gemini?NotebookAiSearch.Protocol.GEMINI
                 :config.provider==NotebookAiConfig.Provider.ANTHROPIC?NotebookAiSearch.Protocol.MESSAGES:NotebookAiSearch.Protocol.CHAT;
             NotebookAiSearch.enableFunction(payload,protocol);
+            NotebookAiUsage previous=null;
             for(int round=0;;round++){
                 boolean last=round==NotebookAiSearch.MAX_SEARCHES||search.atLimit();
                 if(last) NotebookAiSearch.stopOfferingTools(payload,protocol);
                 WireReply wire=exchange(config,history,gemini,payload,cancel,null,null);
-                if(search.resolve(payload,protocol,wire.data,cancel,last))continue;
-                return decode(config,gemini,wire,progress).withEvidence(search.evidence());
+                if(search.resolve(payload,protocol,wire.data,cancel,last)){
+                    NotebookAiUsage step=NotebookAiUsage.parse(new JSONObject(wire.data),protocol==NotebookAiSearch.Protocol.MESSAGES);
+                    previous=previous==null?step:previous.plus(step);
+                    continue;
+                }
+                Reply answer=decode(config,gemini,wire,progress).withEvidence(search.evidence());
+                return previous==null?answer:answer.withUsage(previous.plus(answer.usage));
             }
         } catch(JSONException error){throw new IOException("Provider returned an invalid web search response.",error);}
     }
@@ -197,6 +208,12 @@ final class NotebookAiClient {
             } else if(gemini)connection.setRequestProperty("x-goog-api-key",config.apiKey);
             else if (!config.apiKey.isEmpty()) connection.setRequestProperty("Authorization","Bearer "+config.apiKey);
             if(streaming&&!gemini)payload.put("stream",true);
+            // Compatible proxies may reject stream_options. Only request the final usage
+            // event from the providers that document it at their standard endpoints.
+            boolean usageTail=streaming&&!gemini&&(officialGemini(config)
+                ||config.provider==NotebookAiConfig.Provider.OPENAI&&endpoint.equals(config.provider.baseUrl+"/chat/completions")
+                ||config.provider==NotebookAiConfig.Provider.DEEPSEEK&&endpoint.matches("https://api\\.deepseek\\.com(?:/v1)?/chat/completions"));
+            if(usageTail)payload.put("stream_options",new JSONObject().put("include_usage",true));
             byte[] body=NotebookAiConversation.bytes(payload.toString());
             connection.setFixedLengthStreamingMode(body.length);
             try (OutputStream out=connection.getOutputStream()) { cancellation.check(); out.write(body); }
@@ -223,7 +240,7 @@ final class NotebookAiClient {
                     do{cancellation.check();first=in.read();seen++;}while(first>=0&&first<=32&&seen<256);
                     in.reset();json=first=='{'||first=='[';
                 }
-                if(streaming&&!json)return new WireReply(null,streamResponse(config,gemini,in,cancellation,progress,search));
+                if(streaming&&!json)return new WireReply(null,streamResponse(config,gemini,in,cancellation,progress,search,usageTail));
                 return new WireReply(read(in,cancellation),null);
             }
         } finally { cancellation.release(); connection.disconnect(); }
@@ -242,15 +259,18 @@ final class NotebookAiClient {
         }
     }
     static Reply streamResponse(NotebookAiConfig config,boolean gemini,InputStream input,Cancellation cancel,Consumer<String> progress)throws IOException {
-        return streamResponse(config,gemini,input,cancel,progress,null);
+        return streamResponse(config,gemini,input,cancel,progress,null,false);
     }
     private static Reply streamResponse(NotebookAiConfig config,boolean gemini,InputStream input,Cancellation cancel,
-                                        Consumer<String> progress,NotebookAiSearch search)throws IOException {
+                                        Consumer<String> progress,NotebookAiSearch search,boolean usageTail)throws IOException {
+        NotebookAiUsage.Reader usage=new NotebookAiUsage.Reader();
         EventReader reader=new EventReader(input);StringBuilder data=new StringBuilder(),answer=new StringBuilder();
         String event="",reason="";boolean finished=false,done=false;long lastUpdate=0;int size=0;
         try {
             while(true){
-                String line=reader.line(cancel);
+                String line;
+                try {line=reader.line(cancel);}
+                catch(IOException e){cancel.check();if(finished)break;throw e;}
                 if(line!=null&&!line.isEmpty()){
                     if(line.startsWith("data:")){if(data.length()>0)data.append('\n');data.append(line.substring(5).replaceFirst("^ ",""));}
                     else if(line.startsWith("event:"))event=line.substring(6).trim();
@@ -260,6 +280,8 @@ final class NotebookAiClient {
                     String payload=data.toString();data.setLength(0);
                     if(payload.equals("[DONE]")){done=true;break;}
                     JSONObject item=new JSONObject(payload);String fragment="";
+                    usage.accept(item,config.provider==NotebookAiConfig.Provider.ANTHROPIC);
+                    if(finished)break; // optional usage-only event after finish_reason
                     if(event.equals("error")||item.has("error"))throw new IOException("AI provider interrupted the response. Try again later.");
                     if(gemini){
                         JSONArray candidates=item.optJSONArray("candidates");
@@ -287,12 +309,13 @@ final class NotebookAiClient {
                         if(lastUpdate==0||now-lastUpdate>=250_000_000L){progress.accept(answer.toString());lastUpdate=now;}
                     }
                 }
-                event="";if(finished||line==null)break;
+                event="";
+                if(line==null||finished&&!usageTail&&!reader.in.ready())break;
             }
             cancel.check();
             if(!done&&!finished)throw new IOException("AI response was interrupted. You can retry or continue the partial reply.");
             if(answer.toString().trim().isEmpty())throw new IOException("Provider returned no answer. Retry or choose another model.");
-            return new Reply(answer.toString(),reason.equals("length")||reason.equals("max_tokens")||reason.equals("MAX_TOKENS"));
+            return new Reply(answer.toString(),reason.equals("length")||reason.equals("max_tokens")||reason.equals("MAX_TOKENS")).withUsage(usage.result());
         }catch(JSONException error){throw new IOException("Provider returned an invalid streamed response",error);}
         finally{if(answer.length()>0)progress.accept(answer.toString());}
     }
@@ -301,7 +324,11 @@ final class NotebookAiClient {
         JSONObject request=new JSONObject().put("model",config.model).put("stream",false);
         JSONArray messages=new JSONArray();
         NotebookAiModel specs=config.specs;int budget=specs.replyBudget(config.provider);
-        if (anthropic) request.put("system",SYSTEM).put("max_tokens",budget);
+        if (anthropic) {
+            request.put("system",SYSTEM).put("max_tokens",budget);
+            if(config.endpoint().equals(config.provider.baseUrl+"/messages"))
+                request.put("cache_control",new JSONObject().put("type","ephemeral"));
+        }
         else {
             messages.put(new JSONObject().put("role","system").put("content",SYSTEM));
             if (config.provider==NotebookAiConfig.Provider.OPENAI) request.put("store",false);
@@ -395,7 +422,8 @@ final class NotebookAiClient {
             .put("contents",contents).put("generationConfig",generation);
     }
     static Reply geminiResponse(String data)throws IOException,JSONException {
-        JSONArray candidates=new JSONObject(data).optJSONArray("candidates");
+        JSONObject response=new JSONObject(data);
+        JSONArray candidates=response.optJSONArray("candidates");
         if(candidates==null||candidates.length()==0)throw new IOException("Gemini returned no answer. Retry or choose another model.");
         JSONObject candidate=candidates.getJSONObject(0),content=candidate.optJSONObject("content");
         JSONArray parts=content==null?null:content.optJSONArray("parts");StringBuilder answer=new StringBuilder();
@@ -405,7 +433,7 @@ final class NotebookAiClient {
         String text=answer.toString();
         if(text.trim().isEmpty())throw new IOException("Gemini returned no answer. Retry or choose another model.");
         if(NotebookAiConversation.bytes(text).length>NotebookAiConversation.MAX_MESSAGE_BYTES)throw new IOException("AI reply exceeds 128 KiB. Start a new chat with a shorter request.");
-        return new Reply(text,candidate.optString("finishReason").equals("MAX_TOKENS"));
+        return new Reply(text,candidate.optString("finishReason").equals("MAX_TOKENS")).withUsage(NotebookAiUsage.parse(response,false));
     }
     static Reply response(NotebookAiConfig config,String data) throws IOException,JSONException {
         JSONObject response=new JSONObject(data); String text,reason;
@@ -421,7 +449,8 @@ final class NotebookAiClient {
         if (text.trim().isEmpty()) throw new IOException("Provider returned no answer. Retry or choose another model.");
         if (NotebookAiConversation.bytes(text).length>NotebookAiConversation.MAX_MESSAGE_BYTES)
             throw new IOException("AI reply exceeds 128 KiB. Start a new chat with a shorter request.");
-        return new Reply(text,reason.equals("length")||reason.equals("max_tokens"));
+        return new Reply(text,reason.equals("length")||reason.equals("max_tokens"))
+            .withUsage(NotebookAiUsage.parse(response,config.provider==NotebookAiConfig.Provider.ANTHROPIC));
     }
     private static String textParts(JSONArray blocks) throws JSONException {
         StringBuilder text=new StringBuilder();

@@ -45,6 +45,9 @@
 .generating { color: var(--ink); margin: 6px 0; }
 .turn-actions, .branch-switcher { display: flex; align-items: center; gap: 4px; }
 .turn-actions { flex-wrap: wrap; margin-top: 4px; color: var(--ink); }
+.token-usage { min-width: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.token-usage summary { cursor: pointer; padding: 5px; }
+.token-usage[open] { flex-basis: 100%; }
 .turn-actions .icon-button { width: 30px; height: 30px; }
 .branch-switcher { font-size: 12px; white-space: nowrap; }
 .branch-switcher button { width: 25px !important; }

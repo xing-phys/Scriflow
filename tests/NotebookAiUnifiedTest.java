@@ -164,8 +164,12 @@ public final class NotebookAiUnifiedTest {
         String toolOnly=completion(new JSONObject().put("content",JSONObject.NULL).put("tool_calls",calls));
         String finalReply=completion(new JSONObject().put("content","Here is the verified update."));
         List<NotebookAiConversation.Message> turns=new NotebookAiConversation().question(QUESTION).messages;
+        JSONObject counters=new JSONObject().put("prompt_tokens",330).put("prompt_cache_hit_tokens",200).put("completion_tokens",4);
+        toolOnly=new JSONObject(toolOnly).put("usage",counters).toString();
+        finalReply=new JSONObject(finalReply).put("usage",counters.put("prompt_tokens",550)).toString();
         NotebookAiClient.Reply reply=client(requests,toolOnly,finalReply).web(config,turns,new NotebookAiClient.Cancellation(),text->{},
             (query,cancel)->{queries.add(query);return found();},(status,evidence)->{});
+        check(reply.usage.input==880&&reply.usage.cached==400&&reply.usage.output==8,"search totals include each model round once");
         check(queries.equals(Arrays.asList("latest update","previous release","follow up")),
             "only distinct, permitted model queries are sent to DeepSeek");
         JSONObject first=posted(requests.get(0)),next=posted(requests.get(1));

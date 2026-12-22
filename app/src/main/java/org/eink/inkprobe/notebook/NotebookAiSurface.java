@@ -192,6 +192,9 @@ final class NotebookAiSurface {
                 JSONObject body = new JSONObject().put("id", turnId(turn)).put("role", turn.role)
                     .put("content", turn.content).put("origin", turn.origin).put("evidence", turn.evidence)
                     .put("files", files);
+                NotebookAiUsage usage=turn.usage;
+                if(usage.reported())body.put("usage",new JSONObject().put("input",usage.input).put("output",usage.output)
+                    .put("cached",usage.cached).put("written",usage.written));
                 port.postMessage(new WebMessage(new JSONObject().put("turn", body).toString()));
             }
         }

@@ -313,12 +313,14 @@ public final class ChatGptTest {
             +"\"action\":{\"query\":\"diffusion\"}}}\n\n";
         String source="data: {\"type\":\"response.output_text.annotation.added\","
             +"\"annotation\":{\"type\":\"url_citation\",\"title\":\"Physics\",\"url\":\"https://example.org/paper\"}}\n\n";
-        server.answer=query+DELTA+source+DONE;
+        server.answer=query+DELTA+source+DONE.replace("\"status\":\"completed\"",
+            "\"status\":\"completed\",\"usage\":{\"input_tokens\":1400,\"input_tokens_details\":{\"cached_tokens\":1024},\"output_tokens\":54}");
         List<String> progress=new ArrayList<>(),events=new ArrayList<>();
         NotebookAiClient.Reply reply=client.web(config,chat.requestMessages(),new Cancellation(),progress::add,
             (q,c)->{throw new AssertionError("ChatGPT must not contact DeepSeek");},(status,evidence)->events.add(evidence));
         check(reply.text.equals("Hello")&&progress.contains("Hello")&&reply.evidence.contains("diffusion")
             &&reply.evidence.contains("https://example.org/paper")&&!events.isEmpty(),"streamed answer with ChatGPT citations");
+        check(reply.usage.input==1400&&reply.usage.output==54&&reply.usage.cached==1024,"ChatGPT response usage with web search");
         Fake request=server.last();
         check(request.getURL().toString().equals("https://api.openai.com/v1/responses")&&request.getRequestMethod().equals("POST")
             &&!request.getInstanceFollowRedirects()&&request.getRequestProperty("Authorization").equals("Bearer access-TEST-SECRET-1"),"official authenticated Responses endpoint");

@@ -192,7 +192,7 @@ final class NotebookAiSession {
                     busy=false; cancellation=null;
                     if (answer!=null) {
                         try {
-                            chat=chat.answer(answer.text,modelLabel(),answer.evidence);
+                            chat=chat.answer(answer.text,modelLabel(),answer.evidence,answer.usage);
                             streamText="";streamEvidence="";
                             status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":"";
                             save(chat,null);

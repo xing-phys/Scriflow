@@ -30,6 +30,7 @@ javac -encoding UTF-8 -source 8 -target 8 -cp "$JSON" -d build/ai-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiAttachment.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiConversation.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiHistory.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAiUsage.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiClient.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiSession.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAiTools.java \

@@ -481,9 +481,13 @@ $$e^{i\pi}+1=0$$`);
     await page.setViewport({width:455,height:570,deviceScaleFactor:2,isMobile:true,hasTouch:true});
     history.push(turn(8,'user','Why does a density wave decay more slowly at long wavelengths?'),
       turn(9,'assistant','For diffusion, the density obeys $\\partial_t n = D\\nabla^2 n$. A sinusoidal mode with wave number $q$ evolves as\n\n$$n_q(t) = n_q(0)\\,e^{-Dq^2 t}.$$\n\nIts relaxation time is $\\tau_q=1/(Dq^2)$. **Doubling the wavelength** halves $q$, so the mode takes four times as long to decay.',
-      {origin:'ChatGPT · GPT-6.3 Astra'}));
+      {origin:'ChatGPT · GPT-6.3 Astra',usage:{input:800,output:90,cached:600,written:-1}}));
     await show('chatgpt-reply',{textSize:16});
     await page.waitForSelector('.assistant-content mjx-container[display="true"]');
+    assert.equal(await page.$eval('.token-usage summary', el => el.textContent),'Tokens · 75% cached');
+    await page.click('.token-usage summary');
+    assert.equal(await page.$eval('.token-usage div', el => el.innerText),'Input 800 · Output 90 · Cache read 600');
+    await page.click('.token-usage summary');
     await page.click(selector('Set up DeepSeek read aloud'));
     await sent('speak',{index:1,pathRevision:revision});
     await show('chatgpt-speech',{onlineTools:true});

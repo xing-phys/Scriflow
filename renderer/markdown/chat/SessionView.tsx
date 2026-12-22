@@ -17,7 +17,7 @@ export function SessionView({ session, turns, dispatch }: {
       {session.status && <div className="session-status">
         <div role="status">{session.status}</div>
         {session.toolBusy && session.voice !== 'transcribing' && <button className="icon-button"
-          type="button" title="Cancel DeepSeek tool" aria-label="Cancel DeepSeek tool"
+          type="button" title="Cancel action" aria-label="Cancel action"
           onClick={() => dispatch({ action: 'cancel-tool' })}><IconCloseOutline16 /></button>}
       </div>}
       <ChatInput session={session} dispatch={dispatch} />

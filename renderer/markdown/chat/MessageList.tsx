@@ -128,6 +128,19 @@ function UserMessage({ turn, index, session, dispatch, switcher }: MessageProps)
   </>
 }
 
+function TokenUsage({ usage }: { usage: NonNullable<Turn['usage']> }) {
+  const { input, output, cached, written } = usage
+  const rate = input > 0 && cached >= 0 ? Math.round(1000 * cached / input) / 10 : null
+  const counters = [
+    ['Input', input], ['Output', output], ['Cache read', cached], ['Cache write', written],
+  ] as const
+  return <details className="token-usage">
+    <summary>Tokens{rate !== null && ` · ${rate}% cached`}</summary>
+    <div>{counters.filter(([, count]) => count >= 0)
+      .map(([label, count]) => `${label} ${count.toLocaleString()}`).join(' · ')}</div>
+  </details>
+}
+
 function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageProps) {
   const speaking = session.speaking === index
   const speechLabel = speaking ? 'Stop audio' : !session.chatGpt ? 'Read aloud'
@@ -145,6 +158,7 @@ function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageP
       </IconAction>}
       <IconAction label="Regenerate reply" disabled={!session.ready}
         run={() => dispatch({ action: 'regenerate', index })}><IconRefreshOutline16 /></IconAction>
+      {turn.usage && <TokenUsage usage={turn.usage} />}
     </div>
   </>
 }

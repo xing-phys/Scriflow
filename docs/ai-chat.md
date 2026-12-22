@@ -110,6 +110,20 @@ remain provider-dependent. It can reject text that an exact tokenizer could
 fit. Rejected drafts remain editable. History is never silently truncated or
 summarized to fit a model.
 
+## Token usage and caching
+
+Expand **Tokens** under a reply to see the counts reported by the provider.
+The cached percentage is the share of input tokens read from cache. Missing
+counts are omitted. A multi-step web search combines the model calls and
+shows only counters reported throughout. This excludes standalone tools such
+as speech and OCR.
+
+On the official Claude endpoint, Scriflow requests automatic ephemeral
+prompt caching. The input total includes ordinary input, cache reads and
+cache writes. Other providers manage their own caching. Repeating a stable
+prefix can allow reuse, but cache hits, lifetimes and pricing depend on the
+provider. A cached file still travels with the request and uses context space.
+
 ## Chat windows
 
 Tap **AI chats** on Home to browse saved sessions without starting a chat or

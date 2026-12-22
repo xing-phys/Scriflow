@@ -115,7 +115,7 @@ final class ChatGptResponses {
                         throw ChatGptHttp.failure(0,response);
                     if (answer.length() == 0 && response != null) appendFinal(answer,response.optJSONArray("output"));
                     if (answer.toString().trim().isEmpty()) throw new IOException("ChatGPT returned no text. Check the selected model.");
-                    return new Reply(answer.toString(),false,search == null ? "" : search.evidence());
+                    return new Reply(answer.toString(),false,search == null ? "" : search.evidence(),NotebookAiUsage.parse(response,false));
                 }
             }
             if (line == null) break;

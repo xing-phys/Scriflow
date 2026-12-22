@@ -16,6 +16,7 @@ export type Turn = {
   role: 'user' | 'assistant'
   content: string
   origin: string
+  usage?: { input: number; output: number; cached: number; written: number }
   evidence: string
   files: Attachment[]
 }

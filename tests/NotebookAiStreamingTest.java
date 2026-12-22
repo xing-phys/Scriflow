@@ -22,7 +22,7 @@ public final class NotebookAiStreamingTest {
     private static InputStream input(String value){return new ByteArrayInputStream(value.getBytes(StandardCharsets.UTF_8));}
     private static String event(String data){return "data: "+data+"\n\n";}
     public static void main(String[] args)throws Exception{
-        protocols();liveChunks();transport();lifecycle();
+        protocols();liveChunks();transport();usage();lifecycle();
         System.out.println("NotebookAiStreaming: "+checks+" assertions passed (incremental SSE, provider protocols, failure, cancellation and durable partial replies). No live API calls.");
     }
     private static void liveChunks()throws Exception{
@@ -82,6 +82,39 @@ public final class NotebookAiStreamingTest {
         final Connection noType=new Connection("  {\"choices\":[{\"message\":{\"content\":\"no type\"},\"finish_reason\":\"stop\"}]}");noType.type=null;
         reply=new NotebookAiClient(url->noType).stream(config(NotebookAiConfig.Provider.CUSTOM),new NotebookAiConversation().question("q").messages,new NotebookAiClient.Cancellation(),progress::add);
         check(reply.text.equals("no type"),"a JSON fallback works even if a custom server omits its content type");
+    }
+    private static void usage()throws Exception{
+        NotebookAiConversation chat=new NotebookAiConversation().question("question");
+        String text=event("{\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}");
+        String totals=event("{\"choices\":[],\"usage\":{\"prompt_tokens\":3000,\"completion_tokens\":10,"
+            +"\"prompt_tokens_details\":{\"cached_tokens\":1024}}}");
+        Connection open=new Connection(text+totals+event("[DONE]"));
+        NotebookAiClient.Reply reply=new NotebookAiClient(url->open).stream(config(NotebookAiConfig.Provider.OPENAI),
+            chat.messages,new NotebookAiClient.Cancellation(),v->{});
+        check(new JSONObject(open.output.toString("UTF-8")).getJSONObject("stream_options").getBoolean("include_usage")
+            &&reply.usage.cached==1024&&reply.usage.input==3000&&reply.usage.output==10,"usage after finish_reason is consumed");
+        NotebookAiConversation archive=chat.answer("ok","model","",reply.usage).fork(0,true).markReadAloud(1,"speech");
+        NotebookAiConversation restored=NotebookAiConversation.fromSnapshot(NotebookAiConversation.snapshot(archive)).switchBranch(0);
+        check(restored.markReadAloud(1,"speech").messages.get(1).usage.cached==1024
+            &&!restored.requestMessages().get(1).usage.reported(),"usage stays local across playback, reload and branch changes");
+        String claude=event("{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20,\"cache_creation_input_tokens\":30,"
+            +"\"cache_read_input_tokens\":1000,\"output_tokens\":1}}}")
+            +event("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}")
+            +event("{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":12}}")+event("{\"type\":\"message_stop\"}");
+        NotebookAiConfig anthropic=config(NotebookAiConfig.Provider.ANTHROPIC);
+        reply=NotebookAiClient.streamResponse(anthropic,false,input(claude),new NotebookAiClient.Cancellation(),v->{});
+        check(reply.usage.input==1050&&reply.usage.output==12&&reply.usage.cached==1000&&reply.usage.written==30,
+            "Claude combines distinct input buckets and uses cumulative output");
+        check(NotebookAiClient.request(anthropic,chat.messages).getJSONObject("cache_control").getString("type").equals("ephemeral"),
+            "automatic ephemeral cache on Claude");
+        NotebookAiConfig proxy=new NotebookAiConfig(anthropic.provider,"https://proxy.example/v1","test","key");
+        check(!NotebookAiClient.request(proxy,chat.messages).has("cache_control"),"custom routes do not inherit Claude-only options");
+        String gemini="{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"ok\"}]}}],"
+            +"\"usageMetadata\":{\"promptTokenCount\":84,\"cachedContentTokenCount\":0,\"candidatesTokenCount\":10,\"thoughtsTokenCount\":4}}";
+        reply=NotebookAiClient.geminiResponse(gemini);
+        check(reply.usage.input==84&&reply.usage.cached==0&&reply.usage.output==14,"Gemini separates cached input from generated tokens");
+        check(!NotebookAiUsage.parse(new JSONObject(),false).reported()&&NotebookAiUsage.parse(
+            new JSONObject("{\"usage\":{\"prompt_tokens\":32}}"),false).cached<0,"absent counts are not zero");
     }
     private static final class Queue implements Executor{
         final ArrayDeque<Runnable> work=new ArrayDeque<>();public void execute(Runnable value){work.add(value);}void drain(){while(!work.isEmpty())work.remove().run();}

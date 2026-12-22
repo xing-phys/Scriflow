@@ -200,7 +200,10 @@ overrides; resetting a model restores its fetched defaults. Unavailable metadata
 uses provider defaults. Saving publishes the connection, encrypted key, selected
 models and parameters together; API keys are never in model records.
 Your provider's data and retention policies apply.
-OpenAI requests set `store: false`; other provider policies still apply.
+OpenAI requests set `store: false`. Providers may cache prompt prefixes.
+Scriflow requests ephemeral prompt caching on the official Claude endpoint.
+Token and cache counts returned with replies are saved locally with the chat.
+They are excluded from the conversation text sent on subsequent turns.
 There are no automatic provider calls, retries, analytics or background sync.
 
 API keys are encrypted with AES-GCM using Android Keystore and kept in private
