@@ -229,7 +229,7 @@ notebooks and fixed copies from earlier releases are in Notebooks.
 Web links in Scriflow open in **Browser**. Android can also offer Scriflow when you open
 an HTTP or HTTPS link from another app. To use it automatically, choose Scriflow as the
 browser in Android's default apps settings. Use **Open in another browser** in the
-Browser menu to send a page elsewhere. ChatGPT sign-in still uses an external browser.
+Browser menu to send a page elsewhere. ChatGPT sign-in opens Scriflow Browser without an external fallback.
 
 On first entering the online Browser, Scriflow asks Android for microphone permission.
 A secure website also asks before using the microphone; your Allow or Block

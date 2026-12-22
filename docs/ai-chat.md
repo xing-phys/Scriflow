@@ -37,8 +37,8 @@ Local conversations remain readable. Scriflow cannot access your existing
 ChatGPT conversations or memories through this connection.
 
 This alpha uses OpenAI's [open-source registration flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
-It needs an external browser that can return to a temporary listener on
-`127.0.0.1` on the same device. Native Android compatibility with this
+It opens Scriflow Browser directly and returns to a temporary listener on
+`127.0.0.1` on the same device. The browser shares Scriflow’s Android app identity, so this does not provide independent browser isolation. Compatibility with this
 flow still needs confirmation on MatePad Paper. Account, workspace, model
 and [regional availability](https://help.openai.com/en/articles/7947663-chatgpt-and-openai-api-supported-countries-and-territories)
 apply. See [ChatGPT plan usage](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites).

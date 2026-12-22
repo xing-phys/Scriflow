@@ -8,7 +8,7 @@
     <string name="chatgpt_cancelled">Sign-in cancelled. You can start again.</string>
     <string name="chatgpt_reconnect">Reconnect ChatGPT</string>
     <string name="chatgpt_consent">Allow ChatGPT plan usage</string>
-    <string name="chatgpt_browser">Sign in through your system browser</string>
+    <string name="chatgpt_browser">Sign in through Scriflow Browser</string>
     <string name="chatgpt_connected">%1$s · Plan connected</string>
     <string name="chatgpt_disabled">%1$s · Plan access off</string>
     <string name="chatgpt_privacy">Use your ChatGPT allowance or enabled credits. Scriflow saves your encrypted account details on this device when you sign in. Send shares the active conversation and attachments with OpenAI. Sign out here or disconnect in ChatGPT settings.</string>

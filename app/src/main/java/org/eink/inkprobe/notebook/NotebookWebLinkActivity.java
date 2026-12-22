@@ -25,7 +25,7 @@ public final class NotebookWebLinkActivity extends Activity {
             .putExtra(NotebookBrowserActivity.INITIAL_URL, NotebookBrowserAddress.normalize(url)));
     }
 
-    /** Explicit external browsing and authorization must not resolve back to this app. */
+    /** Explicit external browsing must not resolve back to this app. */
     static void outside(Activity host, Intent view) {
         ComponentName self = new ComponentName(host, NotebookWebLinkActivity.class);
         host.startActivity(Intent.createChooser(view, "Open in another browser")

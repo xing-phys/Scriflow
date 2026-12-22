@@ -116,7 +116,12 @@ final class NotebookBrowserLibrary {
     void visit(String title, String url) throws IOException {
         if(!NotebookBrowserAddress.isWebUrl(url))return;
         synchronized(LOCK) {
-            Snapshot state=load(); String normalized=NotebookBrowserAddress.normalize(url);
+            String normalized=NotebookBrowserAddress.normalize(url);
+            // Never persist sign-in hints or one-time codes in browsing history.
+            java.net.URI address=java.net.URI.create(normalized);
+            if ("auth.openai.com".equalsIgnoreCase(address.getHost())
+                    || ("127.0.0.1".equals(address.getHost()) && "/auth/callback".equals(address.getPath()))) return;
+            Snapshot state=load();
             state.visits.removeIf(visit->visit.url.equals(normalized));
             state.visits.add(0,new Visit(name(title==null?null:title.replaceAll("\\s+"," "),normalized),normalized,System.currentTimeMillis()));
             while(state.visits.size()>MAX_VISITS)state.visits.remove(state.visits.size()-1);

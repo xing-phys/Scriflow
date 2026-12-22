@@ -294,7 +294,7 @@ final class NotebookAiSettingsSection {
                     activity.runOnUiThread(open);
                     try{open.get();}
                     catch(InterruptedException e){Thread.currentThread().interrupt();throw new IOException("Sign-in stopped.");}
-                    catch(java.util.concurrent.ExecutionException e){throw new IOException("Enable a system browser to sign in to ChatGPT.");}
+                    catch(java.util.concurrent.ExecutionException e){throw new IOException("Could not open Scriflow Browser for ChatGPT sign-in.");}
                 },cancel);
                 return account.label();
             },label->{
@@ -549,7 +549,7 @@ final class NotebookAiSettingsSection {
     private interface Work<T>{T run(NotebookAiClient.Cancellation cancel)throws IOException,GeneralSecurityException;}
 
     void pause() {
-        // The external browser temporarily covers Settings during ChatGPT authorization.
+        // Scriflow Browser temporarily covers Settings during ChatGPT authorization.
         if(editor==null||editor.account==null)cancelModels();
     }
 

@@ -43,6 +43,9 @@ public final class NotebookBrowserLibraryTest {
         library.visit(" First\n page ","https://one.example/path");library.visit("Second","https://two.example/path");library.visit("Updated","https://one.example/path");
         check(library.read().visits.size()==2&&library.read().visits.get(0).title.equals("Updated"),"history stores the latest visit per URL");
         library.visit("Forbidden","file:///private");check(library.read().visits.size()==2,"local files never enter online history");
+        library.visit("Login","https://auth.openai.com/api/accounts/authorize?login_hint=test");
+        library.visit("Return","http://127.0.0.1:12345/auth/callback?code=test&state=test");
+        check(new NotebookBrowserLibrary(root).read().visits.size()==2,"ChatGPT authorization and callback stay out of history");
         library.visit("HTTP","http://three.example/path");check(new NotebookBrowserLibrary(root).read().visits.get(0).url.equals("http://three.example/path"),"HTTP history survives a cold read");
         library.removeVisit("http://three.example/path");
         library.removeVisit("https://one.example/path");check(library.read().visits.size()==1,"single-entry deletion leaves other visits");

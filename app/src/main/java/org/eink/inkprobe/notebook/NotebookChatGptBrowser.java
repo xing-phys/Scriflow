@@ -3,21 +3,17 @@ package org.eink.inkprobe.notebook;
 import android.app.Activity;
 import android.content.*;
 import android.net.Uri;
-import android.os.Bundle;
 import java.io.IOException;
 
-/** Keep authorization outside the app. Account usage is an ordinary website. */
+/** Use Scriflow's registered Android browser without a chooser or external fallback. */
 final class NotebookChatGptBrowser {
     private NotebookChatGptBrowser() { }
     static void open(Activity activity, String url) throws IOException {
         Intent intent = new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
-        // Request a Custom Tab on supporting browsers. Other browsers handle a normal VIEW.
-        Bundle options = new Bundle();
-        options.putBinder("android.support.customtabs.extra.SESSION",null);
-        intent.putExtras(options);
-        try { NotebookWebLinkActivity.outside(activity, intent); }
+        intent.setClass(activity, NotebookWebLinkActivity.class);
+        try { activity.startActivity(intent); }
         catch (ActivityNotFoundException | SecurityException failure) {
-            throw new IOException("Install or enable a system browser to open ChatGPT.");
+            throw new IOException("Could not open Scriflow Browser for ChatGPT sign-in.");
         }
     }
 
