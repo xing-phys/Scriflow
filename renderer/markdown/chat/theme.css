@@ -306,6 +306,13 @@
 }
 @media (max-width: 300px) {
   .session-footer { padding-inline: 6px; }
+  .with-note .model-picker { flex-direction: column; justify-content: center; gap: 0; }
+  .with-note .model-name, .with-note .model-level {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 15px;
+  }
 }
 @media (max-height: 340px) {
   .model-popup button { min-height: 34px; padding-block: 6px; }

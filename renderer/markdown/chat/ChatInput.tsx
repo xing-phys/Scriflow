@@ -84,7 +84,7 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
         </div>}
         <div className="textarea-mirror" aria-hidden="true">{recording ? '\n' : `${draft}\n`}</div>
       </div>
-      <div className="composer-actions">
+      <div className={session.hasCurrentNote ? 'composer-actions with-note' : 'composer-actions'}>
         <div className="composer-left">
           <div className="attachment-menu">
             <button className="icon-button" ref={paperclip} type="button" title="Add attachments"
@@ -119,6 +119,15 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
               </div>
             </>}
           </div>
+          {session.hasCurrentNote &&
+            <button className="icon-button" type="button" title="Attach current note" aria-label="Attach current note"
+              disabled={!session.drafting} onClick={() => withDraft('attach-current-note')}>
+              <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 17H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v5M6.5 2v15M10 6h3M10 9h2" />
+                <path d="M15 12v6m-3-3h6" />
+              </svg>
+            </button>}
           {(session.chatGpt ? session.planActive : session.onlineTools) &&
             <button className="icon-button search-toggle" type="button" title={session.chatGpt ? 'ChatGPT web search' : 'Web search'}
               aria-label={session.chatGpt ? 'ChatGPT web search' : 'Web search'} aria-pressed={session.webSearch}

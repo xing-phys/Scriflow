@@ -49,6 +49,7 @@ export type Session = {
   sendMode: 'send' | 'stop' | 'retry' | 'save'
   ready: boolean
   drafting: boolean
+  hasCurrentNote: boolean
   onlineTools: boolean
   toolBusy: boolean
   voice: 'idle' | 'recording' | 'transcribing'

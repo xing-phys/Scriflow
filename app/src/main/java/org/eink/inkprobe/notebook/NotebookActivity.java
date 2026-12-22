@@ -1715,7 +1715,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 if(!independentWithoutEditor())pauseForEdit();if(shownError!=null)aiContact=false;return aiContact;
             }
             public void contactEnd(){finishAiContact();}
-            public void attachNotebook(NotebookAiChat chat){chooseAiNotebook(chat);}
+            public void attachNotebook(NotebookAiChat chat,boolean current){
+                if(!current)chooseAiNotebook(chat);
+                else if(hasCurrentAiNote())attachAiNotebook(chat,session.notebookId(),session.notebookName());
+            }
             public void chatRaised(){frontNote=null;++windowStackRevision;documentWindows.anotherWindowRaised();}
             public void overlaysRaised(){chatOverlaysPending=true;writingGate.defer(restoreChatOverlays);}
             public void boundsChanged(){
@@ -1769,6 +1772,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         floatingTools.reflowBrowserControls();
         if (resume && shownError == null) { ink.redrawAfterOverlayChange(); ink.start(); }
     }
+    boolean hasCurrentAiNote(){
+        if(independentWithoutEditor())return false;
+        NotebookWorkspace.Pane editor=workspace.find(session.notebookId());
+        return editor!=null&&!editor.collapsed;
+    }
+    private void attachAiNotebook(NotebookAiChat chat,int id,String name){
+        session.attachNotebook(this,id,name,(attachment,error)->{
+            if(!active)return;
+            if(error!=null)Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
+            else chat.append("",attachment);
+        });
+    }
     private void chooseAiNotebook(NotebookAiChat chat){
         if(aiNotebookPicker!=null){chat.optionsFinished();return;}
         List<NotebookCatalog.Entry> choices=new ArrayList<>();
@@ -1782,11 +1797,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             aiNotebookPicker=null;chat.optionsFinished();
             if(selected[0]<0||!active)return;
             NotebookCatalog.Entry book=choices.get(selected[0]);
-            session.attachNotebook(this,book.id,book.name,(attachment,error)->{
-                if(!active)return;
-                if(error!=null)Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();
-                else chat.append("",attachment);
-            });
+            attachAiNotebook(chat,book.id,book.name);
         });
         NotebookUi.show(aiNotebookPicker);
     }
@@ -3440,7 +3451,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void layoutWorkspace() {
         if (workspaceRoot.getWidth() < 1 || workspaceRoot.getHeight() < 1) return;
         positionWorkspaceBackground();
-        if (aiWindows != null) aiWindows.positionMain();
+        ensureWorkspace();
+        if (aiWindows != null) { aiWindows.positionMain(); aiWindows.chromeChanged(); }
         layingOutWorkspace = true;
         if (independentAi && independentEditorId == 0) {
             for (NotebookWorkspace.Pane pane : new ArrayList<>(noteWindows.keySet())) if (!workspace.panes().contains(pane))
@@ -3451,7 +3463,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
             statusIslands.setNoteVisible(false); updateViewNavigation(false); updateOverlayBounds(); layingOutWorkspace = false; noteStackRaised = false; return;
         }
-        ensureWorkspace();
         if (!session.entries().isEmpty()) for (NotebookWorkspace.Pane pane : new ArrayList<>(workspace.panes())) {
             if (pane.notebookId != session.notebookId() && notebookName(pane.notebookId) == null) workspace.close(pane);
         }

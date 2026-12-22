@@ -11,7 +11,7 @@ import java.util.*;
 final class NotebookAiWindows {
     interface Listener {
         boolean allowed();boolean contactStart();void contactEnd();void boundsChanged();void workspaceChanged();
-        void attachNotebook(NotebookAiChat chat);void chatRaised();
+        void attachNotebook(NotebookAiChat chat,boolean current);void chatRaised();
         default boolean mainDismissed(){return false;}
         default void overlaysRaised() { }
     }
@@ -155,7 +155,7 @@ final class NotebookAiWindows {
             }
             public boolean mayRaise(){return frontId==id;}
             public void raised(){listener.overlaysRaised();}
-            public void attachNotebook(NotebookAiChat chat){listener.attachNotebook(chat);}
+            public void attachNotebook(NotebookAiChat chat,boolean current){listener.attachNotebook(chat,current);}
             public void minimized(){minimizeWindow(state);}
             public void options(){showMenu(state,owner[0]);}
             public void open(NotebookAiConfig config,String sessionId,boolean rebind){NotebookAiWindows.this.open(config,sessionId,rebind);}

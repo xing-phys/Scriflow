@@ -17,7 +17,7 @@ final class NotebookAiChat {
     interface Listener {
         boolean contactStart();void contactEnd();void boundsChanged(Rect bounds);void closed();
         boolean activated();boolean mayRaise();void minimized();void options();void changed();
-        void attachNotebook(NotebookAiChat chat);
+        void attachNotebook(NotebookAiChat chat,boolean current);
         void open(NotebookAiConfig config,String sessionId,boolean rebind);
         default void raised() { }
     }
@@ -42,7 +42,7 @@ final class NotebookAiChat {
     private NotebookAiSession session;
     private String draftText="", publishedDraft="";
     private int draftRevision, draftCursor, selectionStart, selectionEnd, headerInset;
-    private boolean editorFocused;
+    private boolean editorFocused,hasCurrentNote;
     private final Rect bounds=new Rect();
     private final java.util.List<Runnable> pendingSelections=new java.util.ArrayList<>();
     private boolean closed,hidden,contact,composerLoaded,optionsOpen,raisePending;
@@ -274,6 +274,7 @@ final class NotebookAiChat {
                 .put("evidence",chat.draftEvidence).put("status",text).put("stream",session==null?"":session.streamText)
                 .put("streamEvidence",session==null?"":session.streamEvidence).put("webSearch",session!=null&&session.webSearch!=null)
                 .put("sendMode",sendMode).put("ready",ready()).put("drafting",drafting())
+                .put("hasCurrentNote",hasCurrentNote)
                 .put("onlineTools",tools.available()).put("toolBusy",tools.running()).put("voice",tools.voice())
                 .put("seconds",tools.seconds()).put("levels",new JSONArray(tools.levels())).put("speaking",tools.speaking())
                 .put("textSize",NotebookSettings.aiTextSize(activity)).put("attachmentHeight",NotebookSettings.aiAttachmentHeight(activity));
@@ -343,10 +344,12 @@ final class NotebookAiChat {
                         else tools.chooseWebSearch(session.config,lookup->{session.webSearch=lookup;refresh();});
                     }
                     break;
-                case "search": case "read-link": case "read-file": case "attach-notebook":
+                case "search": case "read-link": case "read-file": case "attach-notebook": case "attach-current-note":
                     if(drafting()&&acceptDraft(command)){
                         saveDraft();hideKeyboard();
-                        if(action.equals("attach-notebook"))chooseNotebook();
+                        if(action.equals("attach-notebook")){
+                            optionsOpen=true;listener.attachNotebook(this,false);
+                        }else if(action.equals("attach-current-note"))listener.attachNotebook(this,true);
                         else if(action.equals("read-file"))tools.file();
                         else tools.query(action.equals("search"));
                     }
@@ -465,9 +468,6 @@ final class NotebookAiChat {
             .setPrimaryClip(ClipData.newPlainText(title,text));
         Toast.makeText(activity,title+" copied",Toast.LENGTH_SHORT).show();
     }
-    private void chooseNotebook() {
-        optionsOpen=true;listener.attachNotebook(this);
-    }
     private void chooseEffort(int index){
         NotebookAiConfig current=session.config;
         NotebookAiModel model=current.specs;
@@ -570,9 +570,11 @@ final class NotebookAiChat {
     }
     void chromeChanged(){
         if(closed||hidden||bounds.isEmpty())return;
-        int value=((NotebookActivity)activity).aiChatHeaderInset(bounds);
-        if(value==headerInset)return;
-        headerInset=value;
+        NotebookActivity host=(NotebookActivity)activity;
+        int value=host.aiChatHeaderInset(bounds);
+        boolean note=host.hasCurrentAiNote();
+        if(value==headerInset&&note==hasCurrentNote)return;
+        headerInset=value;hasCurrentNote=note;
         refresh();
     }
     private boolean hits(View view,MotionEvent event) {
