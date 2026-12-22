@@ -431,7 +431,10 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             return;
         }
         if (tab == Tab.RECENT) {
-            if (reload || !pages.containsKey(tab)) loadDownloads(this::showList);
+            if (reload || !pages.containsKey(tab)) {
+                body.removeAllViews();
+                loadDownloads(this::showList);
+            }
             else showList();
             return;
         }
@@ -465,6 +468,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
                 folder == null ? folderPosition : listPosition);
             return;
         }
+        boolean recent = tab == Tab.RECENT;
         List<Paper> papers = page.papers;
         int count = papers.size();
         String note = "";
@@ -503,12 +507,12 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
             public long getItemId(int at) { return at; }
             public View getView(int at, View recycled, ViewGroup parent) {
                 Paper item = papers.get(at);
-                View row = tab == Tab.RECENT ? recentRow(item) : paperRow(item);
+                View row = recent ? recentRow(item) : paperRow(item);
                 row.setOnClickListener(v -> {
                     if (locked()) return;
                     cancel();
                     listPosition = list.getFirstVisiblePosition();
-                    if (tab == Tab.RECENT) openPdf(item, 0);
+                    if (recent) openPdf(item, 0);
                     else showPaper(item);
                 });
                 return row;

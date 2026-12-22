@@ -119,14 +119,16 @@ final class NotebookAlphaXivShelf {
             }
             @Override public void onScroll(android.widget.AbsListView view, int first, int count, int total) {}
         });
-        grid.addOnLayoutChangeListener((view, left, top, right, bottom, oldL, oldT, oldR, oldB) -> {
-            int width = right - left - grid.getPaddingLeft() - grid.getPaddingRight();
+        // ListView suppresses layout requests during its own layout pass.
+        grid.addOnLayoutChangeListener((view, left, top, right, bottom, oldL, oldT, oldR, oldB) -> grid.post(() -> {
+            if (!grid.isAttachedToWindow()) return;
+            int width = grid.getWidth() - grid.getPaddingLeft() - grid.getPaddingRight();
             int count = listView ? 1 : columns(Math.round(width / host.getResources().getDisplayMetrics().density));
             Rows rows = (Rows) grid.getAdapter();
             if (rows != null && rows.count == count) return;
             grid.setAdapter(new Rows(count));
             grid.setSelection(position);
-        });
+        }));
         main.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         String note = "";
         if (current != null && current.truncated)
