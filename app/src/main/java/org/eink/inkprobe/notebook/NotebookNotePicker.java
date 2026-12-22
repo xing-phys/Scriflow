@@ -21,7 +21,7 @@ final class NotebookNotePicker {
     private final IntConsumer selected;
     private final LinearLayout content;
     private final ScrollView scroll;
-    private final NotebookButton location;
+    private final TextView location;
     private final AlertDialog dialog;
     private int folder;
 
@@ -33,10 +33,7 @@ final class NotebookNotePicker {
         body.setPadding(dp(8), dp(8), dp(8), dp(6));
         TextView heading = label(title, 18); heading.setTypeface(null, Typeface.BOLD);
         body.addView(heading, new LinearLayout.LayoutParams(-1, dp(40)));
-        location = new NotebookButton(context); location.setTextSize(13);
-        location.setSingleLine(true); location.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        location.setPadding(dp(10), 0, dp(10), 0);
-        location.setOnClickListener(v -> up());
+        location = label("", 13); location.setSingleLine(true); location.setOnClickListener(v -> up());
         body.addView(location, new LinearLayout.LayoutParams(-1, dp(32)));
         scroll = new ScrollView(context); scroll.setFillViewport(false);
         content = new LinearLayout(context); content.setOrientation(LinearLayout.VERTICAL);
@@ -65,7 +62,6 @@ final class NotebookNotePicker {
         if (current != null) { folder = current.parentId; render(); }
     }
     private void render() {
-        location.setEnabled(folder != 0);
         location.setText(folder == 0 ? "Bookshelf" : "‹ " + NotebookFolders.path(folders, folder));
         location.setContentDescription(folder == 0 ? "Bookshelf" : "Back to parent folder, " + NotebookFolders.path(folders, folder));
         content.removeAllViews(); int count = 0;
@@ -86,11 +82,9 @@ final class NotebookNotePicker {
         size.height = dp(Math.min(240, Math.max(42, count * 42 + 4))); scroll.setLayoutParams(size);
     }
     private void add(String text, NotebookIconDrawable.Icon icon, Runnable action) {
-        NotebookButton item = new NotebookButton(context); item.setText(text); item.setTextSize(15);
-        item.setSingleLine(true); item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView item = label(text, 15); item.setSingleLine(true); item.setEllipsize(android.text.TextUtils.TruncateAt.END);
         NotebookIconDrawable symbol = new NotebookIconDrawable(icon); symbol.setBounds(0, 0, dp(20), dp(20));
         item.setCompoundDrawablesRelative(symbol, null, null, null); item.setCompoundDrawablePadding(dp(10));
-        item.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         item.setPadding(dp(10), 0, dp(10), 0); item.setOnClickListener(v -> action.run());
         content.addView(item, new LinearLayout.LayoutParams(-1, dp(42)));
     }

@@ -95,7 +95,7 @@ final class NotebookReadingMenu {
         choiceUpdates.add(update);update.run();
     }
     private void refreshChoices(){for(Runnable update:choiceUpdates)update.run();}
-    private NotebookButton add(LinearLayout row,String text,Runnable action){NotebookButton button=new NotebookButton(activity);button.setGravity(Gravity.CENTER);button.setText(text);button.setTextSize(13);button.setOnClickListener(v->action.run());row.addView(button,new LinearLayout.LayoutParams(0,dp(36),1));return button;}
+    private NotebookButton add(LinearLayout row,String text,Runnable action){NotebookButton button=new NotebookButton(activity);NotebookUi.choice(button,false);button.setText(text);button.setTextSize(13);button.setOnClickListener(v->action.run());row.addView(button,new LinearLayout.LayoutParams(0,dp(36),1));return button;}
     private TextView label(String text,int size){TextView label=new TextView(activity);label.setText(text);label.setTextColor(Color.BLACK);label.setTextSize(size);label.setPadding(0,dp(3),0,dp(3));return label;}
     private static String contrastLabel(float value){return String.format(Locale.ROOT,"PDF contrast · %.2f×",value);}
     void show(Rect status){

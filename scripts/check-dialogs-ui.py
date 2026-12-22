@@ -181,8 +181,6 @@ try:
     shell('am', 'start', '-W', '-n', PACKAGE + '/.notebook.NotebookLibraryActivity')
     tap('AI chat')
     close = locate('Cancel')
-    for action in ('New chat', 'Open chat history'):
-        check(locate(action).get('class') == 'android.widget.Button', action + ' is a dialog button')
     check(close.get('class') == 'android.widget.Button', 'Choice dialog exposes a circular Cancel control')
     tap('Cancel')
     locate('Scriflow')

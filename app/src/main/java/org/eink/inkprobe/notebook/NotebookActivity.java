@@ -2383,6 +2383,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); number.setContentDescription("Destination page number");
         NotebookButton minus = new NotebookButton(this); minus.setText("−"); minus.setTextSize(20);
         NotebookButton plus = new NotebookButton(this); plus.setText("+"); plus.setTextSize(20);
+        NotebookUi.buttonFrame(minus); NotebookUi.buttonFrame(plus);
         minus.setGravity(Gravity.CENTER); plus.setGravity(Gravity.CENTER);
         minus.setContentDescription("Previous page"); plus.setContentDescription("Next page");
         minus.setOnClickListener(v -> {
@@ -2952,8 +2953,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 NotebookOutline.Entry entry = entries.get(index);
                 LinearLayout row = new LinearLayout(NotebookActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                NotebookUi.buttonFrame(row);
-                row.setPadding(dp(4 + Math.min(8, entry.depth) * 16), 0, dp(8), 0);
+                row.setPadding(dp(Math.min(8, entry.depth) * 16), 0, dp(8), 0);
                 TextView disclosure = new TextView(NotebookActivity.this);
                 boolean children = NotebookOutlineTree.hasChildren(entries, index);
                 disclosure.setText(children ? (collapsed.contains(entry.id) ? "▸" : "▾") : "");
@@ -2977,7 +2977,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
         };
         ListView list = new ListView(this);
-        list.setAdapter(adapter); list.setDivider(null); list.setSelector(android.R.color.transparent);
+        list.setAdapter(adapter); list.setSelector(android.R.color.transparent);
         list.setContentDescription("Note outline; tap a heading to jump, hold to edit");
         TextView hint = new TextView(this);
         hint.setText("Tap a heading to jump. Hold to edit or reorder. Add heading marks the current view.");

@@ -10,9 +10,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckedTextView;
 import android.widget.Spinner;
-import android.util.SparseBooleanArray;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.ListAdapter;
@@ -220,7 +218,6 @@ final class NotebookUi {
             case "fetch models": case "downloads": return Icon.DOWNLOAD;
             case "remove key": case "remove collection": return Icon.DELETE;
             case "ai providers": case "new chat": return Icon.AI_CHAT;
-            case "add shortcut": case "add selected": case "add sources": return Icon.PLUS;
             case "open home settings": case "open accessibility settings": case "browser data settings": return Icon.SETTINGS;
             case "bookmarks": case "bookmark this page": case "pin this page": return Icon.BOOKMARK;
             case "browsing history": case "open chat history": return Icon.HISTORY;
@@ -253,67 +250,37 @@ final class NotebookUi {
         view.setBackground(new InsetDrawable(rounded(density, 7), gap));
     }
 
-    static void optionRow(TextView row) {
-        float density = row.getResources().getDisplayMetrics().density;
-        int inset = Math.round(10 * density);
-        buttonFrame(row);
-        row.setTextColor(Color.BLACK);
-        row.setTextSize(14);
-        row.setMinimumHeight(Math.round(46 * density));
-        row.setPaddingRelative(inset, inset / 2, inset, inset / 2);
-        if (row instanceof CheckedTextView)
-            ((CheckedTextView) row).setCheckMarkTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
-    }
-
-    /** Decorate the native checkable rows without taking clicks away from ListView. */
+    /** Decorate plain AlertDialog menus. Preserve Android's radio, checkbox and custom lists. */
     private static void styleOptions(ListView list) {
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         ListAdapter source = list.getAdapter();
-        if (source == null) return;
+        if (list.getChoiceMode() != ListView.CHOICE_MODE_NONE || !(source instanceof ArrayAdapter)) return;
         float density = list.getResources().getDisplayMetrics().density;
         int inset = Math.round(10 * density);
         list.setPaddingRelative(list.getPaddingStart() + inset, list.getPaddingTop(),
             list.getPaddingEnd() + inset, list.getPaddingBottom() + inset);
-        list.setVerticalFadingEdgeEnabled(false);
         list.setDivider(null);
-        // setAdapter clears Android's initially checked radio/checkbox positions.
-        SparseBooleanArray checked = list.getCheckedItemPositions();
-        SparseBooleanArray initial = checked == null ? null : checked.clone();
         list.setAdapter(new BaseAdapter() {
             public int getCount() { return source.getCount(); }
             public Object getItem(int at) { return source.getItem(at); }
             public long getItemId(int at) { return source.getItemId(at); }
-            public boolean hasStableIds() { return source.hasStableIds(); }
-            public boolean areAllItemsEnabled() { return source.areAllItemsEnabled(); }
-            public boolean isEnabled(int at) { return source.isEnabled(at); }
             public View getView(int at, View recycled, ViewGroup parent) {
-                if (list.getChoiceMode() == ListView.CHOICE_MODE_NONE && getItem(at) instanceof CharSequence) {
-                    NotebookButton row = recycled instanceof NotebookButton
-                        ? (NotebookButton) recycled : new NotebookButton(parent.getContext());
-                    // ListView handles taps and keyboard selection for the dialog listener.
-                    row.setFocusable(false);
-                    row.setClickable(false);
-                    row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                    row.setText((CharSequence) getItem(at));
-                    optionRow(row);
-                    labelIcon(row, optionIcon(row.getText().toString()));
-                    return row;
-                }
                 View view = source.getView(at, recycled, parent);
-                if (view instanceof TextView) optionRow((TextView) view);
-                else buttonFrame(view);
+                if (view instanceof TextView) {
+                    TextView row = (TextView) view;
+                    row.setBackground(null);
+                    row.setTextColor(Color.BLACK);
+                    row.setTextSize(14);
+                    row.setMinimumHeight(Math.round(46 * density));
+                    row.setPaddingRelative(inset * 2, inset, inset * 2, inset);
+                    labelIcon(row, optionIcon(row.getText().toString()));
+                }
                 return view;
             }
         });
-        if (initial != null) for (int i = 0; i < initial.size(); i++) {
-            if (!initial.valueAt(i)) continue;
-            int at = initial.keyAt(i);
-            list.setItemChecked(at, true);
-            if (list.getChoiceMode() == ListView.CHOICE_MODE_SINGLE) list.setSelection(at);
-        }
     }
 
-    /** The spinner owns the click. Its collapsed value and every popup option have a frame. */
+    /** The spinner owns the click. Only its collapsed value has a frame. */
     static void spinnerOptions(Spinner spinner, java.util.List<String> labels) {
         Context context = spinner.getContext();
         float density = context.getResources().getDisplayMetrics().density;
@@ -332,11 +299,6 @@ final class NotebookUi {
                 row.setCompoundDrawablePadding(Math.round(6 * density));
                 return row;
             }
-            @Override public View getDropDownView(int at, View recycled, ViewGroup parent) {
-                TextView row = (TextView) super.getDropDownView(at, recycled, parent);
-                optionRow(row);
-                return row;
-            }
         };
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
@@ -351,7 +313,8 @@ final class NotebookUi {
                 return NotebookIconDrawable.Icon.CLOSE;
             case "apply": case "allow": case "ok": case "use current view": return NotebookIconDrawable.Icon.CHECK;
             case "continue": return NotebookIconDrawable.Icon.NEXT;
-            case "add": case "create": return NotebookIconDrawable.Icon.PLUS;
+            case "add": case "create": case "add shortcut": case "add selected": case "add sources":
+                return Icon.PLUS;
             case "rename": return NotebookIconDrawable.Icon.PEN;
             case "save": return NotebookIconDrawable.Icon.SAVE;
             case "open": return NotebookIconDrawable.Icon.OPEN_FILE;

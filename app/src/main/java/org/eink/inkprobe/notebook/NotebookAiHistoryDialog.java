@@ -28,7 +28,7 @@ final class NotebookAiHistoryDialog {
     void show(){
         LinearLayout body=new LinearLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(8),0,dp(8),0);
         TextView description=label("Loading saved chats…",12);body.addView(description);
-        ListView list=new ListView(activity);list.setBackgroundColor(Color.WHITE);list.setCacheColorHint(Color.WHITE);list.setDivider(null);
+        ListView list=new ListView(activity);list.setBackgroundColor(Color.WHITE);list.setCacheColorHint(Color.WHITE);
         list.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         body.addView(list,new LinearLayout.LayoutParams(-1,dp(76)));
         LinearLayout title=NotebookUi.dialogTitle(activity,"Chat history");
@@ -50,7 +50,7 @@ final class NotebookAiHistoryDialog {
                     NotebookAiHistory.Entry entry=entries.get(position);LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
                     String destination=entry.config==null?"Earlier chat":NotebookAiSettings.name(activity,entry.config.providerId,entry.config.provider)+" · "+entry.config.model;
                     String date=java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(entry.updated));
-                    LinearLayout open=new LinearLayout(activity);open.setOrientation(LinearLayout.VERTICAL);open.setGravity(Gravity.CENTER_VERTICAL);NotebookUi.buttonFrame(open);open.setPadding(dp(12),0,dp(12),0);
+                    LinearLayout open=new LinearLayout(activity);open.setOrientation(LinearLayout.VERTICAL);open.setGravity(Gravity.CENTER_VERTICAL);open.setPadding(dp(4),0,dp(4),0);
                     open.setOnClickListener(v->{if(entry.error.isEmpty())open(entry);});
                     for(String[] line:new String[][]{{entry.title,"14"},{destination,"12"},{date+" · "+entry.messages+" messages"+(entry.draft?" · draft":""),"11"}}){
                         TextView text=label(line[0],Integer.parseInt(line[1]));text.setSingleLine(true);text.setEllipsize(android.text.TextUtils.TruncateAt.END);open.addView(text);

@@ -99,7 +99,7 @@ final class NotebookSelectionTools {
         String[] formats = {"SVG", "PNG", "JPEG", "WebP", "PDF"};
         for (int i = 0; i < formats.length; i++) {
             final int format = i;
-            NotebookButton item = new NotebookButton(context);
+            android.widget.TextView item = new android.widget.TextView(context);
             item.setText(formats[i]); item.setTextSize(14); item.setTextColor(android.graphics.Color.BLACK);
             item.setGravity(Gravity.CENTER_VERTICAL); item.setPadding(dp(12), 0, dp(12), 0);
             item.setOnClickListener(v -> { exportMenu.dismiss(); selected.accept(format); });

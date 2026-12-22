@@ -108,9 +108,7 @@ final class NotebookDesktopClockFace extends LinearLayout {
 
     private void mark(NotebookButton button, boolean selected, int corner) {
         button.setSelected(selected);
-        android.graphics.drawable.GradientDrawable outline = ui.outlined(corner);
-        if (selected) outline.setStroke(ui.dp(2), Color.BLACK);
-        button.setBackground(new android.graphics.drawable.InsetDrawable(outline, ui.dp(1)));
+        button.setBackground(ui.surface(Color.WHITE, selected ? Color.BLACK : Color.TRANSPARENT, corner));
     }
 
     private void chooseMinute(boolean value) {
@@ -157,7 +155,7 @@ final class NotebookDesktopClockFace extends LinearLayout {
             for (int i = 0; i < labels.length; i++) {
                 int index = i;
                 labels[i] = button(i < 12 ? 16 : 13, () -> select(labelValue(index)));
-                labels[i].setBackground(new android.graphics.drawable.InsetDrawable(ui.outlined(50), ui.dp(2)));
+                labels[i].setBackgroundColor(Color.TRANSPARENT);
                 addView(labels[i]);
             }
         }
@@ -174,14 +172,7 @@ final class NotebookDesktopClockFace extends LinearLayout {
         void updateSelection() {
             int selected = selectedValue();
             for (int i = 0; i < labels.length; i++) {
-                if (labels[i].getVisibility() != VISIBLE) continue;
-                boolean active = labelValue(i) == selected;
-                if (labels[i].isSelected() != active) {
-                    labels[i].setSelected(active);
-                    android.graphics.drawable.GradientDrawable outline = ui.outlined(50);
-                    if (active) outline.setStroke(ui.dp(2), Color.BLACK);
-                    labels[i].setBackground(new android.graphics.drawable.InsetDrawable(outline, ui.dp(2)));
-                }
+                if (labels[i].getVisibility() == VISIBLE) labels[i].setSelected(labelValue(i) == selected);
             }
             invalidate();
         }
@@ -232,7 +223,7 @@ final class NotebookDesktopClockFace extends LinearLayout {
             boolean betweenNumbers = choosingMinute && selected % 5 != 0;
             float ring = size * (betweenNumbers ? .020f : inner ? .059f : .069f);
             canvas.drawLine(center, center, center + dx * (radius - ring), center + dy * (radius - ring), paint);
-            if (betweenNumbers) canvas.drawCircle(center + dx * radius, center + dy * radius, ring, paint);
+            canvas.drawCircle(center + dx * radius, center + dy * radius, ring, paint);
             paint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(center, center, ui.dp(2), paint);
         }

@@ -18,7 +18,7 @@ final class NotebookCropEditor extends android.widget.FrameLayout {
         scope=page%2==1?NotebookReadingSettings.Scope.ODD:NotebookReadingSettings.Scope.EVEN;
         setBackgroundColor(Color.WHITE);setWillNotDraw(false);
         LinearLayout controls=new LinearLayout(activity);controls.setGravity(Gravity.CENTER_VERTICAL);
-        scopeButton=new NotebookButton(activity);scopeButton.setGravity(Gravity.CENTER);scopeButton.setTextSize(12);scopeButton.setOnClickListener(v->{scope=NotebookReadingSettings.Scope.values()[(scope.ordinal()+1)%4];scopeLabel();});
+        scopeButton=new NotebookButton(activity);NotebookUi.choice(scopeButton,false);scopeButton.setTextSize(12);scopeButton.setOnClickListener(v->{scope=NotebookReadingSettings.Scope.values()[(scope.ordinal()+1)%4];scopeLabel();});
         controls.addView(scopeButton,new LinearLayout.LayoutParams(0,dp(32),1));scopeLabel();
         icon(controls,NotebookIconDrawable.Icon.PAPER_BLANK,"Reset crop area",()->{box=NotebookCropBox.FULL;cornerX=Float.NaN;invalidate();});
         icon(controls,NotebookIconDrawable.Icon.CLOSE,"Cancel cropping",()->finish(null));

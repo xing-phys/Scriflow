@@ -48,11 +48,7 @@ final class NotebookAlphaXivMenu {
     }
 
     TextView item(Icon icon, String name, boolean selected) {
-        NotebookButton row = new NotebookButton(ui.context);
-        row.setText(name);
-        row.setTextSize(14);
-        NotebookUi.choice(row, selected);
-        row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        TextView row = ui.text(name, 14);
         row.setMinHeight(ui.dp(44));
         row.setMaxLines(2);
         row.setEllipsize(TextUtils.TruncateAt.END);
@@ -60,7 +56,11 @@ final class NotebookAlphaXivMenu {
         row.setCompoundDrawablePadding(ui.dp(8));
         row.setCompoundDrawablesRelative(icon == null ? null : ui.symbol(icon, 18), null,
             selected ? ui.symbol(Icon.CHECK, 18) : null, null);
-        if (selected) row.setTypeface(NotebookAlphaXivUi.MEDIUM);
+        row.setSelected(selected);
+        if (selected) {
+            row.setTypeface(NotebookAlphaXivUi.MEDIUM);
+            row.setBackground(new android.graphics.drawable.InsetDrawable(ui.outlined(8), 0, ui.dp(1), 0, ui.dp(1)));
+        }
         row.setPadding(ui.dp(10), ui.dp(4), ui.dp(10), ui.dp(4));
         items.addView(row);
         return row;

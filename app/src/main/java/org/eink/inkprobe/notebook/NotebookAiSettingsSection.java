@@ -53,8 +53,10 @@ final class NotebookAiSettingsSection {
                 ChatGptAccount account=new ChatGptAccount(activity,profile.id);
                 detail+=account.enabled()?" · Plan connected":account.signedIn()?" · Plan access off":" · Sign in";
             }else if(profile.provider!=NotebookAiConfig.Provider.CUSTOM&&!NotebookAiSettings.hasKey(activity,profile))detail+=" · API key needed";
+            divider(providers);
             providers.addView(entry(profile.name,detail,()->open(profile,false)),new LinearLayout.LayoutParams(-1,dp(59)));
         }
+        divider(providers);
     }
 
     private void open(NotebookAiSettings.Profile profile,boolean fresh) {
@@ -213,6 +215,7 @@ final class NotebookAiSettingsSection {
                 models.addView(empty);
             }
             for(NotebookAiModel model:selected.values()){
+                divider(models);
                 LinearLayout row=new LinearLayout(activity);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 String detail=account!=null&&!model.efforts.isEmpty()?"Effort · "+NotebookAiModel.effortLabel(model.effort)
@@ -233,6 +236,7 @@ final class NotebookAiSettingsSection {
                 row.addView(remove,new LinearLayout.LayoutParams(dp(44),dp(44)));
                 models.addView(row);
             }
+            if(!selected.isEmpty())divider(models);
             updateControls();
         }
 
@@ -350,7 +354,6 @@ final class NotebookAiSettingsSection {
             ListView list=new ListView(activity);
             list.setBackgroundColor(Color.WHITE);
             list.setCacheColorHint(Color.WHITE);
-            list.setDivider(null);
             list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
             list.setOverScrollMode(View.OVER_SCROLL_NEVER);
             body.addView(list,new LinearLayout.LayoutParams(-1,dp(270)));
@@ -360,7 +363,7 @@ final class NotebookAiSettingsSection {
                 @Override public View getView(int position,View recycled,ViewGroup parent){
                     CheckedTextView row=(CheckedTextView)super.getView(position,recycled,parent);
                     row.setTextColor(Color.BLACK);
-                    NotebookUi.optionRow(row);
+                    row.setBackgroundColor(Color.WHITE);
                     row.setCheckMarkTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
                     return row;
                 }
@@ -566,8 +569,8 @@ final class NotebookAiSettingsSection {
 
     private LinearLayout entry(String name,String detail,Runnable open) {
         LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
-        NotebookUi.buttonFrame(row);
-        row.setPadding(dp(12),0,dp(10),0);
+        row.setBackgroundColor(Color.WHITE);
+        row.setPadding(dp(3),0,dp(4),0);
         LinearLayout text=column();
         TextView title=label(name,16);title.setTypeface(null,Typeface.BOLD);singleLine(title);
         TextView summary=label(detail,12);singleLine(summary);
@@ -596,6 +599,10 @@ final class NotebookAiSettingsSection {
         row.setPadding(0,dp(8),0,0);
         row.addView(value,new LinearLayout.LayoutParams(-1,dp(40)));
         return row;
+    }
+    private void divider(LinearLayout body) {
+        View line=new View(activity);line.setBackgroundColor(Color.BLACK);
+        body.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
     }
     private LinearLayout column(){
         LinearLayout body=new LinearLayout(activity);

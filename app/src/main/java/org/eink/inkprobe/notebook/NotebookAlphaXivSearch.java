@@ -42,7 +42,6 @@ final class NotebookAlphaXivSearch {
         body.addView(bar);
         space(body, gap);
         ListView results = new ListView(host);
-        results.setDivider(null);
         body.addView(results, new LinearLayout.LayoutParams(-1, 0, 1));
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("Search PDF with alphaXiv")
             .setView(body).setNegativeButton("Close", null).create();
@@ -86,8 +85,7 @@ final class NotebookAlphaXivSearch {
                             public View getView(int at, View old, ViewGroup parent) {
                                 Match match = matches.pages.get(at);
                                 LinearLayout line = column(host);
-                                NotebookUi.buttonFrame(line);
-                                line.setPadding(gap, gap, gap, gap);
+                                line.setPadding(0, gap, 0, gap);
                                 TextView page = label(host, "Page " + match.page + "   ›", 15);
                                 page.setTypeface(null, android.graphics.Typeface.BOLD);
                                 line.addView(page);
