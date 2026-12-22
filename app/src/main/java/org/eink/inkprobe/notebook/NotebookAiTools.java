@@ -20,19 +20,6 @@ final class NotebookAiTools {
     NotebookAiTools() { this(url -> (HttpURLConnection)url.openConnection()); }
     NotebookAiTools(NotebookAiClient.Connections connections) { this.connections=connections; }
 
-    String retrieve(boolean search,String query,String key,NotebookAiClient.Cancellation cancel)throws Exception {
-        if(search){
-            String result=format(search(query,key,cancel));
-            if(result.isEmpty())throw new IOException("DeepSeek found no results. Try a different query.");
-            return result;
-        }
-        URI url=new URI(query);
-        if(!("https".equalsIgnoreCase(url.getScheme())||"http".equalsIgnoreCase(url.getScheme()))||url.getHost()==null||url.getUserInfo()!=null)
-            throw new IOException("Enter a complete HTTP or HTTPS page URL.");
-        JSONObject payload=new JSONObject().put("url",query);
-        JSONObject data=json(post("fetch",key,"application/json",bytes(payload.toString()),cancel,2*1024*1024));
-        return data.getString("title")+"\n"+query+"\n"+excerpt(data.getString("content"),20000);
-    }
     List<SearchResult> search(String query,String key,NotebookAiClient.Cancellation cancel)throws IOException {
         if(query.isEmpty()||query.codePointCount(0,query.length())>128)
             throw new IOException("Enter a search query of 1 to 128 characters.");

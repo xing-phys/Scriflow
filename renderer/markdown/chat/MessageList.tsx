@@ -98,7 +98,7 @@ function UserMessage({ turn, index, session, dispatch, switcher }: MessageProps)
     {turn.files.length > 0 && <div className="message-files">
       {turn.files.map(file => <figure key={file.id}>
         {file.image && <img alt={file.name} src={`chat-attachment/${file.id}.png`} />}
-        <figcaption>{!file.image && <span className="pdf-mark">PDF</span>}{file.name}</figcaption>
+        <figcaption>{!file.image && <span className="pdf-mark">{file.document ? 'File' : 'PDF'}</span>}{file.name}</figcaption>
       </figure>)}
     </div>}
     {turn.origin && <div className="message-origin">{turn.origin}</div>}

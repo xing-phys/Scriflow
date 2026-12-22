@@ -22,6 +22,24 @@ final class NotebookAiSelection {
         if (figure.byteCount()<=NotebookAiAttachment.MAX_BYTES) return new NotebookAiAttachment("Selected image",figure.png());
         return pack("Selected image",NotebookImages.bitmap(figure));
     }
+    static NotebookAiAttachment file(String name,byte[] data,boolean chatGpt)throws IOException {
+        if(NotebookAiConversation.bytes(name).length>120)throw new IOException("Shorten the filename to 120 bytes or less.");
+        try {
+            if(NotebookAiAttachment.pdf(data)||chatGpt&&NotebookAiAttachment.documentType(name,data)!=null)
+                return new NotebookAiAttachment(name,data);
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(data,0,data.length,options);
+            if(options.outWidth<1||options.outHeight<1)
+                throw new IOException(chatGpt?"Choose a PDF, image, text, DOCX, PPTX or XLSX file.":"Choose a PDF or image.");
+            options.inJustDecodeBounds=false;
+            options.inSampleSize=1;
+            while(Math.max(options.outWidth,options.outHeight)/options.inSampleSize>2048)options.inSampleSize*=2;
+            Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,options);
+            if(bitmap==null)throw new IOException("Could not decode this image.");
+            try{return pack(name,bitmap);}finally{bitmap.recycle();}
+        }catch(IllegalArgumentException error){throw new IOException("Invalid or oversized attachment.");}
+    }
     private static NotebookAiAttachment pack(String name,Bitmap original) throws IOException {
         Bitmap current=original;
         try {

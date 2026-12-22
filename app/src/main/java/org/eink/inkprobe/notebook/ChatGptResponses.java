@@ -58,8 +58,8 @@ final class ChatGptResponses {
             else {
                 JSONArray parts = new JSONArray().put(new JSONObject().put("type","input_text").put("text",message.content));
                 for (NotebookAiAttachment file : message.images) {
-                    if (file.isPdf()) parts.put(new JSONObject().put("type","input_file")
-                        .put("filename",file.name.toLowerCase(Locale.ROOT).endsWith(".pdf") ? file.name : file.name+".pdf")
+                    if (!file.isImage()) parts.put(new JSONObject().put("type","input_file")
+                        .put("filename",file.filename())
                         .put("file_data",file.dataUrl()));
                     else parts.put(new JSONObject().put("type","input_image").put("image_url",file.dataUrl()));
                 }

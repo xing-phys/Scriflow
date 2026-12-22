@@ -8,6 +8,7 @@ export type Attachment = {
   id: number
   name: string
   image: boolean
+  document?: boolean
 }
 
 export type Turn = {
@@ -51,6 +52,7 @@ export type Session = {
   drafting: boolean
   hasCurrentNote: boolean
   onlineTools: boolean
+  nativeFiles: boolean
   toolBusy: boolean
   voice: 'idle' | 'recording' | 'transcribing'
   seconds: number

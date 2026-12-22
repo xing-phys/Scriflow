@@ -211,7 +211,7 @@ final class NotebookAiModel {
         if(thinking.equals("enabled")&&(thinkingRequired||!effort.isEmpty())&&budget<=1024)throw new IOException("This model's output limit is too small for extended thinking. Choose another model.");
         long text=NotebookAiConversation.bytes(NotebookAiClient.SYSTEM).length+32;
         boolean images=false;
-        for(NotebookAiConversation.Message message:messages){text+=NotebookAiConversation.bytes(message.content).length+32;images|=!message.images.isEmpty();}
+        for(NotebookAiConversation.Message message:messages){text+=NotebookAiConversation.bytes(message.content).length+32;for(NotebookAiAttachment file:message.images)images|=!file.isOfficeOrText();}
         if(images&&vision==0)throw new IOException("This model does not support image input. Choose an image-capable model.");
         // UTF-8 bytes are a deliberately conservative text estimate, not an exact tokenizer.
         long allowed=input>0?input:Long.MAX_VALUE;if(context>0)allowed=Math.min(allowed,Math.max(0,(long)context-budget));

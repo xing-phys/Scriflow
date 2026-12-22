@@ -326,7 +326,7 @@ final class NotebookAiClient {
                     if(image.isPdf()&&anthropic)parts.put(new JSONObject().put("type","document").put("title",image.name).put("source",new JSONObject()
                         .put("type","base64").put("media_type","application/pdf").put("data",image.base64())));
                     else if(image.isPdf())parts.put(new JSONObject().put("type","file").put("file",new JSONObject()
-                        .put("filename",image.name+".pdf").put("file_data",image.dataUrl())));
+                        .put("filename",image.filename()).put("file_data",image.dataUrl())));
                     else if (anthropic) parts.put(new JSONObject().put("type","image").put("source",new JSONObject()
                         .put("type","base64").put("media_type","image/png").put("data",image.base64())));
                     else parts.put(new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",image.dataUrl())));
@@ -337,10 +337,17 @@ final class NotebookAiClient {
         }
         return request.put("messages",messages);
     }
+    static boolean nativeFiles(NotebookAiConfig config){
+        return config.provider!=NotebookAiConfig.Provider.DEEPSEEK && (config.specs==null||config.specs.vision!=0
+            ||config.provider==NotebookAiConfig.Provider.CHATGPT);
+    }
     static void validateAttachments(NotebookAiConfig config,List<NotebookAiConversation.Message> history)throws IOException {
+        if(config.provider!=NotebookAiConfig.Provider.CHATGPT)
+            for(NotebookAiConversation.Message message:history)for(NotebookAiAttachment file:message.images)
+                if(file.isOfficeOrText())throw new IOException("This document requires ChatGPT. Switch back to ChatGPT or use a PDF instead.");
         if(!hasPdf(history))return;
         if(config.provider==NotebookAiConfig.Provider.DEEPSEEK)
-            throw new IOException("DeepSeek's chat endpoint does not support whole-notebook PDFs. Choose an image-capable provider that supports PDF input.");
+            throw new IOException("DeepSeek's chat endpoint does not support PDFs. Choose an image-capable provider that supports PDF input.");
         if(config.provider==NotebookAiConfig.Provider.GEMINI) {
             if(!config.endpoint().equals(NotebookAiConfig.Provider.GEMINI.baseUrl+"/chat/completions")||!config.model.matches("[A-Za-z0-9._-]{1,200}"))
                 throw new IOException("Notebook PDFs require the standard Gemini endpoint and a valid Gemini model ID.");

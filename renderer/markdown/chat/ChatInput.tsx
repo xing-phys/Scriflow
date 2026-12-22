@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   IconCloseOutline16, IconDataOutline16, IconGlobeLanguageOutline14,
-  IconLinkOutline14, IconMicOutline16, IconPaperclipOutline16,
+  IconMicOutline16, IconPaperclipOutline16,
   IconRefreshOutline16, IconSendOutline16, IconStopFill16,
 } from './icons'
 import { Evidence } from './MessageList'
@@ -49,7 +49,7 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
       {session.files.length > 0 && <div className="draft-files" aria-label="Attachments">
         {session.files.map(file => <div className="draft-file" key={file.id}>
           {file.image && <img alt="" src={`chat-attachment/${file.id}.png`} />}
-          {!file.image && <span className="pdf-mark" aria-hidden="true">PDF</span>}
+          {!file.image && <span className="pdf-mark" aria-hidden="true">{file.document ? 'File' : 'PDF'}</span>}
           {(!file.image || file.name !== 'Handwriting selection') &&
             <span className="file-name" title={file.name}>{file.name}</span>}
           <button type="button" className="icon-button remove-file" title={`Remove ${file.name}`}
@@ -106,17 +106,16 @@ export function ChatInput({ session, dispatch }: { session: Session; dispatch: D
                 <button type="button" onClick={() => selectAttachment('attach-notebook')}>
                   <IconDataOutline16 />Attach a notebook
                 </button>
-                {session.onlineTools && <>
+                {session.nativeFiles &&
+                  <button type="button" onClick={() => selectAttachment('attach-file')}>
+                    <IconPaperclipOutline16 />Attach a file
+                  </button>
+                }
+                {!session.chatGpt && session.onlineTools &&
                   <button type="button" onClick={() => selectAttachment('read-file')}>
-                    <IconPaperclipOutline16 />Read a file
+                    <IconPaperclipOutline16 />Recognize with DeepSeek
                   </button>
-                  <button type="button" onClick={() => selectAttachment('read-link')}>
-                    <IconLinkOutline14 />Read a link
-                  </button>
-                  <button type="button" onClick={() => selectAttachment('search')}>
-                    <IconGlobeLanguageOutline14 />Add web sources
-                  </button>
-                </>}
+                }
               </div>
             </>}
           </div>

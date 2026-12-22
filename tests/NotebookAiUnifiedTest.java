@@ -30,7 +30,6 @@ public final class NotebookAiUnifiedTest {
             String response;
             switch(url.getPath()){
                 case "/v1/tools/search":response="{\"results\":[{\"title\":\"Paper\",\"url\":\"https://example.org/paper\",\"summary\":\"Evidence\"}]}";break;
-                case "/v1/tools/fetch":response="{\"title\":\"Paper\",\"content\":\"Article body\"}";break;
                 case "/v1/tools/asr":response="{\"text\":\"Draft only\"}";break;
                 case "/v1/tools/tts":response="abcd";break;
                 case "/v1/tools/ocr":response="{\"pages\":[{\"text\":\"Page text\"}]}";break;
@@ -40,15 +39,14 @@ public final class NotebookAiUnifiedTest {
         });
         NotebookAiClient.Cancellation cancel=new NotebookAiClient.Cancellation();
         String key="tool-account";
-        String sources=tools.retrieve(true,"query",key,cancel);
+        String sources=NotebookAiTools.format(tools.search("query",key,cancel));
         check(sources.contains("https://example.org/paper")&&sources.contains("Evidence"),"search retains URL and evidence");
         check(new JSONObject(calls.get(0).body.toString("UTF-8")).getString("query").equals("query"),"search receives only query");
-        check(tools.retrieve(false,"https://example.org/paper",key,cancel).contains("Article body"),"fetch returns page text");
         check(tools.transcribe(new byte[]{1,0,2,0},key,cancel).equals("Draft only"),"transcript returned for editing");
-        check(calls.get(2).body.toString("ISO-8859-1").contains("RIFF"),"ASR receives WAV multipart");
+        check(calls.get(1).body.toString("ISO-8859-1").contains("RIFF"),"ASR receives WAV multipart");
         ByteBuffer audio=ByteBuffer.wrap(tools.speak("answer",key,cancel)).order(ByteOrder.LITTLE_ENDIAN);
         check(audio.getInt(24)==24000&&audio.getInt(40)==4,"read-aloud PCM wrapped as 24 kHz mono");
-        JSONObject speech=posted(calls.get(3));
+        JSONObject speech=posted(calls.get(2));
         check("answer".equals(speech.getString("text"))&&!speech.has("messages")&&!speech.has("input")
             &&!speech.has("instructions")&&!speech.has("model"),"speech receives only the selected reply and playback options");
         check(tools.recognize("page.pdf",new byte[]{1},key,cancel).contains("Page text"),"recognized file pages kept");

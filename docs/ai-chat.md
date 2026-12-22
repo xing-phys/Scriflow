@@ -213,10 +213,17 @@ receives the edited transcript only when you send the message.
 - Tap the microphone to dictate. The composer shows the microphone level and
   elapsed time. Tap the microphone again to insert the transcript at the cursor,
   or tap the cancel icon beside the recording status to discard it.
-- The globe toggles **Web search**. The paperclip menu has **Add web sources**
-  for manual queries, **Read a link** for page excerpts, and **Read a file**
-  for document or image recognition. Open **Sources attached** to review or
-  remove manual results before sending.
+- The globe toggles **Web search**. Paste a URL into the message and ask
+  the model to read it with the globe enabled. Access depends on the model
+  and site. A specific URL may be unavailable.
+- Use **Attach a file** to add images and PDFs for supported models. ChatGPT
+  also accepts DOCX, XLSX, PPTX and UTF-8 TXT, MD, CSV, JSON, TeX and Julia
+  files. The local import limit is 8 MiB per file and 1 MiB for text.
+  Scriflow converts photos to PNG and may shrink them. Files stay in the
+  draft until you send them. Model-specific format limits still apply.
+- Outside ChatGPT, **Recognize with DeepSeek** sends the selected file to
+  DeepSeek for OCR as soon as you choose it. Review or remove the extracted
+  text under **Sources attached** before sending it to the chat model.
 - Use the speaker icon under a reply to read it aloud. Tap the stop icon in the
   same position to end playback.
 
@@ -231,9 +238,8 @@ current reply and any search in progress.
 
 For ChatGPT, the globe enables OpenAI's hosted web search when the model and
 account allow it. It works without a DeepSeek key. Switching provider profiles
-turns the globe off. DeepSeek speech, link reading, file recognition and manual
-source tools remain optional and ask which DeepSeek account to use in a ChatGPT
-chat. Those actions use the selected DeepSeek balance.
+turns the globe off. Only dictation and read aloud use DeepSeek in ChatGPT
+chats. There is no automatic fallback for unsupported files or web search.
 
 Official DeepSeek Flash uses DeepSeek's [server-side search](https://api-docs.deepseek.com/guides/web_tools/).
 **Auto** keeps lightweight search with thinking off. Selecting **Low**,
@@ -243,8 +249,7 @@ sends the model's query to the selected DeepSeek search account and returns
 the results to the model. It runs up to three distinct searches per reply.
 For native DeepSeek search, Scriflow stops the stream if it observes more
 than eight server-side operations. That limit is enforced by the client as
-events arrive. A model or endpoint without tool support can still use
-**Add web sources** manually.
+events arrive. Automatic search requires a model and endpoint with tool support.
 
 DeepSeek bills standalone Search API calls on the selected search account.
 The selected model provider bills reply generation. DeepSeek describes native

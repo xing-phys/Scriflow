@@ -114,7 +114,7 @@ final class NotebookAiChat {
         controls.useGestures(title,resizeBottom,resizeRight);
         tools=new NotebookAiToolActions((NotebookActivity)activity,new NotebookAiToolActions.Host(){
             public boolean chatGpt(){return configuration().provider==NotebookAiConfig.Provider.CHATGPT;}
-            public String draft(){return draftText;}
+            public void attach(NotebookAiAttachment file){session.attach(file);}
             public String sessionId(){return NotebookAiChat.this.sessionId();}
             public void transcript(String text,String origin){
                 int start=Math.min(selectionStart,selectionEnd),end=Math.max(selectionStart,selectionEnd);
@@ -274,7 +274,7 @@ final class NotebookAiChat {
                 .put("evidence",chat.draftEvidence).put("status",text).put("stream",session==null?"":session.streamText)
                 .put("streamEvidence",session==null?"":session.streamEvidence).put("webSearch",session!=null&&session.webSearch!=null)
                 .put("sendMode",sendMode).put("ready",ready()).put("drafting",drafting())
-                .put("hasCurrentNote",hasCurrentNote)
+                .put("hasCurrentNote",hasCurrentNote).put("nativeFiles",NotebookAiClient.nativeFiles(config))
                 .put("onlineTools",tools.available()).put("toolBusy",tools.running()).put("voice",tools.voice())
                 .put("seconds",tools.seconds()).put("levels",new JSONArray(tools.levels())).put("speaking",tools.speaking())
                 .put("textSize",NotebookSettings.aiTextSize(activity)).put("attachmentHeight",NotebookSettings.aiAttachmentHeight(activity));
@@ -344,14 +344,15 @@ final class NotebookAiChat {
                         else tools.chooseWebSearch(session.config,lookup->{session.webSearch=lookup;refresh();});
                     }
                     break;
-                case "search": case "read-link": case "read-file": case "attach-notebook": case "attach-current-note":
+                case "attach-file": case "read-file": case "attach-notebook": case "attach-current-note":
                     if(drafting()&&acceptDraft(command)){
                         saveDraft();hideKeyboard();
                         if(action.equals("attach-notebook")){
                             optionsOpen=true;listener.attachNotebook(this,false);
                         }else if(action.equals("attach-current-note"))listener.attachNotebook(this,true);
-                        else if(action.equals("read-file"))tools.file();
-                        else tools.query(action.equals("search"));
+                        else if(action.equals("read-file"))tools.recognizeFile();
+                        else if(NotebookAiClient.nativeFiles(session.config))
+                            ((NotebookActivity)activity).pickAiDocument(sessionId(),null);
                     }
                     break;
                 case "dictate":

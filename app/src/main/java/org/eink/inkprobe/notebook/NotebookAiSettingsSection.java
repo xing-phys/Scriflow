@@ -33,7 +33,7 @@ final class NotebookAiSettingsSection {
         body.addView(heading,space);
         providers=column();
         body.addView(providers,new LinearLayout.LayoutParams(-1,-2));
-        TextView hint=label("Connect ChatGPT to use an eligible plan. A DeepSeek key enables speech, link reading and file recognition. Tap a provider to manage its connection and models.",13);
+        TextView hint=label("Connect ChatGPT to use an eligible plan. A DeepSeek key enables speech. Other chat providers can also use DeepSeek search and file recognition. Tap a provider to manage its connection and models.",13);
         hint.setPadding(0,dp(10),0,dp(12));
         body.addView(hint);
         showProviders();

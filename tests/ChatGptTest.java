@@ -298,10 +298,17 @@ public final class ChatGptTest {
     }
 
     private static void testReply(NotebookAiConfig config, NotebookAiClient client, Server server)throws Exception {
-        NotebookAiConversation chat=new NotebookAiConversation()
+        NotebookAiConversation original=new NotebookAiConversation()
             .attach(new NotebookAiAttachment("ink",new byte[]{(byte)137,80,78,71,13,10,26,10}))
             .attach(new NotebookAiAttachment("Note",bytes("%PDF-1.4\ncontent\n%%EOF")))
+            .attach(new NotebookAiAttachment("notes.md",bytes("abc")))
             .question("Check this").answer("Earlier").question("Discuss");
+        NotebookAiConversation chat=NotebookAiConversation.fromSnapshot(NotebookAiConversation.snapshot(original));
+        check(NotebookAiClient.nativeFiles(config),"local file picker needs no DeepSeek account");
+        try{
+            NotebookAiClient.validateAttachments(new NotebookAiConfig(NotebookAiConfig.Provider.DEEPSEEK,"https://api.deepseek.com","flash","key"),chat.messages);
+            throw new AssertionError("document routed to unsupported provider");
+        }catch(IOException expected){check(expected.getMessage().contains("ChatGPT"),"block incompatible documents");}
         String query="data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"web_search_call\",\"id\":\"s1\","
             +"\"action\":{\"query\":\"diffusion\"}}}\n\n";
         String source="data: {\"type\":\"response.output_text.annotation.added\","
@@ -325,6 +332,8 @@ public final class ChatGptTest {
         check(parts.getJSONObject(1).getString("image_url").startsWith("data:image/png;base64,")
             &&parts.getJSONObject(2).getString("file_data").startsWith("data:application/pdf;base64,")
             &&parts.getJSONObject(2).getString("filename").equals("Note.pdf"),"inline image and notebook PDF");
+        check(parts.getJSONObject(3).getString("filename").equals("notes.md")
+            &&parts.getJSONObject(3).getString("file_data").equals("data:text/markdown;base64,YWJj"),"native document survives reload");
         check(!ChatGptResponses.request(config,chat.messages,false).has("tools"),"no search by default");
         server.answer=DELTA+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"TEST-SECRET\"}}}\n\n";
         try{client.stream(config,chat.messages,new Cancellation(),progress::add);throw new AssertionError("accepted failed stream");}

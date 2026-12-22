@@ -6,7 +6,6 @@ import android.database.Cursor;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.provider.OpenableColumns;
-import android.widget.EditText;
 import android.widget.Toast;
 import java.io.*;
 import java.nio.file.Files;
@@ -17,7 +16,7 @@ import java.util.function.Consumer;
 final class NotebookAiToolActions {
     interface Host {
         boolean chatGpt();
-        String draft();
+        void attach(NotebookAiAttachment file);
         void transcript(String text,String service);
         void evidence(String text);
         void spoken(int index,String service);
@@ -58,6 +57,7 @@ final class NotebookAiToolActions {
         List<NotebookAiSettings.Profile> profiles=new ArrayList<>();
         for(NotebookAiSettings.Profile p:NotebookAiSettings.profiles(activity))if(NotebookAiSettings.fullAiAvailable(activity,p))profiles.add(p);
         boolean chatGpt=host.chatGpt(),speech=chatGpt&&speechData!=null;
+        if(chatGpt&&!speech)return;
         if(profiles.isEmpty()){
             if(!speech){notice("Save an official DeepSeek key in Settings → AI providers.");return;}
             show(new AlertDialog.Builder(activity).setTitle("Set up DeepSeek speech")
@@ -101,31 +101,38 @@ final class NotebookAiToolActions {
             }
         };
     }
-    void query(boolean search){
-        select(p->{
-            EditText field=new NotebookEditText(activity);field.setText(host.draft());field.selectAll();field.setSingleLine(true);
-            field.setHint(search?"Search terms":"https://…");
-            show(new AlertDialog.Builder(activity).setTitle(search?"Search the web":"Read a link").setView(field)
-                .setPositiveButton("Add sources",(d,w)->{
-                    String query=field.getText().toString().trim();if(query.isEmpty())return;
-                    run(p,search?"Searching…":"Reading link…",(key,cancel)->client.retrieve(search,query,key,cancel),
-                        text->host.evidence((search?"Web search":"Link reading")+" · DeepSeek · "+p.name+"\n"+query+"\n"+text));
-                }).setNegativeButton("Cancel",null));
-        });
+    void recognizeFile(){
+        if(!host.chatGpt())select(p->activity.pickAiDocument(host.sessionId(),p.id));
     }
-    void file(){select(p->activity.pickAiDocument(host.sessionId(),p.id));}
+    // A null profile always means local import. Never redirect a picker result to another service.
     void file(String profileId,Uri uri){
-        NotebookAiSettings.Profile p=NotebookAiSettings.profile(activity,profileId);
-        run(p,"Reading document…",(key,cancel)->{
-            String name="document";try(Cursor c=activity.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                if(c!=null&&c.moveToFirst())name=NotebookDownloadName.clean(c.getString(0));
-            }
-            try(InputStream in=activity.getContentResolver().openInputStream(uri)){
-                if(in==null)throw new IOException("Could not open this file.");
-                byte[] data=NotebookAiTools.read(in,16*1024*1024,cancel);
+        if(profileId==null){
+            boolean chatGpt=host.chatGpt();
+            runLocal("Attaching file…",cancel->{
+                String name=fileName(uri);
+                byte[] data=readFile(uri,NotebookAiAttachment.MAX_PDF_BYTES,cancel);
+                return NotebookAiSelection.file(name,data,chatGpt);
+            },host::attach);
+        }else if(!host.chatGpt()){
+            NotebookAiSettings.Profile p=NotebookAiSettings.profile(activity,profileId);
+            run(p,"Reading with DeepSeek…",(key,cancel)->{
+                String name=fileName(uri);
+                byte[] data=readFile(uri,16*1024*1024,cancel);
                 return "File reading · DeepSeek · "+p.name+"\n"+name+"\n"+client.recognize(name,data,key,cancel);
-            }
-        },host::evidence);
+            },host::evidence);
+        }
+    }
+    private String fileName(Uri uri){
+        try(Cursor c=activity.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c!=null&&c.moveToFirst())return NotebookDownloadName.clean(c.getString(0));
+        }
+        return "document";
+    }
+    private byte[] readFile(Uri uri,int limit,NotebookAiClient.Cancellation cancel)throws IOException{
+        try(InputStream in=activity.getContentResolver().openInputStream(uri)){
+            if(in==null)throw new IOException("Could not open this file.");
+            return NotebookAiTools.read(in,limit,cancel);
+        }
     }
     void dictate(){
         if(recording!=null){finishRecording();return;}
@@ -207,20 +214,26 @@ final class NotebookAiToolActions {
     private <T> void run(NotebookAiSettings.Profile p,String message,Work<T> work,Consumer<T> done){
         if(closed||request!=null)return;
         if(!NotebookAiSettings.fullAiAvailable(activity,p)){cancel();notice("Save an official DeepSeek key in AI settings.");return;}
+        runLocal(message,task->{
+            if(!NotebookAiSettings.fullAiAvailable(activity,p))throw new IOException("The DeepSeek account changed. Choose it again.");
+            return work.execute(NotebookAiSettings.apiKey(activity,p),task);
+        },done);
+    }
+    interface LocalWork<T>{T execute(NotebookAiClient.Cancellation cancel)throws Exception;}
+    private <T> void runLocal(String message,LocalWork<T> work,Consumer<T> done){
+        if(closed||request!=null)return;
         NotebookAiClient.Cancellation task=new NotebookAiClient.Cancellation();request=task;status=message;host.changed();
         new Thread(()->{
             try{
                 task.check();
-                if(!NotebookAiSettings.fullAiAvailable(activity,p))throw new IOException("The DeepSeek account changed. Choose it again.");
-                String key=NotebookAiSettings.apiKey(activity,p);
-                T result=work.execute(key,task);
+                T result=work.execute(task);
                 activity.runOnUiThread(()->{
                     if(request!=task)return;request=null;status="";transcribing=false;
                     try{done.accept(result);}catch(IllegalArgumentException e){notice(e.getMessage());}
                     host.changed();
                 });
             }catch(Exception e){
-                activity.runOnUiThread(()->{if(request==task){cancel();notice(e instanceof IOException?e.getMessage():"Could not complete the DeepSeek tool request.");}});
+                activity.runOnUiThread(()->{if(request==task){cancel();notice(e instanceof IOException?e.getMessage():"Could not complete the chat action.");}});
             }
         },"ai-chat-tool").start();
     }

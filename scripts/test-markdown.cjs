@@ -313,8 +313,9 @@ $$e^{i\pi}+1=0$$`);
     await page.waitForSelector('.search-toggle[aria-pressed="true"]');
     await checkSelectedIcon('.search-toggle:focus');
     await page.click(selector('Add attachments'));
-    await page.click('.attachment-options button:nth-of-type(4)');
-    await sent('search');
+    assert.deepEqual(await page.$$eval('.attachment-options button',buttons=>buttons.map(b=>b.textContent)),
+      ['Attach a notebook','Recognize with DeepSeek']);
+    await page.click('.dismiss-menu');
     await show('chat-web-search-active', {status:'Searching the web…', streamEvidence:'Search queries\nCurrent events'});
     await page.waitForFunction(() => document.querySelector('.assistant summary')?.textContent === 'Web search activity');
     assert.equal(await page.$eval('.composer', el => getComputedStyle(el).boxShadow),'none');
@@ -453,7 +454,7 @@ $$e^{i\pi}+1=0$$`);
     assert(await page.$('.model-popup[aria-label="Model"]'),'Models without effort open the model list directly');
     await page.touchscreen.tap(2,15);
     await sent('close-models',{modelRevision:4});
-    await show('chatgpt', {chatGpt:true,planActive:true,provider:'ChatGPT',model:'GPT-6.3 Astra',webSearch:false,
+    await show('chatgpt', {chatGpt:true,nativeFiles:true,planActive:true,provider:'ChatGPT',model:'GPT-6.3 Astra',webSearch:false,
       effort:{levels:['Auto','Low','Medium','High','Extra High','Max','Ultra'],selected:5},modelRevision:5});
     await page.waitForSelector(selector('ChatGPT web search'));
     assert(await page.$(selector('Choose model, GPT-6.3 Astra, ChatGPT, reasoning effort Max')));
@@ -464,9 +465,13 @@ $$e^{i\pi}+1=0$$`);
     await sent('dictate', {revision:2});
     await page.click(selector('Add attachments'));
     await page.waitForSelector('.attachment-options');
-    assert.equal(await page.$$eval('.attachment-options button', buttons=>buttons.length),1,
-      'Speech setup does not enable unrelated tools without a key');
-    await page.click('.dismiss-menu');
+    const nativeActions = async () => {
+      assert.deepEqual(await page.$$eval('.attachment-options button',buttons=>buttons.map(b=>b.textContent)),
+        ['Attach a notebook','Attach a file']);
+      await page.click('.attachment-options button:nth-of-type(2)');
+      await sent('attach-file');
+    };
+    await nativeActions();
     assert.equal(await page.$('.chatgpt-plan, .voice-provider'),null,'Billing has no permanent composer row');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
       document.querySelector('.composer').offsetHeight<=92));
@@ -484,6 +489,8 @@ $$e^{i\pi}+1=0$$`);
     await show('chatgpt-speech',{onlineTools:true});
     await page.waitForSelector(selector('Dictate with DeepSeek'));
     await page.evaluate(()=>{window.chatActions=[];});
+    await page.click(selector('Add attachments'));
+    await nativeActions();
     await page.click(selector('Dictate with DeepSeek'));
     await sent('dictate',{revision:2});
     await page.click(selector('Read aloud with DeepSeek'));

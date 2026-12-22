@@ -255,7 +255,7 @@ final class NotebookAiConversation {
             int id=reference(in,files.size());
             if(id==files.size()){
                 String name=readText(in);int length=in.readInt();
-                if(length<8||length>NotebookAiAttachment.MAX_PDF_BYTES||length>in.available())throw new IOException("Invalid attachment size");
+                if(length<1||length>NotebookAiAttachment.MAX_PDF_BYTES||length>in.available())throw new IOException("Invalid attachment size");
                 byte[] bytes=new byte[length];in.readFully(bytes);files.add(new NotebookAiAttachment(name,bytes));
             }
             images.add(files.get(id));
@@ -288,8 +288,8 @@ final class NotebookAiConversation {
         boolean branched=!chat.alternatives.isEmpty()||!chat.draftOrigin.isEmpty()||!chat.draftEvidence.isEmpty()
                 ||chat.messages.stream().anyMatch(m->!m.origin.isEmpty()||!m.evidence.isEmpty());
         boolean newFormat=false;int attachmentBytes=0;
-        for(NotebookAiAttachment value:chat.draftImages){newFormat|=value.isPdf();attachmentBytes+=value.byteCount();}
-        for(Message message:chat.messages)for(NotebookAiAttachment value:message.images){newFormat|=value.isPdf();attachmentBytes+=value.byteCount();}
+        for(NotebookAiAttachment value:chat.draftImages){newFormat|=!value.isImage();attachmentBytes+=value.byteCount();}
+        for(Message message:chat.messages)for(NotebookAiAttachment value:message.images){newFormat|=!value.isImage();attachmentBytes+=value.byteCount();}
         newFormat|=attachmentBytes>8*1024*1024;
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         try (DataOutputStream out=new DataOutputStream(body)) {
@@ -339,9 +339,9 @@ final class NotebookAiConversation {
         List<NotebookAiAttachment> images=new ArrayList<>();
         for (int i=0;i<count;i++) {
             String name=readText(in); int length=in.readInt();
-            if (length<8||length>(version==0x53414932?NotebookAiAttachment.MAX_BYTES:NotebookAiAttachment.MAX_PDF_BYTES)) throw new IOException("Invalid AI attachment size");
+            if (length<1||length>(version==0x53414932?NotebookAiAttachment.MAX_BYTES:NotebookAiAttachment.MAX_PDF_BYTES)) throw new IOException("Invalid AI attachment size");
             byte[] data=new byte[length]; in.readFully(data); NotebookAiAttachment value=new NotebookAiAttachment(name,data);
-            if(version==0x53414932&&value.isPdf())throw new IOException("Invalid legacy AI image");images.add(value);
+            if(version==0x53414932&&!value.isImage())throw new IOException("Invalid legacy AI image");images.add(value);
         }
         return images;
     }

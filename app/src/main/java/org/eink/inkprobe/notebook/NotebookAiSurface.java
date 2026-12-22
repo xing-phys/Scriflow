@@ -216,8 +216,8 @@ final class NotebookAiSurface {
         JSONArray result = new JSONArray();
         for (NotebookAiAttachment file : files) {
             int id = fileIds.computeIfAbsent(file, ignored -> ++nextFileId);
-            if (!file.isPdf()) images.put(id, file);
-            result.put(new JSONObject().put("id", id).put("name", file.name).put("image", !file.isPdf()));
+            if (file.isImage()) images.put(id, file);
+            result.put(new JSONObject().put("id", id).put("name", file.name).put("image", file.isImage()).put("document",file.isOfficeOrText()));
         }
         return result;
     }
