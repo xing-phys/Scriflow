@@ -2838,7 +2838,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         String scheme = uri.getScheme();
         boolean web = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
         AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle(web ? "Open link in browser?" : "Open link in another app?")
+            .setTitle(web ? "Open link in Scriflow Browser?" : "Open link in another app?")
             .setMessage(uri.toString())
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Open", (choice, which) -> open[0] = true).create();
@@ -2847,7 +2847,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if (externalLinkMenu == dialog) externalLinkMenu = null;
             if (!active || request != generation || shownError != null) return;
             editing = false; ink.start(); updateControls(); scheduleSaveState();
-            if (open[0]) try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+            if (!open[0]) return;
+            if (web) { NotebookWebLinkActivity.open(this, uri.toString()); return; }
+            try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
             catch (ActivityNotFoundException | SecurityException error) {
                 Toast.makeText(this, "No app is available to open this link", Toast.LENGTH_SHORT).show();
             }

@@ -104,7 +104,7 @@ The ebook reader bundles its parsers, DjVu decoder and browser assets. It strips
 book scripts, embedded frames and forms and blocks network content with both
 content policies and the engine request filter. Book frames receive no native
 port. The trusted reader can read only its selected original and custom font.
-An external HTTPS link asks before opening in Browser. **Dictionary** explicitly
+An external web link asks before opening in Browser. **Dictionary** explicitly
 hands the selected term to the installed Eudic app. See [Books](ebook-reading.md).
 
 ## Browser and saved websites
@@ -280,8 +280,9 @@ Hidden browser sessions suspend media playback and capture-bridge retry timers;
 clocks pause in the background. Explicit HTTP pages are allowed and identified
 as unencrypted. The status bar also shows the
 tablet's time and battery level.
-Following an external PDF link opens another installed app, such as a browser;
-that app handles its network access. Long-pressing a PDF word sends that selected
+Confirmed PDF web links and web links opened from Android use Scriflow Browser
+with its usual cookies and history. Other supported PDF links, such as email
+addresses, open in another installed app. Long-pressing a PDF word sends that selected
 word to the installed Eudic app through its documented floating-window URL
 scheme. Eudic handles its own permissions, storage and any network use. Text
 extraction stays on the tablet; Scriflow does not upload PDFs or run cloud OCR.

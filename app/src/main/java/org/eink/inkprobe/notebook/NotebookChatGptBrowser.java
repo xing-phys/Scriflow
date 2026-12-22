@@ -4,10 +4,9 @@ import android.app.Activity;
 import android.content.*;
 import android.net.Uri;
 import android.os.Bundle;
-import android.widget.Toast;
 import java.io.IOException;
 
-/** Use an external browser, never the notebook WebView or the app's embedded browser. */
+/** Keep authorization outside the app. Account usage is an ordinary website. */
 final class NotebookChatGptBrowser {
     private NotebookChatGptBrowser() { }
     static void open(Activity activity, String url) throws IOException {
@@ -16,14 +15,13 @@ final class NotebookChatGptBrowser {
         Bundle options = new Bundle();
         options.putBinder("android.support.customtabs.extra.SESSION",null);
         intent.putExtras(options);
-        try { activity.startActivity(intent); }
+        try { NotebookWebLinkActivity.outside(activity, intent); }
         catch (ActivityNotFoundException | SecurityException failure) {
             throw new IOException("Install or enable a system browser to open ChatGPT.");
         }
     }
 
     static void usage(Activity activity) {
-        try { open(activity, "https://chatgpt.com/settings/usage"); }
-        catch (IOException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_LONG).show(); }
+        NotebookWebLinkActivity.open(activity, "https://chatgpt.com/settings/usage");
     }
 }

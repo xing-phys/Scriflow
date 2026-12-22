@@ -1,8 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -100,11 +98,7 @@ final class NotebookAiSurface {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (request.isForMainFrame() && request.hasGesture() && safeSource(uri)) {
-                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-                    catch (ActivityNotFoundException ignored) {
-                        android.widget.Toast.makeText(activity, "No browser is available for this source.",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                    }
+                    NotebookWebLinkActivity.open(activity, uri.toString());
                 }
                 return true;
             }

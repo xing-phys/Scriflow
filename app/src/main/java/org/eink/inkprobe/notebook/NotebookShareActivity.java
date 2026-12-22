@@ -415,7 +415,7 @@ public final class NotebookShareActivity extends NotebookDisplayActivity {
 
     private void open(NotebookShareServer.Item item) {
         if (item.url != null) {
-            startActivity(new Intent(this, NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.INITIAL_URL, item.url));
+            NotebookWebLinkActivity.open(this, item.url);
             overridePendingTransition(0, 0);
             return;
         }

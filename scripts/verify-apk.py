@@ -28,6 +28,7 @@ HOME = PACKAGE + '.notebook.NotebookDesktopActivity'
 FLOATING_SERVICE = PACKAGE + '.notebook.NotebookDesktopFloatingService'
 PDF_IMPORT = PACKAGE + '.notebook.NotebookPdfImportActivity'
 EBOOK_IMPORT = PACKAGE + '.notebook.NotebookEbookImportActivity'
+WEB_LINK = PACKAGE + '.notebook.NotebookWebLinkActivity'
 NOTEBOOK_SCREENS = {PACKAGE + '.notebook.' + name for name in (
     'NotebookLibraryActivity', 'NotebookDesktopActivity', 'NotebookDeskClockActivity', 'NotebookActivity',
     'NotebookAiActivity', 'NotebookSettingsActivity',
@@ -338,8 +339,22 @@ def verify_manifest(manifest, badging, variant, version):
                 child.tag == 'intent-filter' for child in component.children)
             if bool(component.attributes.get('android:exported', default_exported)):
                 exported.add(component_name(component))
-        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT, FLOATING_SERVICE},
+        require(exported == {LAUNCHER, HOME, PDF_IMPORT, EBOOK_IMPORT, WEB_LINK, FLOATING_SERVICE},
                 f'Release APK exports unexpected components: {sorted(exported)}.')
+    web = next((item for item in components if component_name(item) == WEB_LINK), None)
+    require(web is not None and web.tag == 'activity' and web.attributes.get('android:exported'),
+            'Missing the web link entry point.')
+    filters = [child for child in web.children if child.tag == 'intent-filter']
+    require(len(filters) == 1, 'Expected one HTTP(S) intent filter.')
+    children = filters[0].children
+    require({child.attributes.get('android:name') for child in children if child.tag == 'action'}
+            == {'android.intent.action.VIEW'}
+            and {child.attributes.get('android:name') for child in children if child.tag == 'category'}
+            == {'android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'}
+            and {child.attributes.get('android:scheme') for child in children if child.tag == 'data'}
+            == {'http', 'https'}
+            and all(set(child.attributes) == {'android:scheme'} for child in children if child.tag == 'data'),
+            'Expected unrestricted hosts for HTTP(S) web links only.')
     ebook_import = next(component for component in components if component_name(component) == EBOOK_IMPORT)
     ebook_types = {'application/epub+zip', 'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook',
                    'application/x-fictionbook+xml', 'image/vnd.djvu', 'image/x-djvu',

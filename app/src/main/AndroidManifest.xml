@@ -56,6 +56,17 @@
         <activity android:name=".notebook.NotebookAlphaXivActivity" android:exported="false" android:screenOrientation="behind"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:taskAffinity="${applicationId}.alphaxiv" />
+        <!-- Only the URL dispatcher accepts external intents. Browser state and extras stay private. -->
+        <activity android:name=".notebook.NotebookWebLinkActivity" android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay" android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
         <!-- Resize the browser and existing note surfaces without restarting live web documents. -->
         <activity android:name=".notebook.NotebookBrowserActivity" android:exported="false" android:screenOrientation="behind" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:taskAffinity="${applicationId}.browser" />

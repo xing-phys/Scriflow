@@ -700,7 +700,7 @@ public final class NotebookAlphaXivActivity extends NotebookDisplayActivity {
 
     void browse(String url) {
         if (locked()) return;
-        startActivity(new Intent(this, NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.INITIAL_URL, url));
+        NotebookWebLinkActivity.open(this, url);
         overridePendingTransition(0, 0);
     }
 

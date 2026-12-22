@@ -218,6 +218,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         else {
             String url = state == null ? (clearedRestore ? null : getIntent().getStringExtra(INITIAL_URL)) : restoreTab ? tabs.current().url : null;
             if (NotebookBrowserAddress.isWebUrl(url) && (state == null || !state.getBoolean("home", false))) {
+                if (state == null && !tabs.current().home) tabs.startHome();
                 home = false; tabs.current().home = false; tabs.current().url = url; createWebView();
                 Bundle history = restoreTab && url.equals(state.getString("currentUrl")) ? state.getBundle("browserHistory") : null;
                 if (web != null && history != null && web.restoreState(history) != null) {
@@ -959,7 +960,10 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 else if (at == 7) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Share website"));
                 else if (at == 9) startActivity(new Intent(this, NotebookShareActivity.class).putExtra(NotebookShareActivity.LINK_DRAFT, url)
                     .putExtra(NotebookShareActivity.LINK_TITLE, offline && savedPage != null ? savedPage.title : web == null ? "" : web.getTitle()));
-                else try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (android.content.ActivityNotFoundException error) { message("Open website", "No other browser is installed."); }
+                else try {
+                    NotebookWebLinkActivity.outside(this, new Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        .addCategory(Intent.CATEGORY_BROWSABLE));
+                } catch (android.content.ActivityNotFoundException error) { message("Open website", "No other browser is installed."); }
             }
         }).create(); NotebookUi.show(shownDialog);
     }

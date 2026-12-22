@@ -199,9 +199,9 @@ public class NotebookEbookActivity extends NotebookActivity {
         catch(ActivityNotFoundException missing){problem("Install Eudic and enable its floating dictionary to look up selected text.");}
     }
     private void externalLink(String url) {
-        Uri uri=Uri.parse(url);if(!"https".equals(uri.getScheme())){problem("Only HTTPS links can open in Browser.");return;}
+        if(!NotebookBrowserAddress.isWebUrl(url)){problem("Only web links can open in Browser.");return;}
         dialog=new AlertDialog.Builder(this).setTitle("Open link in Browser?").setMessage(url).setNegativeButton("Cancel",null)
-            .setPositiveButton("Open",(d,n)->startActivity(new Intent(this,NotebookBrowserActivity.class).putExtra(NotebookBrowserActivity.INITIAL_URL,url))).create();NotebookUi.show(dialog);
+            .setPositiveButton("Open",(d,n)->NotebookWebLinkActivity.open(this,url)).create();NotebookUi.show(dialog);
     }
     private void launchNote() { if(!resumed||isDestroyed())return;status.setVisibility(View.GONE);startActivity(new Intent(this,NotebookActivity.class));overridePendingTransition(0,0); }
     private void pickFont() {
