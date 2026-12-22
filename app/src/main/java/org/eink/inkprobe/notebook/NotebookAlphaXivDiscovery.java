@@ -116,7 +116,7 @@ final class NotebookAlphaXivDiscovery {
     void researchers(LinearLayout body) {
         NotebookAlphaXivUi ui = host.ui;
         LinearLayout modes = row(host);
-        modes.addView(host.heading("Researchers", 21), new LinearLayout.LayoutParams(0, -2, 1));
+        modes.addView(host.heading("Researchers", 16), new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout group = ui.switcher();
         ui.option(group, "Find", !following, () -> switchTo(false));
         ui.option(group, "Following", following, () -> switchTo(true));
@@ -166,14 +166,14 @@ final class NotebookAlphaXivDiscovery {
         if (names.isEmpty()) return;
         LinearLayout card = ui.card();
         LinearLayout title = ui.row();
-        title.addView(host.heading("Researchers", 17), new LinearLayout.LayoutParams(0, -2, 1));
+        title.addView(host.heading("Researchers", 16), new LinearLayout.LayoutParams(0, -2, 1));
         title.addView(ui.action(Icon.NEXT, "Find researchers", () -> host.select(Tab.RESEARCHERS, false)));
         card.addView(title);
         for (String name : names) {
             LinearLayout row = ui.row();
             row.setPadding(0, ui.dp(8), 0, ui.dp(8));
             row.addView(avatar(name, 34));
-            TextView author = ui.text(name, 15);
+            TextView author = ui.text(name, 14);
             author.setTypeface(NotebookAlphaXivUi.MEDIUM);
             author.setMaxLines(2);
             author.setEllipsize(TextUtils.TruncateAt.END);
@@ -223,11 +223,11 @@ final class NotebookAlphaXivDiscovery {
             public View getView(int at, View recycled, ViewGroup parent) {
                 Person person = list.get(at);
                 LinearLayout line = row(host), details = column(host);
-                line.setPadding(0, ui.dp(17), 0, ui.dp(17));
-                line.addView(avatar(person.name, 44));
+                line.setPadding(0, ui.dp(9), 0, ui.dp(9));
+                line.addView(avatar(person.name, 36));
                 details.setPadding(ui.dp(14), 0, 0, 0);
-                details.addView(host.heading(person.name, 18));
-                TextView bio = label(host, "@" + person.slug + (person.details.isEmpty() ? "" : "  ·  " + person.details), 15);
+                details.addView(host.heading(person.name, 15));
+                TextView bio = label(host, "@" + person.slug + (person.details.isEmpty() ? "" : "  ·  " + person.details), 13);
                 bio.setMaxLines(4);
                 bio.setEllipsize(TextUtils.TruncateAt.END);
                 details.addView(bio);

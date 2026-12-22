@@ -4,8 +4,8 @@ import android.app.AlertDialog;
 import android.text.InputFilter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import java.util.ArrayList;
-import java.util.List;
+import android.view.View;
+import android.widget.TextView;
 import static org.eink.inkprobe.notebook.NotebookAlphaXiv.*;
 import static org.eink.inkprobe.notebook.NotebookBrowserUi.*;
 import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
@@ -13,6 +13,7 @@ import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
 /** Cloud actions only. Local paper storage is never touched by these operations. */
 final class NotebookAlphaXivLibrary {
     private final NotebookAlphaXivActivity host;
+    private NotebookAlphaXivMenu menu;
 
     NotebookAlphaXivLibrary(NotebookAlphaXivActivity host) { this.host = host; }
 
@@ -22,16 +23,18 @@ final class NotebookAlphaXivLibrary {
         return !type.equalsIgnoreCase("publications") && !type.equalsIgnoreCase("private-papers");
     }
 
-    void buttons(LinearLayout row, Folder folder, Page page) {
+    interface Tools { void add(Icon icon, String label, Runnable action); }
+
+    void buttons(Tools tools, Folder folder, Page page) {
         if (folder == null) {
-            row.addView(host.ui.action(Icon.NEW_FOLDER, "New folder", () -> name(null, false)));
+            tools.add(Icon.NEW_FOLDER, "New folder", () -> name(null, false));
         } else if (editable(folder)) {
-            row.addView(host.ui.action(Icon.NEW_FOLDER, "New subfolder", () -> name(folder, false)));
+            tools.add(Icon.NEW_FOLDER, "New subfolder", () -> name(folder, false));
             if ("custom".equalsIgnoreCase(folder.type)) {
-                row.addView(host.ui.action(Icon.PEN, "Rename folder", () -> name(folder, true)));
-                row.addView(host.ui.action(Icon.DELETE, "Delete folder", () -> host.confirm("Delete folder on alphaXiv?",
+                tools.add(Icon.PEN, "Rename folder", () -> name(folder, true));
+                tools.add(Icon.DELETE, "Delete folder", () -> host.confirm("Delete folder on alphaXiv?",
                     "“" + page.path(folder) + "”, its subfolders and their memberships will be deleted from your account. Papers and downloads will stay intact.",
-                    "Delete folder", () -> host.write((api, key) -> api.deleteFolder(key, folder), host::libraryChanged))));
+                    "Delete folder", () -> host.write((api, key) -> api.deleteFolder(key, folder), host::libraryChanged)));
             }
         }
     }
@@ -61,42 +64,84 @@ final class NotebookAlphaXivLibrary {
         NotebookUi.show(dialog);
     }
 
-    void save(Paper paper, Page library) {
-        if (library != null) choose(paper, null, library);
-        else host.query("Loading folders…", (api, key) -> api.load(key, Tab.LIBRARY),
-            page -> choose(paper, null, page));
+    void dismiss() {
+        if (menu != null) menu.dismiss();
+        menu = null;
+    }
+
+    void bookmark(LinearLayout row, Paper paper) {
+        View button = host.ui.round(Icon.RIBBON, "Manage folders", null);
+        button.setOnClickListener(anchor -> {
+            if (host.locked()) return;
+            if (!host.connected()) { host.connection(); return; }
+            dismiss();
+            NotebookAlphaXivMenu chooser = menu = new NotebookAlphaXivMenu(host.ui, anchor, 264);
+            chooser.heading("Loading folders…");
+            chooser.show();
+            host.loadFolders(page -> {
+                if (chooser.visible()) folders(chooser, paper, page);
+            }, message -> {
+                chooser.dismiss();
+                host.status(message);
+            });
+        });
+        row.addView(button);
+    }
+
+    private void folders(NotebookAlphaXivMenu chooser, Paper paper, Page page) {
+        chooser.clear();
+        boolean partial = false;
+        for (Folder folder : page.folders) if (editable(folder)) {
+            Paper saved = folder.membership(paper);
+            String name = page.path(folder);
+            if (saved == null && folder.truncated) {
+                partial = true;
+                name += "  ?";
+            }
+            TextView row = chooser.item(NotebookAlphaXivShelf.icon(folder), name, saved != null);
+            row.setContentDescription((saved == null ? "Add to " : "Remove from ") + name);
+            row.setOnClickListener(v -> {
+                if (host.locked()) return;
+                row.setText(saved == null ? "Adding…" : "Removing…");
+                host.write((api, key) -> {
+                    if (saved == null) api.membership(key, paper, null, folder);
+                    else api.membership(key, saved, folder, null);
+                }, () -> {
+                    folder.setMember(paper, saved == null);
+                    if (chooser.visible()) folders(chooser, paper, page);
+                }, message -> {
+                    chooser.dismiss();
+                    host.status(message);
+                });
+            });
+        }
+        chooser.option(Icon.NEW_FOLDER, "New folder", false, () -> name(null, false));
+        if (partial) {
+            chooser.heading("?  Partial folder. Older entries may be missing.");
+            chooser.option(Icon.OPEN_FILE, "Full library", false, () -> host.browse(SITE + "/bookmarks"));
+        }
+        chooser.show();
     }
 
     void paperActions(LinearLayout row, Paper paper, Folder folder, Page library) {
-        row.addView(host.ui.round(Icon.RIBBON, "Save to folder", () -> save(paper, library)));
-        if (editable(folder)) {
-            row.addView(host.ui.round(Icon.MOVE_PAGE, "Move to folder", () -> choose(paper, folder, library)));
-            row.addView(host.ui.round(Icon.REMOVE_RIBBON, "Remove from folder", () -> change(paper, folder, null, library)));
-        }
-    }
-
-    private void choose(Paper paper, Folder from, Page library) {
-        if (host.locked()) return;
-        List<Folder> choices = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        for (Folder folder : library.folders) if (editable(folder) && folder != from) {
-            choices.add(folder);
-            names.add(library.path(folder));
-        }
-        if (choices.isEmpty()) { host.status("Create a destination folder in My library first."); return; }
-        host.status("");
-        NotebookUi.show(new AlertDialog.Builder(host).setTitle(from == null ? "Save to folder" : "Move to folder")
-            .setItems(names.toArray(new String[0]), (dialog, at) -> change(paper, from, choices.get(at), library))
-            .setNegativeButton("Cancel", null).create());
-    }
-
-    private void change(Paper paper, Folder from, Folder to, Page library) {
-        String action = from == null ? "Save" : to == null ? "Remove" : "Move";
-        String message = action + " “" + paper.label() + "”"
-            + (from == null ? "" : " from “" + library.path(from) + "”")
-            + (to == null ? "" : " to “" + library.path(to) + "”")
-            + "? This changes your alphaXiv library. Local PDFs and annotations stay on this device.";
-        host.confirm(action + " on alphaXiv?", message, action, () ->
-            host.write((api, key) -> api.membership(key, paper, from, to), host::libraryChanged));
+        bookmark(row, paper);
+        if (!editable(folder)) return;
+        View button = host.ui.round(Icon.MOVE_PAGE, "Move to folder", null);
+        button.setOnClickListener(anchor -> {
+            if (host.locked()) return;
+            if (folder.membership(paper) == null) { host.status("This paper is no longer in this folder."); return; }
+            dismiss();
+            NotebookAlphaXivMenu chooser = menu = new NotebookAlphaXivMenu(host.ui, anchor, 264);
+            chooser.heading("Move from " + library.path(folder));
+            for (Folder to : library.folders) if (editable(to) && to != folder) {
+                chooser.option(NotebookAlphaXivShelf.icon(to), library.path(to), to.membership(paper) != null, () ->
+                    host.confirm("Move on alphaXiv?", "Move “" + paper.label() + "” from “" + library.path(folder)
+                        + "” to “" + library.path(to) + "”?", "Move", () ->
+                        host.write((api, key) -> api.membership(key, paper, folder, to), host::libraryChanged)));
+            }
+            chooser.option(Icon.NEW_FOLDER, "New folder", false, () -> name(null, false));
+            chooser.show();
+        });
+        row.addView(button);
     }
 }

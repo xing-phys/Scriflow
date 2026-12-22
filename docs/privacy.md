@@ -16,8 +16,9 @@ Connecting is optional. Scriflow encrypts your API key using a separate Android 
 sends it only to [alphaXiv’s MCP endpoint](https://www.alphaxiv.org/docs/mcp) over HTTPS.
 The feeds, cloud folders, following list and extracted text are fetched on request. Literature
 and researcher searches send your query and selected options to alphaXiv. PDF search sends the paper ID
-and questions. No local PDF or annotation data is sent by these searches. Folder and following
-actions change your connected account after confirmation. If a connection fails during a change,
+and questions. No local PDF or annotation data is sent by these searches. Tapping a folder in
+the bookmark menu adds or removes the paper on your connected account immediately.
+Folder deletion, moving a paper and following changes require confirmation. If a connection fails during a change,
 check your account before trying again.
 
 Scriflow sends public arXiv IDs from the feeds to the [arXiv API](https://info.arxiv.org/help/api/user-manual.html)

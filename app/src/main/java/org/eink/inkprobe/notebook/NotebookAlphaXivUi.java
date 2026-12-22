@@ -30,8 +30,14 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
         view.setContentDescription(name);
         view.setTooltipText(name);
-        view.setOnClickListener(v -> run.run());
+        if (run != null) view.setOnClickListener(v -> run.run());
         return view;
+    }
+
+    ImageButton menuButton(Icon icon, String name, View.OnClickListener click) {
+        ImageButton button = action(icon, name, null);
+        button.setOnClickListener(click);
+        return button;
     }
 
     ImageButton round(Icon icon, String name, Runnable run) {
@@ -51,9 +57,9 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
     View navigation(Icon icon, String name, boolean expanded, boolean selected, Runnable run) {
         View control;
         if (expanded) {
-            TextView item = text(name, 15);
+            TextView item = text(name, 14);
             item.setTypeface(MEDIUM);
-            NotebookIconDrawable glyph = symbol(icon, 22);
+            NotebookIconDrawable glyph = symbol(icon, 19);
             item.setCompoundDrawablesRelative(glyph, null, null, null);
             item.setCompoundDrawablePadding(dp(10));
             item.setPaddingRelative(dp(13), 0, dp(8), 0);
@@ -68,7 +74,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         control.setSelected(selected);
         if (selected) control.setBackground(pill(true));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(48));
-        size.bottomMargin = dp(7);
+        size.bottomMargin = dp(3);
         control.setLayoutParams(size);
         return control;
     }
@@ -100,7 +106,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
         query.setSaveEnabled(false);
         query.setPadding(0, 0, dp(6), 0);
         query.setHintTextColor(0xff585858);
-        query.setTextSize(16);
+        query.setTextSize(14);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((editor, id, event) -> {
             if (event == null || event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
@@ -122,7 +128,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
     }
 
     TextView muted(String text) {
-        TextView label = text(text, 14);
+        TextView label = text(text, 13);
         label.setTextColor(MUTED);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
@@ -132,7 +138,7 @@ final class NotebookAlphaXivUi extends NotebookDesktopUi {
     @Override LinearLayout card() {
         LinearLayout card = column();
         card.setBackground(surface(Color.WHITE, BORDER, 13));
-        card.setPadding(dp(17), dp(15), dp(17), dp(9));
+        card.setPadding(dp(12), dp(10), dp(12), dp(4));
         return card;
     }
 

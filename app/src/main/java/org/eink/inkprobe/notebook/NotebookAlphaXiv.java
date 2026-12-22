@@ -71,6 +71,7 @@ final class NotebookAlphaXiv {
         }
 
         boolean arxiv() { return !upload && ARXIV.matcher(id).matches(); }
+        String libraryId() { return arxiv() ? id.replaceFirst("v[0-9]+$", "") : id; }
         // Library cards can preview the first edition without querying arXiv for a reading list.
         void libraryPreview() {
             if (arxiv()) thumbnailId = id.matches(".*v[0-9]+") ? id : id + "v1";
@@ -91,7 +92,7 @@ final class NotebookAlphaXiv {
     static final class Folder {
         final String id, parent, name, type;
         final List<Paper> papers;
-        final int total;
+        int total;
         final boolean truncated;
 
         Folder(JSONObject item) throws JSONException {
@@ -105,23 +106,57 @@ final class NotebookAlphaXiv {
             total = item.optInt("paper_count", papers.size());
             truncated = item.optBoolean("papers_truncated") || total > papers.size();
         }
+
+        Paper membership(Paper item) {
+            String id = item.libraryId();
+            for (Paper paper : papers) if (paper.libraryId().equals(id)) return paper;
+            return null;
+        }
+
+        // Apply a confirmed change to the open menu and cached shelf together.
+        void setMember(Paper item, boolean member) {
+            Paper existing = membership(item);
+            if (member && existing == null) {
+                Paper saved = new Paper(item);
+                saved.added = java.time.Instant.now().toString();
+                saved.libraryPreview();
+                papers.add(0, saved);
+                total++;
+            } else if (!member && existing != null) {
+                papers.remove(existing);
+                total = Math.max(papers.size(), total - 1);
+            }
+        }
     }
 
-    /** Sort only by dates that describe the same event across the whole selection. */
+    enum Sort {
+        ADDED("Date added"), TITLE("Title"), PUBLISHED("Published");
+        final String label;
+        Sort(String label) { this.label = label; }
+    }
+
+    static int columns(int widthDp) {
+        return Math.max(1, Math.min(4, (widthDp + 12) / (180 + 12)));
+    }
+
     static final class LibraryPapers {
         final List<Paper> papers;
-        final boolean added;
 
-        LibraryPapers(List<Folder> folders) {
+        LibraryPapers(List<Folder> folders, Sort sort) {
             Map<String, Paper> unique = new LinkedHashMap<>();
             for (Folder folder : folders) for (Paper paper : folder.papers) {
-                Paper previous = unique.get(paper.id);
+                String key = paper.libraryId();
+                Paper previous = unique.get(key);
                 if (previous == null || paper.added.compareTo(previous.added) > 0)
-                    unique.put(paper.id, paper);
+                    unique.put(key, paper);
             }
             papers = new ArrayList<>(unique.values());
-            added = !papers.isEmpty() && papers.stream().allMatch(p -> !p.added.isEmpty());
-            papers.sort((a, b) -> added ? b.added.compareTo(a.added) : b.date.compareTo(a.date));
+            // Missing dates go last in server order. A publication date is never a save date.
+            switch (sort) {
+                case TITLE: papers.sort((a, b) -> a.label().compareToIgnoreCase(b.label())); break;
+                case PUBLISHED: papers.sort((a, b) -> b.date.compareTo(a.date)); break;
+                case ADDED: papers.sort((a, b) -> b.added.compareTo(a.added)); break;
+            }
         }
     }
 

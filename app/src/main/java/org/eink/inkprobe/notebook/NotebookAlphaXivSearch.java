@@ -86,10 +86,10 @@ final class NotebookAlphaXivSearch {
                                 Match match = matches.pages.get(at);
                                 LinearLayout line = column(host);
                                 line.setPadding(0, gap, 0, gap);
-                                TextView page = label(host, "Page " + match.page + "   ›", 17);
+                                TextView page = label(host, "Page " + match.page + "   ›", 15);
                                 page.setTypeface(null, android.graphics.Typeface.BOLD);
                                 line.addView(page);
-                                TextView preview = label(host, match.text, 15);
+                                TextView preview = label(host, match.text, 14);
                                 preview.setMaxLines(5);
                                 preview.setEllipsize(TextUtils.TruncateAt.END);
                                 math.typeset(preview);

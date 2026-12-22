@@ -248,11 +248,28 @@ public final class NotebookAlphaXivTest {
         Folder archive = new Folder(new JSONObject("{\"name\":\"Archive\",\"papers\":["
             + "{\"id\":\"1706.03762v1\",\"added_at\":\"2026-12-17\"},"
             + "{\"id\":\"2501.12345\",\"added_at\":\"2026-12-18\",\"publication_date\":\"2025-01-02\"}]}"));
-        LibraryPapers grid = new LibraryPapers(java.util.Arrays.asList(reading, archive));
-        assert grid.added && grid.papers.size() == 2;
+        LibraryPapers grid = new LibraryPapers(java.util.Arrays.asList(reading, archive), Sort.ADDED);
+        assert grid.papers.size() == 2;
         assert grid.papers.get(0).thumbnailUrl().endsWith("/2501.12345v1.png");
-        grid = new LibraryPapers(java.util.Arrays.asList(reading, archive, saved.folders.get(1)));
-        assert !grid.added && grid.papers.get(0).id.equals("2501.12345");
+        grid = new LibraryPapers(java.util.Arrays.asList(reading, archive, saved.folders.get(1)), Sort.ADDED);
+        assert grid.papers.get(0).id.equals("2501.12345") && grid.papers.get(2) == upload;
+        Folder shelf = new Folder(new JSONObject("{\"name\":\"Tests\",\"papers\":["
+            + "{\"id\":\"1706.03762\",\"title\":\"zeta\",\"added_at\":\"2026-01-03\",\"published\":\"2017-06-10\"},"
+            + "{\"id\":\"2501.12345\",\"title\":\"Beta\",\"added_at\":\"2026-01-02\",\"published\":\"2025-01-04\"},"
+            + "{\"id\":\"2401.12345\",\"title\":\"alpha\"}]}"));
+        for (Sort sort : Sort.values()) {
+            grid = new LibraryPapers(Collections.singletonList(shelf), sort);
+            assert grid.papers.get(0).title.equals(sort == Sort.ADDED ? "zeta" : sort == Sort.TITLE ? "alpha" : "Beta");
+        }
+        Paper version = reading.papers.get(0);
+        assert shelf.membership(version) == shelf.papers.get(0);
+        shelf.setMember(version, false);
+        assert shelf.membership(version) == null && shelf.total == 2 && reading.membership(version) != null;
+        shelf.setMember(version, true);
+        shelf.setMember(version, true);
+        assert shelf.total == 3 && !shelf.membership(version).added.isEmpty() && version.added.isEmpty();
+        assert columns(300) == 1 && columns(400) == 2 && columns(610) == 3;
+        assert columns(798) == 4 && columns(1300) == 4;
         assert upload.thumbnailUrl().isEmpty();
         Reply text = event(8, "Extracted paper");
         assert client.read("fake-key", upload).equals("Extracted paper");

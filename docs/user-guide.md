@@ -51,16 +51,20 @@ These searches use alphaXiv's service and may count against your account quota.
 
 ### Manage your account
 
-Open **My library** to browse shelves and folders alongside a two-column paper grid.
-The Library overview shows each paper once. Tap the panel icon beside the title to hide or
-show navigation, or to choose a folder on narrow screens. **Recently added** uses save dates
-when available for every paper. Otherwise **Papers** sorts by publication date. A preview
+Open **My library** to browse shelves and folders. The overview shows each paper once.
+Tap the panel icon beside the title to hide or show navigation, or to choose a folder on
+narrow screens. The grid fits up to four cards per row. Use the sliders beside the title
+to switch to a list or sort by **Date added** (the default), **Title** or **Published**.
+Dates run newest first. Entries with no date for that sort follow in the order supplied
+by alphaXiv. Scriflow remembers the view and sort across folders. A preview
 may show the first version when alphaXiv supplies an unversioned ID. Downloaded papers
 use their local first page.
 
 Use the folder controls to create folders and subfolders, rename custom folders or delete them with
-their nested folders and memberships. Tap the bookmark icon on a paper to save it to another folder.
-Open it from a folder to move it or remove that membership with the minus bookmark. Cloud changes leave
+their nested folders and memberships. Tap the bookmark on a paper to see its folders.
+Tap a row to add the paper or a checked row to remove it. Each tap updates your account.
+You can change several folders before tapping outside to close the menu. A **?** means
+the folder listing is incomplete. Open a paper from a folder to move it. Cloud changes leave
 downloads alone. The [alphaXiv MCP service](https://www.alphaxiv.org/docs/mcp) lists the 50 most
 recently published papers in each folder. **Full library** opens the website for older entries.
 
