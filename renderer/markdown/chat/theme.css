@@ -172,7 +172,8 @@
   min-height: 34px;
   max-width: 100%;
   padding: 0 6px;
-  border: 0;
+  border: 1px solid var(--ink);
+  border-radius: 7px;
   background: transparent;
   white-space: nowrap;
   font-size: 13px;
@@ -207,28 +208,18 @@
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% - 12px);
+  margin: 3px 6px;
   min-height: 42px;
   padding: 8px 16px;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 7px;
+  background: var(--surface);
   text-align: start;
 }
 .model-popup button span { min-width: 0; overflow-wrap: anywhere; }
 .model-popup small { display: block; margin-top: 3px; font-size: 13px; color: #555; }
-.model-popup .model-row {
-  position: relative;
-  margin-top: 5px;
-  padding-top: 13px;
-}
-.model-row::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 16px;
-  right: 16px;
-  border-top: 1px solid var(--ink);
-}
 .model-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-popup .picker-back { justify-content: flex-start; }
 .picker-back svg { transform: rotate(180deg); }
@@ -289,11 +280,13 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% - 12px);
+  margin: 3px 6px;
   padding: 6px 8px;
-  border: 0;
+  border: 1px solid var(--ink);
   border-radius: 6px;
-  background: transparent;
+  background: var(--surface);
   text-align: start;
   overflow-wrap: anywhere;
 }

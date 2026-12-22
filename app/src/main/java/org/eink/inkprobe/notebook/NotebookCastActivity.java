@@ -69,7 +69,7 @@ public final class NotebookCastActivity extends NotebookDisplayActivity {
         password.setSaveEnabled(false); password.setContentDescription("Cast password");
         password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         passwordControls.addView(password, new LinearLayout.LayoutParams(-1, dp(52)));
-        CheckBox show = new CheckBox(this); show.setText("Show password"); show.setTextColor(Color.BLACK);
+        CheckBox show = new CheckBox(this); NotebookUi.optionRow(show); show.setText("Show password"); show.setTextColor(Color.BLACK);
         show.setOnCheckedChangeListener((button, checked) -> {
             password.setTransformationMethod(checked ? null : PasswordTransformationMethod.getInstance()); password.setSelection(password.length());
         }); passwordControls.addView(show);

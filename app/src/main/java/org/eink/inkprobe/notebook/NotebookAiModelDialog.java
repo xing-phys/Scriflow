@@ -62,7 +62,7 @@ final class NotebookAiModelDialog {
         field.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_FULLSCREEN);field.setSaveEnabled(false);field.setContentDescription(name);body.addView(field,new LinearLayout.LayoutParams(-1,dp(40)));return field;
     }
     private Spinner spinner(String name){body.addView(label(name,12));Spinner spinner=new Spinner(activity);spinner.setContentDescription(name);spinner.setPopupBackgroundDrawable(NotebookUi.border(activity.getResources().getDisplayMetrics().density));body.addView(spinner,new LinearLayout.LayoutParams(-1,dp(40)));return spinner;}
-    private void setChoices(Spinner spinner,List<String> values){ArrayAdapter<String> adapter=new ArrayAdapter<>(activity,android.R.layout.simple_spinner_item,values);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(adapter);}
+    private void setChoices(Spinner spinner,List<String> values){NotebookUi.spinnerOptions(spinner, values);}
     private TextView label(String text,int size){TextView view=new TextView(activity);view.setText(text);view.setTextSize(size);view.setTextColor(Color.BLACK);view.setGravity(Gravity.CENTER_VERTICAL);return view;}
     private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
 }

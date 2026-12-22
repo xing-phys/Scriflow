@@ -587,7 +587,6 @@ final class NotebookAiChat {
     }
     private NotebookButton headerButton(String label,Runnable action){
         NotebookButton button=new NotebookButton(activity);
-        button.setBackgroundColor(Color.WHITE);
         button.setText(label);
         button.setTextSize(14);
         button.setSingleLine();

@@ -14,6 +14,7 @@ public class NotebookButton extends Button {
         // Do not inherit the theme's animated Material button background.
         super(context, null, 0);
         makeStatic(this);
+        NotebookUi.buttonFrame(this);
         setAllCaps(false);
         setMinWidth(0); setMinimumWidth(0);
         setMinHeight(0); setMinimumHeight(0);

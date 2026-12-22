@@ -31,7 +31,6 @@ import android.widget.TextView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
-import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.Toast;
@@ -2384,6 +2383,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); number.setContentDescription("Destination page number");
         NotebookButton minus = new NotebookButton(this); minus.setText("−"); minus.setTextSize(20);
         NotebookButton plus = new NotebookButton(this); plus.setText("+"); plus.setTextSize(20);
+        minus.setGravity(Gravity.CENTER); plus.setGravity(Gravity.CENTER);
+        minus.setContentDescription("Previous page"); plus.setContentDescription("Next page");
         minus.setOnClickListener(v -> {
             try { number.setText(String.valueOf(Math.max(1, Integer.parseInt(number.getText().toString()) - 1))); }
             catch (NumberFormatException error) { number.setText("1"); }
@@ -2951,12 +2952,14 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 NotebookOutline.Entry entry = entries.get(index);
                 LinearLayout row = new LinearLayout(NotebookActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(Math.min(8, entry.depth) * 16), 0, dp(8), 0);
+                NotebookUi.buttonFrame(row);
+                row.setPadding(dp(4 + Math.min(8, entry.depth) * 16), 0, dp(8), 0);
                 TextView disclosure = new TextView(NotebookActivity.this);
                 boolean children = NotebookOutlineTree.hasChildren(entries, index);
                 disclosure.setText(children ? (collapsed.contains(entry.id) ? "▸" : "▾") : "");
                 disclosure.setTextSize(20); disclosure.setTextColor(Color.BLACK); disclosure.setGravity(Gravity.CENTER);
                 if (children) {
+                    NotebookUi.buttonFrame(disclosure);
                     disclosure.setContentDescription((collapsed.contains(entry.id) ? "Expand " : "Collapse ") + entry.title);
                     disclosure.setOnClickListener(v -> {
                         if (!collapsed.add(entry.id)) collapsed.remove(entry.id);
@@ -2974,7 +2977,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             }
         };
         ListView list = new ListView(this);
-        list.setAdapter(adapter); list.setSelector(android.R.color.transparent);
+        list.setAdapter(adapter); list.setDivider(null); list.setSelector(android.R.color.transparent);
         list.setContentDescription("Note outline; tap a heading to jump, hold to edit");
         TextView hint = new TextView(this);
         hint.setText("Tap a heading to jump. Hold to edit or reorder. Add heading marks the current view.");
@@ -3079,8 +3082,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         Spinner depth = new Spinner(this);
         String[] levels = new String[NotebookOutline.MAX_DEPTH + 1];
         for (int i = 0; i < levels.length; i++) levels[i] = "Level " + (i + 1);
-        ArrayAdapter<String> depths = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, levels);
-        depths.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); depth.setAdapter(depths);
+        NotebookUi.spinnerOptions(depth, java.util.Arrays.asList(levels));
         depth.setSelection(entry == null ? 0 : entry.depth); fields.addView(depth);
         AlertDialog editor = new AlertDialog.Builder(this).setTitle(entry == null ? "Add heading" : "Edit heading")
             .setView(fields).setNegativeButton("Cancel", null).setPositiveButton("Save", null)

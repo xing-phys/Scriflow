@@ -416,7 +416,6 @@ final class NotebookPageOverview extends Dialog {
 
     private NotebookIconButton icon(NotebookIconDrawable.Icon icon, String label, Runnable run) {
         NotebookIconButton button = new NotebookIconButton(getContext(), icon, label);
-        button.setCircleVisible(false);
         button.setTooltipText(label);
         button.setOnClickListener(view -> run.run());
         return button;

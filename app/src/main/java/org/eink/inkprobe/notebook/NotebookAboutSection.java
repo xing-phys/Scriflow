@@ -52,9 +52,11 @@ final class NotebookAboutSection {
         progress = new NotebookProgressLine(activity);
         card.addView(progress, new LinearLayout.LayoutParams(-1, dp(4)));
         previews=new CheckBox(activity);previews.setText("Include preview releases");previews.setTextSize(14);previews.setTextColor(Color.BLACK);
+        NotebookUi.optionRow(previews);
         previews.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));previews.setChecked(updates.includePreviews());
         previews.setOnCheckedChangeListener((button,checked)->updates.includePreviews(checked));card.addView(previews);
         CheckBox autoDelete=new CheckBox(activity);autoDelete.setText("Delete installer after a successful update");autoDelete.setTextSize(14);autoDelete.setTextColor(Color.BLACK);
+        NotebookUi.optionRow(autoDelete);
         autoDelete.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));autoDelete.setChecked(updates.autoDelete());
         autoDelete.setOnCheckedChangeListener((button,checked)->updates.autoDelete(checked));card.addView(autoDelete);
         remove = button("Remove saved installers…", NotebookIconDrawable.Icon.DELETE, this::confirmRemove);

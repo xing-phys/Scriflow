@@ -240,9 +240,9 @@ public final class NotebookAiHomeActivity extends NotebookDisplayActivity {
 
     private void render() {
         for (int i = 0; i < filters.length; i++) {
-            filters[i].setSelected(i == filter);
             filters[i].setTypeface(i == filter ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            filters[i].setBackground(i == filter ? ui.surface(Color.WHITE, Color.BLACK, 19) : null);
+            NotebookUi.choice(filters[i], i == filter);
+            filters[i].setPadding(ui.dp(12), 0, ui.dp(12), 0);
         }
         String term = query.getText().toString().trim().toLowerCase(Locale.ROOT);
         matches.clear();

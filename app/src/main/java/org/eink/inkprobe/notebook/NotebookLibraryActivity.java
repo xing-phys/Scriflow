@@ -895,7 +895,8 @@ public class NotebookLibraryActivity extends NotebookDisplayActivity {
         final int request = generation;
         final boolean[] submitted = {false};
         EditText field = new NotebookEditText(this);
-        field.setTextColor(Color.BLACK); field.setBackgroundColor(Color.WHITE);
+        field.setTextColor(Color.BLACK); NotebookUi.buttonFrame(field);
+        field.setPaddingRelative(dp(10), 0, dp(10), 0);
         field.setSingleLine(true); field.setTextSize(14);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         field.setHint(title.toLowerCase(java.util.Locale.ROOT).contains("folder") ? "Folder name" : "Notebook name"); field.setText(existing); field.selectAll();

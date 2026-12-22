@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -31,15 +30,14 @@ final class NotebookNewNote {
         name = textField("Notebook name", restored == null ? "" : restored.getString("name", ""));
         content.addView(name, new LinearLayout.LayoutParams(-1, dp(38)));
         content.addView(label(context, "Page size", 13));
-        sizes = new Spinner(context); sizes.setBackgroundColor(Color.WHITE);
+        sizes = new Spinner(context);
         String[] labels = new String[NotebookPaperSize.PRESETS.size() + 1];
         for (int i = 0; i < NotebookPaperSize.PRESETS.size(); i++) {
             NotebookPaperSize size = NotebookPaperSize.PRESETS.get(i);
             labels[i] = size.name + " · " + dimension(size.widthMm) + " × " + dimension(size.heightMm) + " mm";
         }
         labels[labels.length - 1] = "Custom size";
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(context, android.R.layout.simple_spinner_item, labels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); sizes.setAdapter(adapter);
+        NotebookUi.spinnerOptions(sizes, java.util.Arrays.asList(labels));
         sizes.setContentDescription("Page size");
         content.addView(sizes, new LinearLayout.LayoutParams(-1, dp(38)));
         LinearLayout dimensions = new LinearLayout(context);
@@ -108,7 +106,8 @@ final class NotebookNewNote {
 
     private EditText textField(String hint, String value) {
         EditText field = new NotebookEditText(context);
-        field.setTextColor(Color.BLACK); field.setBackgroundColor(Color.WHITE);
+        field.setTextColor(Color.BLACK); NotebookUi.buttonFrame(field);
+        field.setPaddingRelative(dp(10), 0, dp(10), 0);
         field.setSingleLine(true); field.setTextSize(14);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         field.setHint(hint); field.setContentDescription(hint); field.setText(value);

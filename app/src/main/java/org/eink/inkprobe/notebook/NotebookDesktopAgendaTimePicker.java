@@ -87,6 +87,7 @@ final class NotebookDesktopAgendaTimePicker {
             heading.setPaddingRelative(ui.dp(8), 0, 0, 0);
             startField.addView(heading, new LinearLayout.LayoutParams(-1, ui.dp(36)));
             hasEnd = new CheckBox(ui.context);
+            NotebookUi.buttonFrame(hasEnd);
             hasEnd.setText(R.string.desktop_agenda_time_end);
             hasEnd.setTextSize(14);
             hasEnd.setTextColor(Color.BLACK);

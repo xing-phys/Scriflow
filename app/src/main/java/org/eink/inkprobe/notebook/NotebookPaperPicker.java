@@ -170,6 +170,7 @@ final class NotebookPaperPicker {
 
     private static RadioButton radio(Context context, String label) {
         RadioButton button = new RadioButton(context);
+        NotebookUi.optionRow(button);
         button.setId(View.generateViewId());
         button.setText(label);
         button.setTextColor(Color.BLACK);

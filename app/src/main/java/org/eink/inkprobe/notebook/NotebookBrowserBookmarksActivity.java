@@ -50,7 +50,7 @@ public final class NotebookBrowserBookmarksActivity extends NotebookDisplayActiv
             if(!active||request!=generation)return;busy=false;if(error!=null){problem(error.getMessage());return;}snapshot=value;
             List<String> names=new ArrayList<>(Arrays.asList("All bookmarks","Unsorted"));int at=selected.equals("")?1:0;
             for(NotebookBrowserLibrary.Folder folder:value.folders){if(folder.id.equals(selected))at=names.size();names.add(folder.title);}
-            folders.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));folders.setSelection(at);render();
+            NotebookUi.spinnerOptions(folders,names);folders.setSelection(at);render();
             if(!offered&&getIntent().getBooleanExtra("edit",false)){offered=true;String url=getIntent().getStringExtra("addUrl");edit(value.find(url),url,getIntent().getBooleanExtra("pin",false));}
         });
     }
@@ -70,8 +70,8 @@ public final class NotebookBrowserBookmarksActivity extends NotebookDisplayActiv
     private void edit(NotebookBrowserLibrary.Link link,String url,boolean pinned){
         if(busy||snapshot==null)return;LinearLayout form=column(this);form.setPadding(dp(this,16),dp(this,6),dp(this,16),dp(this,6));
         EditText name=input(this,"Bookmark name",link==null?getIntent().getStringExtra("addTitle"):link.title),address=input(this,"HTTPS website address",link==null?url:link.url);form.addView(name);form.addView(address);
-        Spinner folder=new Spinner(this);List<String> names=new ArrayList<>();names.add("Unsorted");int selectedFolder=0;for(NotebookBrowserLibrary.Folder item:snapshot.folders){if(link!=null&&item.id.equals(link.folder))selectedFolder=names.size();names.add(item.title);}folder.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names));folder.setSelection(selectedFolder);form.addView(folder);
-        CheckBox pin=new CheckBox(this);pin.setText("Pin on browser start page");pin.setTextColor(Color.BLACK);pin.setChecked(link==null?pinned:link.pinned);form.addView(pin);
+        Spinner folder=new Spinner(this);List<String> names=new ArrayList<>();names.add("Unsorted");int selectedFolder=0;for(NotebookBrowserLibrary.Folder item:snapshot.folders){if(link!=null&&item.id.equals(link.folder))selectedFolder=names.size();names.add(item.title);}NotebookUi.spinnerOptions(folder,names);folder.setSelection(selectedFolder);form.addView(folder);
+        CheckBox pin=new CheckBox(this);NotebookUi.optionRow(pin);pin.setText("Pin on browser start page");pin.setTextColor(Color.BLACK);pin.setChecked(link==null?pinned:link.pinned);form.addView(pin);
         dialog=new AlertDialog.Builder(this).setTitle(link==null?"Add bookmark":"Edit bookmark").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();NotebookUi.show(dialog);
         AlertDialog owner=dialog;owner.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{String target=NotebookBrowserAddress.normalize(address.getText().toString());int at=folder.getSelectedItemPosition();String collection=at<=0?"":snapshot.folders.get(at-1).id;owner.dismiss();mutate(()->{new NotebookBrowserLibrary(getFilesDir()).put(link==null?null:link.id,name.getText().toString(),target,collection,pin.isChecked());return null;});}catch(IllegalArgumentException error){address.setError(error.getMessage());}});
     }

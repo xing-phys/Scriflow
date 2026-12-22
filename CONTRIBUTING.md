@@ -17,6 +17,12 @@ Use white surfaces with solid black outlines and dividers throughout Scriflow's
 interface. Avoid light gray fills and gray borders. Show selection with a
 checkmark or a thicker black outline. Preserve the colors of document content.
 
+Give every dialog action and selectable option a visible button outline,
+including Settings, popups and dropdowns. Use `NotebookUi.show` for standard
+dialogs. Keep native radio and checkbox indicators inside the tappable rows.
+Use `NotebookUi.buttonFrame` for custom rows and `NotebookUi.spinnerOptions`
+for dropdowns. Leave noninteractive headings and descriptions as plain text.
+
 Physical pen latency, visible refresh transitions, picker behavior, and sustained
 writing need the supported tablet. Say which checks you ran and which still need
 physical acceptance; host tests and synthetic native restoration cannot establish

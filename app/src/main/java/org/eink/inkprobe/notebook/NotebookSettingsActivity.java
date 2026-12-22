@@ -238,11 +238,10 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         LinearLayout line=row();
         line.addView(label(name,13),new LinearLayout.LayoutParams(0,dp(38),1));
         LinearLayout control=row();control.setPadding(dp(1),dp(1),dp(1),dp(1));
-        control.setBackground(NotebookUi.border(getResources().getDisplayMetrics().density));
         final int[] current={ai?NotebookSettings.aiTextSize(this):NotebookSettings.markdownTextSize(this)};
         TextView value=label("",13);value.setGravity(Gravity.CENTER);
         NotebookButton less=button("−",()->{}),more=button("+",()->{});
-        less.setBackground(null);more.setBackground(null);
+        less.setPadding(0,0,0,0); more.setPadding(0,0,0,0);
         less.setTextSize(18);more.setTextSize(18);less.setGravity(Gravity.CENTER);more.setGravity(Gravity.CENTER);
         less.setContentDescription("Decrease "+name+" text size");more.setContentDescription("Increase "+name+" text size");
         Runnable update=()->{value.setText(String.valueOf(current[0]));value.setContentDescription(name+" text size: "+current[0]);
@@ -355,11 +354,11 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
                                    java.util.function.IntConsumer save) {
         LinearLayout line = row(), control = row();
         line.addView(label(name, 13), new LinearLayout.LayoutParams(0, dp(42), 1));
-        control.setBackground(NotebookUi.border(getResources().getDisplayMetrics().density));
         final int[] current = {initial};
         TextView value = label("", 13); value.setGravity(Gravity.CENTER);
         NotebookButton less = button("−", () -> {}), more = button("+", () -> {});
-        less.setBackground(null); more.setBackground(null);
+        less.setPadding(0,0,0,0); more.setPadding(0,0,0,0);
+        less.setGravity(Gravity.CENTER); more.setGravity(Gravity.CENTER);
         less.setContentDescription("Decrease " + name); more.setContentDescription("Increase " + name);
         less.setTextSize(18); more.setTextSize(18);
         Runnable update = () -> {
@@ -383,11 +382,10 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         String name = (landscape ? "Landscape " : "Portrait ")
             + (kind.equals("shelfRows") ? "bookshelf rows" : kind.equals("shelfColumns") ? "bookshelf columns" : "page overview columns");
         LinearLayout control = row(); control.setPadding(dp(1), dp(1), dp(1), dp(1));
-        control.setBackground(NotebookUi.border(getResources().getDisplayMetrics().density));
         TextView number = label(String.valueOf(value), 13); number.setGravity(Gravity.CENTER);
         NotebookButton decrease = button("−", () -> { });
         NotebookButton increase = button("+", () -> { });
-        decrease.setBackground(null); increase.setBackground(null);
+        decrease.setPadding(0,0,0,0); increase.setPadding(0,0,0,0);
         decrease.setTextSize(18); increase.setTextSize(18);
         decrease.setGravity(Gravity.CENTER); increase.setGravity(Gravity.CENTER);
         decrease.setContentDescription("Decrease " + name); increase.setContentDescription("Increase " + name);
@@ -453,12 +451,11 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         calendarLunarChoice = desktopOption(card, lunarCalligraphyLabel(true), NotebookIconDrawable.Icon.FONT_SIZE,
             () -> showLunarCalligraphy(true));
 
-        desktopDivider(card);
         recentsChoice = new CheckBox(this);
         recentsChoice.setText(R.string.desktop_hide_recents);
         recentsChoice.setTextColor(Color.BLACK);
         recentsChoice.setTextSize(14);
-        recentsChoice.setPaddingRelative(dp(6), 0, dp(6), 0);
+        NotebookUi.optionRow(recentsChoice);
         recentsChoice.setButtonTintList(ColorStateList.valueOf(Color.BLACK));
         recentsChoice.setMinHeight(dp(42));
         recentsChoice.setOnCheckedChangeListener((button, hidden) -> {
@@ -475,9 +472,8 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     }
 
     private NotebookButton desktopOption(LinearLayout card, String label, NotebookIconDrawable.Icon icon, Runnable action) {
-        if (card.getChildCount() > 0) desktopDivider(card);
         NotebookButton row = button(label, action);
-        row.setBackground(null);
+        NotebookUi.buttonFrame(row);
         row.setTextSize(14);
         row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         row.setPaddingRelative(dp(10), dp(6), dp(8), dp(6));
@@ -490,15 +486,6 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         row.setCompoundDrawablePadding(dp(10));
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return row;
-    }
-
-    private void desktopDivider(LinearLayout card) {
-        View line = new View(this);
-        line.setBackgroundColor(Color.BLACK);
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(1));
-        size.setMarginStart(dp(8));
-        size.setMarginEnd(dp(8));
-        card.addView(line, size);
     }
 
     private NotebookSettings.LunarCalligraphy lunarStyle(boolean calendar) {

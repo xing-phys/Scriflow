@@ -10,6 +10,9 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckedTextView;
+import android.widget.Spinner;
+import android.util.SparseBooleanArray;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.ListAdapter;
@@ -243,34 +246,100 @@ final class NotebookUi {
         button.setSelected(selected);
     }
 
-    /** Decorate plain AlertDialog menus. Preserve Android's radio, checkbox and custom lists. */
+    /** Keep the entire row tappable, including the space between adjacent outlines. */
+    static void buttonFrame(View view) {
+        float density = view.getResources().getDisplayMetrics().density;
+        int gap = Math.round(2 * density);
+        view.setBackground(new InsetDrawable(rounded(density, 7), gap));
+    }
+
+    static void optionRow(TextView row) {
+        float density = row.getResources().getDisplayMetrics().density;
+        int inset = Math.round(10 * density);
+        buttonFrame(row);
+        row.setTextColor(Color.BLACK);
+        row.setTextSize(14);
+        row.setMinimumHeight(Math.round(46 * density));
+        row.setPaddingRelative(inset, inset / 2, inset, inset / 2);
+        if (row instanceof CheckedTextView)
+            ((CheckedTextView) row).setCheckMarkTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+    }
+
+    /** Decorate the native checkable rows without taking clicks away from ListView. */
     private static void styleOptions(ListView list) {
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         ListAdapter source = list.getAdapter();
-        if (list.getChoiceMode() != ListView.CHOICE_MODE_NONE || !(source instanceof ArrayAdapter)) return;
+        if (source == null) return;
         float density = list.getResources().getDisplayMetrics().density;
         int inset = Math.round(10 * density);
         list.setPaddingRelative(list.getPaddingStart() + inset, list.getPaddingTop(),
             list.getPaddingEnd() + inset, list.getPaddingBottom() + inset);
+        list.setVerticalFadingEdgeEnabled(false);
         list.setDivider(null);
+        // setAdapter clears Android's initially checked radio/checkbox positions.
+        SparseBooleanArray checked = list.getCheckedItemPositions();
+        SparseBooleanArray initial = checked == null ? null : checked.clone();
         list.setAdapter(new BaseAdapter() {
             public int getCount() { return source.getCount(); }
             public Object getItem(int at) { return source.getItem(at); }
             public long getItemId(int at) { return source.getItemId(at); }
+            public boolean hasStableIds() { return source.hasStableIds(); }
+            public boolean areAllItemsEnabled() { return source.areAllItemsEnabled(); }
+            public boolean isEnabled(int at) { return source.isEnabled(at); }
             public View getView(int at, View recycled, ViewGroup parent) {
-                View view = source.getView(at, recycled, parent);
-                if (view instanceof TextView) {
-                    TextView row = (TextView) view;
-                    choice(row, false);
-                    row.setTextColor(Color.BLACK);
-                    row.setTextSize(14);
-                    row.setMinimumHeight(Math.round(46 * density));
-                    row.setPaddingRelative(inset * 2, inset, inset * 2, inset);
+                if (list.getChoiceMode() == ListView.CHOICE_MODE_NONE && getItem(at) instanceof CharSequence) {
+                    NotebookButton row = recycled instanceof NotebookButton
+                        ? (NotebookButton) recycled : new NotebookButton(parent.getContext());
+                    // ListView handles taps and keyboard selection for the dialog listener.
+                    row.setFocusable(false);
+                    row.setClickable(false);
+                    row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    row.setText((CharSequence) getItem(at));
+                    optionRow(row);
                     labelIcon(row, optionIcon(row.getText().toString()));
+                    return row;
                 }
+                View view = source.getView(at, recycled, parent);
+                if (view instanceof TextView) optionRow((TextView) view);
+                else buttonFrame(view);
                 return view;
             }
         });
+        if (initial != null) for (int i = 0; i < initial.size(); i++) {
+            if (!initial.valueAt(i)) continue;
+            int at = initial.keyAt(i);
+            list.setItemChecked(at, true);
+            if (list.getChoiceMode() == ListView.CHOICE_MODE_SINGLE) list.setSelection(at);
+        }
+    }
+
+    /** The spinner owns the click. Its collapsed value and every popup option have a frame. */
+    static void spinnerOptions(Spinner spinner, java.util.List<String> labels) {
+        Context context = spinner.getContext();
+        float density = context.getResources().getDisplayMetrics().density;
+        spinner.setBackground(rounded(density, 7));
+        spinner.setMinimumHeight(Math.round(40 * density));
+        spinner.setPopupBackgroundDrawable(border(density));
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, labels) {
+            @Override public View getView(int at, View recycled, ViewGroup parent) {
+                TextView row = (TextView) super.getView(at, recycled, parent);
+                row.setTextColor(Color.BLACK);
+                row.setTextSize(14);
+                int side = Math.round(16 * density);
+                NotebookIconDrawable arrow = new NotebookIconDrawable(Icon.CHEVRON_DOWN);
+                arrow.setBounds(0, 0, side, side);
+                row.setCompoundDrawablesRelative(null, null, arrow, null);
+                row.setCompoundDrawablePadding(Math.round(6 * density));
+                return row;
+            }
+            @Override public View getDropDownView(int at, View recycled, ViewGroup parent) {
+                TextView row = (TextView) super.getDropDownView(at, recycled, parent);
+                optionRow(row);
+                return row;
+            }
+        };
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
     }
 
     private static NotebookIconDrawable.Icon actionIcon(String label) {
