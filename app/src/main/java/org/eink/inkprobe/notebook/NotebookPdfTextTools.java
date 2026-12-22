@@ -12,11 +12,8 @@ final class NotebookPdfTextTools {
     private final View anchor;private final Lookup lookup;private final PopupWindow popup;private final Runnable boundsChanged;
     private final Rect bounds=new Rect();
     private final RectF area=new RectF();private String text;
-    private final Drawable highlight=new Drawable(){
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        public void draw(Canvas canvas){paint.setColor(Color.BLACK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRect(area,paint);}
-        public void setAlpha(int value){}public void setColorFilter(ColorFilter filter){}public int getOpacity(){return PixelFormat.TRANSLUCENT;}
-    };
+    // A translucent black fill shades white paper light grey and leaves black text intact.
+    private final Drawable highlight=new ColorDrawable(0x33000000);
     NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged){
         this.anchor=anchor;this.lookup=lookup;this.boundsChanged=boundsChanged;Context context=anchor.getContext();
         LinearLayout bar=new LinearLayout(context);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(3),dp(2),dp(3),dp(2));
@@ -31,8 +28,11 @@ final class NotebookPdfTextTools {
         popup.setAnimationStyle(0);popup.setElevation(0);popup.setEnterTransition(null);popup.setExitTransition(null);
     }
     void show(NotebookPdfText.Word word,RectF rect){
-        hide();text=word.text;area.set(rect);area.intersect(0,0,anchor.getWidth(),anchor.getHeight());
-        highlight.setBounds(0,0,anchor.getWidth(),anchor.getHeight());anchor.getOverlay().add(highlight);
+        hide();area.set(rect);
+        if(!area.intersect(0,0,anchor.getWidth(),anchor.getHeight()))return;
+        text=word.text;
+        Rect pixels=new Rect();area.roundOut(pixels);
+        highlight.setBounds(pixels);anchor.getOverlay().add(highlight);
         int[] point=new int[2];anchor.getLocationOnScreen(point);
         int x=Math.max(dp(4),Math.min(anchor.getWidth()-dp(74),Math.round(area.centerX()-dp(35))));
         int y=area.top>dp(44)?Math.round(area.top)-dp(40):Math.min(anchor.getHeight()-dp(40),Math.round(area.bottom)+dp(4));
@@ -41,8 +41,7 @@ final class NotebookPdfTextTools {
     }
     Rect selectionBounds(){
         if(text==null)return new Rect();int[] origin=new int[2];anchor.getLocationOnScreen(origin);
-        return new Rect(origin[0]+(int)Math.floor(area.left),origin[1]+(int)Math.floor(area.top),
-            origin[0]+(int)Math.ceil(area.right),origin[1]+(int)Math.ceil(area.bottom));
+        Rect selection=new Rect(highlight.getBounds());selection.offset(origin[0],origin[1]);return selection;
     }
     Rect bounds(){return new Rect(bounds);}
     void hide(){anchor.getOverlay().remove(highlight);if(popup.isShowing())popup.dismiss();text=null;if(!bounds.isEmpty()){bounds.setEmpty();boundsChanged.run();}}
