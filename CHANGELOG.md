@@ -6,7 +6,7 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
-## 0.59.0-alpha.1 — Long AI chats and native attachments (2026-12-22)
+## 0.58.2-beta.1 — Long AI chats and native attachments (2026-12-22)
 
 - ChatGPT uses its own search and accepts files directly. Only dictation and read aloud use DeepSeek in ChatGPT chats. Turn on the globe and paste a URL to ask about a page. The separate manual search and link actions are gone.
 - The 40-round cutoff is gone. Tap **Context** to inspect estimated usage, read the summary or compact earlier exchanges. Near 80% of a known input budget, Send may use one extra request to the selected model. Originals stay in local history.
