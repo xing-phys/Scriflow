@@ -11,7 +11,7 @@ public final class NotebookAiWorkspaceTest {
     private static boolean same(NotebookWorkspace.Box a,NotebookWorkspace.Box b){return a.x==b.x&&a.y==b.y&&a.width==b.width&&a.height==b.height;}
     private static void invalid(Runnable run){try{run.run();}catch(IllegalArgumentException expected){assertions++;return;}throw new AssertionError("Invalid window was accepted");}
     public static void main(String[] args)throws Exception{
-        windows();docking();mainChat();restore();damaged();
+        windows();docking();mainChat();restore();chatGpt();damaged();
         System.out.println("NotebookAiWorkspace: "+assertions+" assertions passed (independent windows, note geometry, dock/minimize/restore, destinations and bounded recovery).");
     }
     private static void mainChat(){
@@ -102,6 +102,19 @@ public final class NotebookAiWorkspaceTest {
         restored.focus(rb);check(restored.geometry.box(restored.geometry.base(),1404,1872).height<1872,"Restoring a minimized dock reapplies its split");
         check(add(restored).pane.notebookId>b.pane.notebookId,"Next window identity does not reuse a live identity");
         restored.close(ra);restored.close(rb);check(restored.windows().size()==1,"Restored windows can be independently closed");
+    }
+    private static void chatGpt(){
+        NotebookAiWorkspace workspace=new NotebookAiWorkspace();
+        String url="https://api.openai.com/v1",profile="p-"+UUID.randomUUID();
+        String id=UUID.randomUUID().toString();
+        NotebookAiWorkspace.Window first=workspace.add("CHATGPT",profile,url,"gpt-model",id,false);
+        workspace.close(first);
+        workspace.add("CHATGPT",profile,url,"gpt-model",id,false);
+        NotebookAiWorkspace.Window second=workspace.add("CHATGPT",url,"other-model",UUID.randomUUID().toString(),false);
+        NotebookAiWorkspace restored=new NotebookAiWorkspace();
+        restored.restore(workspace.encode());
+        check(restored.windows().size()==2&&restored.session(id).providerId.equals(profile),"Reopened ChatGPT history retains the signed-in profile");
+        check(restored.active()==restored.session(second.sessionId)&&restored.active().provider.equals("CHATGPT"),"A second ChatGPT window restores independently");
     }
     private static String record(int next,int active,int number,String id,String provider)throws IOException{
         NotebookWorkspace geometry=new NotebookWorkspace();geometry.add(1,NotebookWorkspace.Position.FLOATING);geometry.add(number,NotebookWorkspace.Position.FLOATING);

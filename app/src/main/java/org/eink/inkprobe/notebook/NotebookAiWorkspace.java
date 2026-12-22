@@ -56,7 +56,7 @@ final class NotebookAiWorkspace {
     void close(Window window){require(window);if(window.pane==geometry.base())geometry.makeBase(geometry.find(1));geometry.close(window.pane);windows.remove(window.pane.notebookId);if(active==window.pane.notebookId){active=0;for(Window other:windows.values())active=other.pane.notebookId;}}
     private void require(Window window){if(window==null||windows.get(window.pane.notebookId)!=window)throw new IllegalArgumentException("Unknown chat window");}
     private static void validate(String provider,String url,String model,String id){
-        if(!Arrays.asList("OPENAI","ANTHROPIC","GEMINI","DEEPSEEK","CUSTOM").contains(provider)||url==null||url.length()>2048||model==null||model.isEmpty()||model.length()>200
+        if(!Arrays.asList("OPENAI","CHATGPT","ANTHROPIC","GEMINI","DEEPSEEK","CUSTOM").contains(provider)||url==null||url.length()>2048||model==null||model.isEmpty()||model.length()>200
                 ||id==null||!UUID.fromString(id).toString().equals(id))throw new IllegalArgumentException("Invalid chat window");
         for(char c:(url+model).toCharArray())if(Character.isISOControl(c))throw new IllegalArgumentException("Invalid chat window");
     }
