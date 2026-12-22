@@ -90,6 +90,7 @@ final class NotebookAiChat {
         title.setPadding(dp(13),0,dp(6),0);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(38),1));
         branches=headerButton("Branches ▾",this::chooseBranch);
+        NotebookUi.buttonFrame(branches);
         bindHeaderTap(branches);
         branches.setPadding(dp(9),0,dp(12),0);
         branches.setVisibility(View.GONE);
@@ -587,7 +588,6 @@ final class NotebookAiChat {
     }
     private NotebookButton headerButton(String label,Runnable action){
         NotebookButton button=new NotebookButton(activity);
-        NotebookUi.buttonFrame(button);
         button.setText(label);
         button.setTextSize(14);
         button.setSingleLine();
