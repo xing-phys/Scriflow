@@ -1,6 +1,6 @@
 # Screen cast on local Wi-Fi
 
-Open **Settings → Screen cast → Screen cast to a browser…** on the tablet.
+Open **Settings → Sharing & privacy → Screen cast → Screen cast to a browser…** on the tablet.
 Set an **8–128 character password**, or use **Generate password** and remember
 the displayed value. Tap **Start casting** and approve Android's screen-capture
 prompt. Android asks again for each new cast session.

@@ -1,10 +1,21 @@
 # Bookshelf and screen settings — 0.32
 
 Open Settings from the desktop shortcut rail or the note zoom menu.
-Display and writing settings save each change immediately. The AI provider,
-model, URL and key fields use **Save AI settings**; see [AI chat](ai-chat.md).
-Settings opens with About, including update controls, followed by Desktop
-and the other preferences. Tap the time, battery and Wi-Fi indicator for
+Settings opens on **About** with the installed version and update controls.
+Choose a category on the left. In narrow windows, tap the category name at
+the top to open the same list. Each category remembers its scroll position
+while Settings is open.
+
+- **Desktop** includes the Home app, lunar lettering and completed task retention.
+- **Screen & pen** includes orientation, screen timeout, gestures and pen width.
+- **Bookshelf** controls the shelf layout and page overview columns.
+- **Text & fonts** includes keyboard shortcuts, Markdown and ebook typography.
+- **AI providers** includes connections, models and chat display preferences.
+- **Sharing & privacy** includes Wi-Fi Sharing, screen casting and microphone access.
+
+Display and writing settings save immediately. Tap **Save** in a provider
+editor to keep connection and model changes. See [AI chat](ai-chat.md).
+Tap the time, battery and Wi-Fi indicator for
 Back. Tap the bookshelf's Scriflow S to go to the desktop.
 Row and column counts use **− / +**
 buttons beside the current value; no keyboard or editable number field is needed.

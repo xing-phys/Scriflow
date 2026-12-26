@@ -1,6 +1,6 @@
 # Wi-Fi Sharing
 
-On the tablet, open **Settings → Wi-Fi Sharing → Share files and links…** or
+On the tablet, open **Settings → Sharing & privacy → Wi-Fi Sharing → Share files and links…** or
 tap **Wi-Fi Sharing** in **Files**. Tap **Start sharing**. Connect the other
 device to the same Wi-Fi, open the complete **http://IP:port/** address shown
 on the tablet in a browser, then enter the pairing code.

@@ -138,7 +138,7 @@ Use initials such as `zg` for **中国**, or mix full syllables and initials, as
 `zhonggr` for **中国人**.
 
 In English, tap a word in the suggestion row to finish it. To reuse a phrase,
-email address, or snippet, open **Settings → Keyboard → Text shortcuts**. Save
+email address, or snippet, open **Settings → Text & fonts → Keyboard → Text shortcuts**. Save
 a trigger made of English letters, type it in either keyboard language, then
 tap its expansion in the suggestion row.
 
@@ -151,7 +151,7 @@ on the device from completed strokes after a pause.
 
 ## Cast to your Mac or another browser
 
-Connect the tablet and viewer to the same trusted Wi-Fi. Open **Settings →
+Connect the tablet and viewer to the same trusted Wi-Fi. Open **Settings → Sharing & privacy →
 Screen cast → Screen cast to a browser…**, set or generate a password, and tap
 **Start casting**. Approve Android's capture prompt. Open the complete
 **http://IP:port/** address shown on the tablet in the other device's browser,
@@ -166,7 +166,7 @@ See [Screen cast](screen-cast.md) for connection help and limits.
 
 ## Exchange files and links over Wi-Fi
 
-Open **Settings → Wi-Fi Sharing → Share files and links…** and tap **Start
+Open **Settings → Sharing & privacy → Wi-Fi Sharing → Share files and links…** and tap **Start
 sharing**. On a device using the same Wi-Fi, open the tablet’s full HTTP address
 in a browser and enter the pairing code. Drop files or a web link on the
 browser page, or use **Choose files** and **Send link**. On the tablet, choose
@@ -223,7 +223,7 @@ The movable icon toolbox provides text/layout settings, contents, search,
 bookmarks and notes. Floating corner bars provide page navigation and status.
 Select text to highlight, add a text note, copy or use Eudic. Progress follows
 text locations.
-Set English and Chinese defaults under **Settings → Ebook typography**.
+Set English and Chinese defaults under **Settings → Text & fonts → Ebook typography**.
 DjVu files open in Ebooks and can be exported as PDF notebooks. Handwritten
 notebooks and fixed copies from earlier releases are in Notebooks.
 [Ebook and DjVu guide](ebook-reading.md)
@@ -237,7 +237,7 @@ Browser menu to send a page elsewhere. ChatGPT sign-in opens Scriflow Browser wi
 
 On first entering the online Browser, Scriflow asks Android for microphone permission.
 A secure website also asks before using the microphone; your Allow or Block
-choice is remembered for that website. Change it under **Settings → Website
+choice is remembered for that website. Change it under **Settings → Sharing & privacy → Website
 microphone permissions**, or use Android app settings to revoke app access.
 Website voice input is supported; notes and native AI chat do not yet have
 their own voice input.
@@ -491,7 +491,7 @@ app. Sensor mode listens to the tablet directly, including when system rotation
 is locked. Hold the tablet tilted rather than flat; it turns after a short,
 stable hold. While writing, rotation waits until you lift the pen. Settings
 shows whether a sensor was detected. No additional permission is required.
-**Settings → Screen → Keep screen on** prevents the normal timeout while Scriflow
+**Settings → Screen & pen → Keep screen on** prevents the normal timeout while Scriflow
 is visible. It releases when the app pauses; the cover, Power button, and system
 sleep remain in control. Cover behavior still needs verification on the MatePad.
 All screens share the accepted direction. The bookshelf, note, Settings, and
@@ -512,7 +512,7 @@ also rejected when the device reports them.
 For pinch zoom, place both fingers within 0.35 seconds, then deliberately
 change their separation. Small contact jitter does not zoom. If an accepted
 navigation gesture is cancelled as a palm/mixed-input gesture, its temporary
-zoom and pan are discarded. In **Settings → Touch gestures**, turn **Two-finger
+zoom and pan are discarded. In **Settings → Screen & pen → Touch gestures**, turn **Two-finger
 zoom** off to use the percentage menu for zoom while keeping one-finger
 scrolling available.
 
@@ -552,7 +552,7 @@ black border and a **Current** label. Tap a thumbnail to jump to its page top,
 or enter a number beside **Go to page** and tap **Go**. **Close** or Android
 Back returns to the exact previous scroll position when the page order is
 unchanged. Thumbnails load as you browse; opening the overview does not edit pages.
-Settings → Page overview sets portrait and landscape columns separately (defaults:
+Settings → Bookshelf → Page overview columns sets portrait and landscape columns separately (defaults:
 5 and 8). Use **− / +** beside each count. The bookshelf has separate
 row/column preferences.
 

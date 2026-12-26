@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.provider.Settings;
 import android.text.format.Formatter;
@@ -26,39 +24,41 @@ final class NotebookAboutSection {
 
     NotebookAboutSection(Activity activity,LinearLayout body){
         this.activity=activity;updates=NotebookUpdates.get(activity);
-        TextView title=label("About",16);title.setTypeface(null,Typeface.BOLD);
-        LinearLayout.LayoutParams heading=new LinearLayout.LayoutParams(-1,dp(32));heading.setMargins(0,dp(12),0,dp(5));body.addView(title,heading);
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(12));
-        card.setBackground(NotebookUi.rounded(activity.getResources().getDisplayMetrics().density, 14));
-        body.addView(card, new LinearLayout.LayoutParams(-1, -2));
-        card.setGravity(Gravity.START);
-        int referenceHeight = dp(46);
-        card.addView(NotebookDesktopArtwork.title(activity, referenceHeight),
+        NotebookSettingsUi ui = new NotebookSettingsUi(activity);
+        LinearLayout identity = ui.column();
+        identity.setGravity(Gravity.CENTER_HORIZONTAL);
+        identity.setPadding(0, ui.dp(24), 0, ui.dp(16));
+        body.addView(identity);
+        int referenceHeight = ui.dp(74);
+        identity.addView(NotebookDesktopArtwork.title(activity, referenceHeight),
             new LinearLayout.LayoutParams(-2, NotebookDesktopArtwork.wordmarkHeight(referenceHeight)));
-        TextView version=label("Version " + updates.currentVersion(), 13);
-        version.setTextColor(Color.DKGRAY);
-        version.setContentDescription("Installed version " + updates.currentVersion()); card.addView(version);
-        View divider = new View(activity); divider.setBackgroundColor(Color.BLACK);
-        LinearLayout.LayoutParams dividerSize = new LinearLayout.LayoutParams(-1, dp(1));
-        dividerSize.setMargins(0, dp(14), 0, dp(10)); card.addView(divider, dividerSize);
-        check = button("Check for updates", NotebookIconDrawable.Icon.RETRY, updates::check);
-        download = button("Download update", NotebookIconDrawable.Icon.DOWNLOAD, updates::download);
-        install = button("Install update", NotebookIconDrawable.Icon.OPEN_FILE, this::install);
-        cancel = button("Cancel download", NotebookIconDrawable.Icon.STOP, updates::cancel);
-        for (NotebookButton action : new NotebookButton[]{check, download, install, cancel}) addAction(card, action, 6);
-        status=label("",13);status.setPadding(0,dp(6),0,dp(6));card.addView(status);
+        TextView version = ui.text("Version " + updates.currentVersion(), 14);
+        version.setTextColor(NotebookDesktopUi.MUTED);
+        version.setPadding(0, ui.dp(8), 0, ui.dp(16));
+        version.setContentDescription("Installed version " + updates.currentVersion());
+        identity.addView(version, new LinearLayout.LayoutParams(-2, -2));
+
+        check = ui.button("Check for updates", NotebookIconDrawable.Icon.RETRY, updates::check);
+        download = ui.button("Download update", NotebookIconDrawable.Icon.DOWNLOAD, updates::download);
+        install = ui.button("Install update", NotebookIconDrawable.Icon.OPEN_FILE, this::install);
+        cancel = ui.button("Cancel download", NotebookIconDrawable.Icon.STOP, updates::cancel);
+        for (NotebookButton action : new NotebookButton[]{check, download, install, cancel}) {
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, -2);
+            size.topMargin = ui.dp(8);
+            identity.addView(action, size);
+        }
+        status = ui.text("", 13);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, ui.dp(12), 0, ui.dp(8));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        identity.addView(status);
         progress = new NotebookProgressLine(activity);
-        card.addView(progress, new LinearLayout.LayoutParams(-1, dp(4)));
-        previews=new CheckBox(activity);previews.setText("Include preview releases");previews.setTextSize(14);previews.setTextColor(Color.BLACK);
-        previews.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));previews.setChecked(updates.includePreviews());
-        previews.setOnCheckedChangeListener((button,checked)->updates.includePreviews(checked));card.addView(previews);
-        CheckBox autoDelete=new CheckBox(activity);autoDelete.setText("Delete installer after a successful update");autoDelete.setTextSize(14);autoDelete.setTextColor(Color.BLACK);
-        autoDelete.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));autoDelete.setChecked(updates.autoDelete());
-        autoDelete.setOnCheckedChangeListener((button,checked)->updates.autoDelete(checked));card.addView(autoDelete);
-        remove = button("Remove saved installers…", NotebookIconDrawable.Icon.DELETE, this::confirmRemove);
-        addAction(card, remove, 4);
+        identity.addView(progress, new LinearLayout.LayoutParams(-1, ui.dp(4)));
+
+        ui.section(body, "Update preferences");
+        previews = ui.check(body, "Include preview releases", updates.includePreviews(), updates::includePreviews);
+        ui.check(body, "Delete installer after a successful update", updates.autoDelete(), updates::autoDelete);
+        remove = ui.link(body, "Remove saved installers…", this::confirmRemove);
         render();
     }
     void resume(){active=true;updates.observe(listener);render();}
@@ -106,14 +106,4 @@ final class NotebookAboutSection {
             })).create();NotebookUi.show(dialog);
     }
     private void problem(String text){Toast.makeText(activity,text,Toast.LENGTH_LONG).show();}
-    private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
-    private TextView label(String text,int size){TextView label=new TextView(activity);label.setText(text);label.setTextColor(Color.BLACK);label.setTextSize(size);return label;}
-    private NotebookButton button(String text, NotebookIconDrawable.Icon icon, Runnable action) {
-        NotebookButton button = new NotebookButton(activity); button.setText(text); button.setTextSize(14);
-        NotebookUi.action(button, icon); button.setOnClickListener(v -> action.run()); return button;
-    }
-    private void addAction(LinearLayout card, NotebookButton button, int margin) {
-        LinearLayout.LayoutParams dimensions = new LinearLayout.LayoutParams(-2, dp(44));
-        dimensions.topMargin = dp(margin); card.addView(button, dimensions);
-    }
 }

@@ -46,7 +46,7 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
   fonts, size, weight, spacing, margins, alignment, columns and page/scroll mode.
   Two columns are a paginated spread; choosing continuous scrolling returns to
   one column. Fixed books offer fit and zoom. Settings are remembered per book.
-- **Settings → Ebook typography** sets the default font and size for English
+- **Settings → Text & fonts → Ebook typography** sets the default font and size for English
   and Chinese text blocks. The reader’s per-book controls can override those defaults.
 - Add `.ttf` or `.otf` files to **Internal storage → Fonts**, or use **Choose
   Fonts folder…** to give Scriflow access to another folder. Open **English

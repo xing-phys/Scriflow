@@ -1,7 +1,7 @@
 # Pen thickness and pressure
 
 Version 0.31.0-dev.5 restores direct native handwriting for both choices in
-**Settings → Pen width when zooming**:
+**Settings → Screen & pen → Pen width when zooming**:
 
 - **Fixed width on page** (default): fit the selected logical width to the
   viewport before enabling the native pen, as in 0.30.0-dev.3. The native brush's

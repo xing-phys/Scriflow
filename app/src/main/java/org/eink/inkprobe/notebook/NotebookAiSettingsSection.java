@@ -23,19 +23,18 @@ final class NotebookAiSettingsSection {
 
     NotebookAiSettingsSection(Activity activity,LinearLayout body) {
         this.activity=activity;
-        LinearLayout heading=new LinearLayout(activity);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=heading("AI providers");
-        heading.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
-        heading.addView(action("Add provider",this::addProvider),new LinearLayout.LayoutParams(-2,dp(38)));
-        LinearLayout.LayoutParams space=new LinearLayout.LayoutParams(-1,-2);
-        space.topMargin=dp(18);
-        body.addView(heading,space);
-        providers=column();
-        body.addView(providers,new LinearLayout.LayoutParams(-1,-2));
-        TextView hint=label("Connect ChatGPT to use an eligible plan. A DeepSeek key enables speech. Other chat providers can also use DeepSeek search and file recognition. Tap a provider to manage its connection and models.",13);
-        hint.setPadding(0,dp(10),0,dp(12));
-        body.addView(hint);
+        NotebookSettingsUi ui = new NotebookSettingsUi(activity);
+        LinearLayout heading = ui.row();
+        heading.addView(ui.heading("Connections"), new LinearLayout.LayoutParams(0, -2, 1));
+        heading.addView(ui.button("Add provider", NotebookIconDrawable.Icon.PLUS, this::addProvider),
+            new LinearLayout.LayoutParams(-2, -2));
+        heading.setPadding(0, 0, 0, dp(10));
+        body.addView(heading);
+        ui.divider(body);
+        providers = column();
+        body.addView(providers);
+        ui.hint(body, "Tap a provider to manage its connection and models. An eligible ChatGPT plan supports chat. "
+            + "A DeepSeek key enables speech, search and file recognition.");
         showProviders();
     }
 
@@ -53,10 +52,8 @@ final class NotebookAiSettingsSection {
                 ChatGptAccount account=new ChatGptAccount(activity,profile.id);
                 detail+=account.enabled()?" · Plan connected":account.signedIn()?" · Plan access off":" · Sign in";
             }else if(profile.provider!=NotebookAiConfig.Provider.CUSTOM&&!NotebookAiSettings.hasKey(activity,profile))detail+=" · API key needed";
-            divider(providers);
-            providers.addView(entry(profile.name,detail,()->open(profile,false)),new LinearLayout.LayoutParams(-1,dp(59)));
+            providers.addView(entry(profile.name,detail,()->open(profile,false)),new LinearLayout.LayoutParams(-1,-2));
         }
-        divider(providers);
     }
 
     private void open(NotebookAiSettings.Profile profile,boolean fresh) {
@@ -570,15 +567,17 @@ final class NotebookAiSettingsSection {
     private LinearLayout entry(String name,String detail,Runnable open) {
         LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundColor(Color.WHITE);
-        row.setPadding(dp(3),0,dp(4),0);
+        row.setMinimumHeight(dp(59));
+        row.setPadding(0,dp(6),dp(4),dp(6));
         LinearLayout text=column();
         TextView title=label(name,16);title.setTypeface(null,Typeface.BOLD);singleLine(title);
-        TextView summary=label(detail,12);singleLine(summary);
+        TextView summary=label(detail,13);summary.setTextColor(NotebookDesktopUi.MUTED);
         text.addView(title);text.addView(summary);
         row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-        TextView chevron=label("›",23);
+        ImageView chevron=new ImageView(activity);
+        chevron.setImageDrawable(new NotebookIconDrawable(NotebookIconDrawable.Icon.NEXT));
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(chevron,new LinearLayout.LayoutParams(dp(18),-2));
+        row.addView(chevron,new LinearLayout.LayoutParams(dp(16),dp(16)));
         row.setFocusable(true);row.setOnClickListener(v->open.run());
         row.setStateListAnimator(null);
         return row;

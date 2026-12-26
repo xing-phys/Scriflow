@@ -58,7 +58,7 @@ may need time to load on the tablet; background preparation waits for a quiet
 handwriting interval, while an explicit resize starts it immediately. Physical
 responsiveness is not yet measured.
 
-Use **Settings → Text size → Markdown blocks** to set the default for both
+Use **Settings → Text & fonts → Markdown blocks** to set the default for both
 rendered and raw text in new blocks and for the source editor. Existing blocks
 keep their own saved sizes. The block's A icon changes its rendered preview size
 independently, and the choice survives editing, resizing, copying and backups.
