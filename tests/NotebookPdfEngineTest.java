@@ -28,6 +28,7 @@ public final class NotebookPdfEngineTest {
         fixture(source);
         byte[] pristine = Files.readAllBytes(source.toPath());
         textSelection(directory);
+        typesetLayout();
         NotebookPdfAsset asset = NotebookPdfEngine.inspect(source);
         check(asset.pages.size() == 2, "Two PDF source pages");
         check(asset.title.equals("Original PDF title"), "Title metadata imported");
@@ -173,6 +174,37 @@ public final class NotebookPdfEngineTest {
         rotatedFigures(directory);
         markdown(directory);
         System.out.println("NotebookPdfEngineTest: " + assertions + " assertions passed; fixtures in " + directory);
+    }
+
+    private static void typesetLayout(){
+        // Justified prose with repeated large word gaps, an offset second
+        // column, plot labels, a caption and a TeX-style display operator.
+        List<NotebookPdfText.Word> words=new ArrayList<>();
+        for(int i=0;i<8;i++){
+            float y=.1f+.02f*i;
+            words.add(new NotebookPdfText.Word("Text",.05f,y,.44f,y+.01f));
+            words.add(new NotebookPdfText.Word("We",.455f,y,.49f,y+.01f));
+        }
+        words.add(new NotebookPdfText.Word("A",.10f,.30f,.15f,.31f));
+        words.add(new NotebookPdfText.Word("∑",.155f,.278f,.18f,.304f));
+        words.add(new NotebookPdfText.Word("n",.16f,.288f,.17f,.295f));
+        words.add(new NotebookPdfText.Word("j",.16f,.315f,.17f,.322f));
+        words.add(new NotebookPdfText.Word("B",.185f,.30f,.20f,.31f));
+        words.add(new NotebookPdfText.Word("Data",.10f,.35f,.14f,.36f));
+        words.add(new NotebookPdfText.Word("Fit",.30f,.35f,.33f,.36f));
+        words.add(new NotebookPdfText.Word("Figure",.05f,.40f,.15f,.41f));
+        words.add(new NotebookPdfText.Word("caption",.165f,.40f,.23f,.41f));
+        words.add(new NotebookPdfText.Word("here",.245f,.40f,.49f,.41f));
+        for(int i=0;i<16;i++){
+            float y=.105f+.02f*i;
+            words.add(new NotebookPdfText.Word("Right",.51f,y,.94f,y+.01f));
+        }
+        NotebookPdfText page=NotebookPdfLayout.order(words,600,1000,0);
+        check(page.range(0,15).equals(String.join("\n",java.util.Collections.nCopies(8,"Text We"))),
+            "Justification does not split line endings into another column "+page.range(0,26));
+        check(page.range(16,20).equals("A ∑ n j B"),"Keep display limits with their operator and operands");
+        check(page.range(21,26).equals("Data\nFit\nFigure caption here\nRight"),
+            "Plot labels precede an intact caption before the next column");
     }
 
     private static void textSelection(File directory)throws Exception{

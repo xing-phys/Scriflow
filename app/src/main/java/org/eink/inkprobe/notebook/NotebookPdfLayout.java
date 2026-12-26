@@ -8,7 +8,8 @@ import org.eink.inkprobe.notebook.NotebookPdfText.Column;
 final class NotebookPdfLayout {
     private static final class Box {
         final Word word;
-        final float x,end,y,size;
+        final float x,end,size;
+        float y,sortX;
         Box(Word w,float width,float height,int rotation) {
             word=w;
             float l=w.left*width,r=w.right*width,t=w.top*height,b=w.bottom*height;
@@ -18,6 +19,7 @@ final class NotebookPdfLayout {
                 case 270: x=height-b;end=height-t;y=(l+r)/2;size=r-l;break;
                 default: x=l;end=r;y=(t+b)/2;size=b-t;
             }
+            sortX=x;
         }
     }
     private static final class Fragment {
@@ -41,29 +43,7 @@ final class NotebookPdfLayout {
         boxes.sort(Comparator.comparingDouble(b->b.size));
         float em=Math.max(.1f,boxes.get(boxes.size()/2).size);
         NotebookPdfLayout layout=new NotebookPdfLayout(em,rotation==90||rotation==270);
-        boxes.sort(Comparator.comparingDouble(b->b.y));
-        List<Fragment> runs=new ArrayList<>();
-        // A superscript or tall integral must not bridge adjacent baselines.
-        for(int i=0,j;i<boxes.size();i=j){
-            Box first=boxes.get(i);
-            j=i+1;
-            while(j<boxes.size()){
-                Box next=boxes.get(j);
-                float tolerance=Math.min(.68f*em,.55f*Math.max(first.size,next.size));
-                if(next.y-first.y>tolerance)break;
-                j++;
-            }
-            List<Box> row=boxes.subList(i,j);
-            row.sort(Comparator.comparingDouble(b->b.x));
-            Fragment run=null;
-            for(Box box:row){
-                if(run==null||box.x-run.end>.88f*em){
-                    run=new Fragment(box,first.y);
-                    runs.add(run);
-                }
-                run.add(box);
-            }
-        }
+        List<Fragment> runs=layout.rows(boxes,.78f*em);
         // Running heads and folios may be aligned with either column. Keep
         // isolated margin material before/after the body regardless of x.
         float pageHeight=rotation==90||rotation==270?width:height;
@@ -78,6 +58,35 @@ final class NotebookPdfLayout {
         layout.read(runs.subList(from,to),0);
         layout.read(runs.subList(to,runs.size()),0);
         return new NotebookPdfText(layout.result);
+    }
+
+    private List<Fragment> rows(List<Box> boxes,float gap){
+        boxes.sort(Comparator.comparingDouble(b->b.y));
+        List<Fragment> runs=new ArrayList<>();
+        // A superscript or tall integral must not bridge adjacent baselines.
+        for(int i=0,j;i<boxes.size();i=j){
+            Box first=boxes.get(i);
+            j=i+1;
+            float rowSize=first.size;
+            while(j<boxes.size()){
+                Box next=boxes.get(j);
+                float tolerance=Math.min(.68f*em,.55f*Math.max(rowSize,next.size));
+                if(next.y-first.y>tolerance)break;
+                rowSize=Math.max(rowSize,next.size);
+                j++;
+            }
+            List<Box> row=boxes.subList(i,j);
+            row.sort(Comparator.comparingDouble(b->b.x));
+            Fragment run=null;
+            for(Box box:row){
+                if(run==null||box.x-run.end>gap){
+                    run=new Fragment(box,first.y);
+                    runs.add(run);
+                }
+                run.add(box);
+            }
+        }
+        return runs;
     }
 
     // Find a persistent vertical gap. Allow some spanning titles, equations and
@@ -95,12 +104,17 @@ final class NotebookPdfLayout {
         }
         for(int i=1;i<=n;i++){starts[i]+=starts[i-1];ends[i]+=ends[i-1];}
         int margin=Math.max(1,Math.round(.33f*em/step));
-        float best=0,cut=Float.NaN;
+        float best=1,cut=Float.NaN;
         for(int i=margin;i+margin<n;i++){
+            // Repeated short line endings or equation numbers at the edge
+            // of a text block are too narrow to constitute a new column.
+            if(Math.min(i,n-i)*step<3*em)continue;
             int l=ends[i-margin],r=runs.size()-starts[i+margin];
             if(Math.min(l,r)<2)continue;
             int crossing=runs.size()-l-r;
-            float score=Math.min(l,r)-Math.min(3f,1.25f*crossing);
+            // Occasional large inter-word spaces in justified text do not
+            // form another column inside an otherwise continuous paragraph.
+            float score=Math.min(l,r)-.85f*crossing;
             if(score<=0)continue;
             // Prefer a cut near the next column's aligned left margin.
             score+=.25f*(starts[i+margin+1]-starts[i+margin]);
@@ -114,7 +128,12 @@ final class NotebookPdfLayout {
         float cut=depth<4?gutter(runs):Float.NaN;
         if(Float.isNaN(cut)){
             Column column=new Column(vertical);
-            for(Fragment f:runs)emit(f,column);
+            // Rebuild rows within this column. Offsets in the neighbouring
+            // column must not pull a superscript onto a different line.
+            List<Box> words=new ArrayList<>();
+            for(Fragment f:runs)words.addAll(f.boxes);
+            alignOperators(words);
+            for(Fragment f:rows(words,1.9f*em))emit(f,column);
             return;
         }
         List<Fragment> left=new ArrayList<>(),right=new ArrayList<>();
@@ -143,8 +162,37 @@ final class NotebookPdfLayout {
         left.clear();right.clear();
     }
 
+    // Some math fonts position a large operator from its top edge. Find
+    // the adjacent full-size operands and group compact limits with it.
+    private void alignOperators(List<Box> boxes){
+        boxes.sort(Comparator.comparingDouble(b->b.y));
+        for(int i=0;i<boxes.size();i++){
+            Box op=boxes.get(i);
+            if(op.size<1.5f*em||!"∑∏∫∬∭∮⋂⋃".contains(op.word.text))continue;
+            int start=Math.max(0,i-96),end=Math.min(boxes.size(),i+97);
+            float distance=Float.MAX_VALUE,baseline=op.y;
+            for(int j=start;j<end;j++){
+                Box b=boxes.get(j);
+                if(b==op||b.size<.82f*em||b.size>1.4f*em)continue;
+                float dx=Math.max(op.x-b.end,b.x-op.end),dy=Math.abs(b.y-op.y);
+                if(dx<-.1f*em||dx>em||dy>op.size*.7f)continue;
+                if(dx+dy<distance){distance=dx+dy;baseline=b.y;}
+            }
+            if(distance==Float.MAX_VALUE)continue;
+            op.y=baseline;
+            for(int j=start;j<end;j++){
+                Box b=boxes.get(j);
+                if(b.size>.82f*em||Math.abs(b.y-baseline)>1.65f*em
+                        ||b.x<op.x-.35f*em||b.end>op.end+.35f*em)continue;
+                b.sortX=op.x+(b.y<baseline?.1f:.5f)*em+.01f*(b.x-op.x);
+                b.y=baseline;
+            }
+        }
+    }
+
     private void emit(Fragment f,Column column){
         line++;
+        f.boxes.sort(Comparator.comparingDouble(b->b.sortX));
         for(Box b:f.boxes){
             Word w=b.word;
             result.add(new Word(w.text,w.left,w.top,w.right,w.bottom,w.before,w.after,line,column));
