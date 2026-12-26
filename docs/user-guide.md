@@ -121,6 +121,10 @@ Tap a text field to open the Scriflow keyboard. Drag the move icon at the top
 to place it anywhere in the app window. Scriflow remembers where you leave it.
 Tap **×** or press **Back** to hide it. Tap the field again to bring it back.
 
+Tap the **clipboard** icon in the top row to paste plain text at the cursor
+or replace selected text. This also works in floating and split windows.
+The keyboard reads the clipboard only when you tap Paste.
+
 Tap **EN** to switch to Simplified Chinese. Type Pinyin such as `nihao`, then tap
 **你好** in the candidate row or press **Space** to accept the first candidate.
 Swipe the candidate row for more choices. Tap the spelling at the left to insert

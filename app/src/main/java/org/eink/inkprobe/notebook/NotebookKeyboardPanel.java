@@ -26,6 +26,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         void enter();
         void switchLanguage();
         void handwrite();
+        void paste();
         void undoInk();
         void clearInk();
         void hide();
@@ -73,6 +74,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         language = tab("", "", actions::switchLanguage, true);
         header.addView(language, new LayoutParams(dp(56), -1));
         pen = headerButton(header, NotebookIconDrawable.Icon.PEN, "Handwrite Chinese", actions::handwrite);
+        headerButton(header, NotebookIconDrawable.Icon.PASTE, "Paste text", actions::paste);
         NotebookIconButton grip = new NotebookIconButton(context, NotebookIconDrawable.Icon.MOVE, "Move keyboard");
         grip.setCircleVisible(false);
         grip.setFocusable(false);

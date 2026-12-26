@@ -2,6 +2,8 @@ package org.eink.inkprobe.notebook;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
@@ -22,6 +24,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
+import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
@@ -313,6 +316,26 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         chinese = !chinese;
         prefs.edit().putBoolean("chinese", chinese).apply();
         panel.language(chinese);
+    }
+
+    @Override public void paste() {
+        if (closed || !ready(target)) return;
+        // Read only on a tap. Never resolve clipboard files or forward styled spans.
+        ClipData clip;
+        try {
+            clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
+        } catch (SecurityException denied) {
+            Toast.makeText(activity, "Clipboard unavailable", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+        if (text == null || text.length() == 0) {
+            Toast.makeText(activity, "No text to paste", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        literal();
+        // Use the focused editor's connection even when it lives in a popup.
+        insert(text.toString());
     }
 
     @Override public void handwrite() {
