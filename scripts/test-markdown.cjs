@@ -184,6 +184,14 @@ $$e^{i\pi}+1=0$$`);
     assert.equal(await page.$eval('#block p',n=>getComputedStyle(n).fontSize),'24px','Configured Markdown size is honored on a narrow mobile viewport');
     await page.evaluate(()=>ScriflowMarkdown.previewWidth(160));
     assert.equal(await page.$eval('#block p',n=>getComputedStyle(n).fontSize),'24px','Resizing cannot trigger mobile text autosizing');
+    // CSS font size alone stays unchanged when Android magnifies the visual viewport.
+    for (const width of [160, 320, 640, 1280, 1600, 160, 640, 320]) {
+      await page.evaluate(w => ScriflowMarkdown.previewWidth(w), width);
+      await page.setViewport({width, height:800, deviceScaleFactor:2, isMobile:true, hasTouch:true});
+      const scale = await page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() => resolve(visualViewport.scale))));
+      assert.equal(scale, 1, 'Resizing a Markdown block must not zoom its WebView at width ' + width);
+    }
     await page.evaluate(source=>{ScriflowMarkdown.preview(source,true,240,24,16);},paragraph);
     await page.waitForFunction("['ready','error'].includes(ScriflowMarkdown.info().phase)",{timeout:60000});
     assert.equal(await page.$eval('.md-source',n=>getComputedStyle(n).fontSize),'16px','Raw and rendered font sizes are independent');
