@@ -58,6 +58,24 @@ const chunk=({id,offset})=>({type:'font-data',id,offset,size:files.get(id).lengt
       assert.deepEqual(result.families.slice(0,2),['sans-serif','serif']);
       result=await choose('site','site');assert.equal(result.ranges.length,0);
       assert.equal(fs.readFileSync(file,'utf8'),html);
+      if(!offline){
+        const cdp=await page.createCDPSession();
+        const {data}=await cdp.send('Page.captureSnapshot',{format:'mhtml'});
+        const original=path.join(dir,'original.mht'),styled=path.join(dir,'display.mht');
+        fs.writeFileSync(original,data);
+        const {execFileSync}=require('child_process');
+        execFileSync('java',['-cp',path.join(root,'build/host-tests'),'org.eink.inkprobe.notebook.NotebookMhtmlDisplayFixture',
+          original,styled,path.join(root,'app/src/main/res/font/scriflow_chalk_dates.ttf'),
+          path.join(root,'app/src/main/res/font/scriflow_lunar_zhao.ttf')]);
+        await page.setJavaScriptEnabled(false);
+        await page.goto(pathToFileURL(styled).href);
+        const legacy=await page.evaluate(async()=>{
+          await Promise.all([...document.fonts].map(f=>f.load()));
+          return [document.fonts.size,document.querySelector('p').textContent,getComputedStyle(document.querySelector('p')).fontFamily];
+        });
+        assert.deepEqual(legacy,[2,'English 中文','ReadingEn, ReadingZh']);
+        assert.equal(fs.readFileSync(original,'utf8'),data);
+      }
       await page.close();
     }
     console.log('Browser typography passed mixed scripts, font changes, code/math, and script-disabled offline CSS.');

@@ -41,7 +41,7 @@ public final class NotebookBrowserUiTest {
             "static class Context {File folder;String selected,chinese;}",
             "static String selection(Context c,boolean zh){return zh?c.chinese:c.selected;}static File directory(Context c){return c.folder;}",
             "static class Base64{static int NO_WRAP=2;static String encodeToString(byte[] b,int flag){return java.util.Base64.getEncoder().encodeToString(b);}}",
-            method(font,"static boolean custom("), method(font,"static final class Chunk"), method(font,"static Chunk read("),
+            method(font,"static boolean custom("), method(font,"static final class Chunk"), method(font,"static File selectedFile("), method(font,"static Chunk read("),
             "static void rejected(Context c,String id,int offset)throws Exception{try{read(c,id,offset);throw new AssertionError();}catch(IOException expected){}}",
             "public static void run()throws Exception{Context c=new Context();c.folder=Files.createTempDirectory(\"browser-font\").toFile();",
             "String id=c.selected=\"font-\"+UUID.randomUUID();File file=new File(c.folder,id);",

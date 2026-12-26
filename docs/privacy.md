@@ -138,7 +138,9 @@ Browser UI preferences remember the controls' position, collapse state, size,
 contrast and font choices. The browser stores the selected English and Chinese
 fonts in private app storage. Its isolated extension loads the fonts into live
 pages or applies an in-memory stylesheet to offline HTML. It does not add paths
-or font bytes to saved files. Website scripts can observe the resulting typography.
+or font bytes to saved files. The legacy MHTML reader places a temporary
+copy with fonts in private cache and removes it on close. Website scripts
+can observe the resulting typography on live pages.
 Remove the private copies in **Browser display**.
 
 Bookmarks, named collections, pinned shortcuts and up to 1,000 recent addresses

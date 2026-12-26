@@ -176,6 +176,14 @@ final class NotebookBrowserFont {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show();
     }
 
+    static File selectedFile(Context context,String id)throws IOException{
+        if(!custom(id))return null;
+        if(!id.equals(selection(context,false))&&!id.equals(selection(context,true)))throw new IOException("Browser font changed.");
+        File file=new File(directory(context),id);
+        if(file.length()<1||file.length()>MAX_MIB*1024L*1024)throw new IOException("Invalid browser font data.");
+        return file;
+    }
+
     // Only the two selected private fonts can be read. The extension never receives a file path.
     static final class Chunk {
         final int size;
@@ -183,8 +191,9 @@ final class NotebookBrowserFont {
         Chunk(int size, String data) { this.size = size; this.data = data; }
     }
     static Chunk read(Context context, String id, int offset) throws IOException {
-        if (!custom(id) || (!id.equals(selection(context,false))&&!id.equals(selection(context,true)))) throw new IOException("Browser font changed.");
-        try (RandomAccessFile file = new RandomAccessFile(new File(directory(context), id), "r")) {
+        File selected=selectedFile(context,id);
+        if(selected==null)throw new IOException("Browser font changed.");
+        try (RandomAccessFile file = new RandomAccessFile(selected, "r")) {
             long size = file.length();
             if (size > MAX_MIB * 1024L * 1024 || offset < 0 || offset >= size || offset % CHUNK != 0)
                 throw new IOException("Invalid browser font data.");

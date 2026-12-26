@@ -59,8 +59,9 @@ Custom fonts use separate character ranges, including in mixed paragraphs.
 Tap outside **Browser display** to finish. Size and font settings also apply
 to saved HTML without changing the archive or enabling page scripts. Floating
 windows keep their own sizes. Code, math, icons and embedded frames may retain
-their original fonts. Legacy MHTML uses the compatibility reader and supports
-scaling only.
+their original fonts. The compatibility reader uses a temporary display copy
+for older Chromium MHTML saves. If the archive uses an unsupported encoding,
+it opens with its original fonts. Changing fonts reloads that older format.
 
 ## Browse and save
 
