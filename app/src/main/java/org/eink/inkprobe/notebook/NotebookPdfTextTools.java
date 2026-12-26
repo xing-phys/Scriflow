@@ -31,10 +31,12 @@ final class NotebookPdfTextTools {
         this.redraw=redraw;highlight.setColor(0x4D000000);
         this.anchor=anchor;this.lookup=lookup;this.boundsChanged=boundsChanged;Context context=anchor.getContext();
         LinearLayout bar=new LinearLayout(context);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(3),dp(2),dp(3),dp(2));
-        GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);background.setCornerRadius(dp(5));bar.setBackground(background);
+        GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);background.setCornerRadius(dp(36)/2f);bar.setBackground(background);
         NotebookIconButton copy=new NotebookIconButton(context,NotebookIconDrawable.Icon.COPY,"Copy PDF text");
+        copy.setCircleVisible(false);
         copy.setOnClickListener(v->{if(source==null)return;((ClipboardManager)context.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PDF text",text()));Toast.makeText(context,"Text copied",Toast.LENGTH_SHORT).show();});
         NotebookIconButton dictionary=new NotebookIconButton(context,NotebookIconDrawable.Icon.DICTIONARY,"Look up in Eudic");
+        dictionary.setCircleVisible(false);
         dictionary.setOnClickListener(v->{if(source!=null)lookup.open(text());});
         bar.addView(copy,new LinearLayout.LayoutParams(dp(32),dp(32)));bar.addView(dictionary,new LinearLayout.LayoutParams(dp(32),dp(32)));
         popup=new PopupWindow(bar,dp(70),dp(36),false);popup.setBackgroundDrawable(null);popup.setTouchable(true);popup.setOutsideTouchable(false);
