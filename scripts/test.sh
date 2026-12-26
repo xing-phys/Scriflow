@@ -26,6 +26,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookUpdateSource.java tests/NotebookUpdateSourceTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookFileTypes.java tests/NotebookFileTypesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookEbookStore.java tests/NotebookEbookStoreTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookFontFamily.java tests/NotebookFontFamilyTest.java \
   app/src/main/java/org/eink/inkprobe/CallbackTiming.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookBackup.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookRestore.java \
@@ -145,6 +146,7 @@ java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookDesktopLunarCal
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookUpdateSourceTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookFileTypesTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookEbookStoreTest
+java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookFontFamilyTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookWritingGateTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookWritingPresentationTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPdfReadingInteractionTest

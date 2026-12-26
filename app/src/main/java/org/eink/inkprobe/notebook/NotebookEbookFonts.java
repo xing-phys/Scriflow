@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.TreeMap;
 
 /** Lists folder fonts and keeps the two chosen defaults available to the offline reader. */
 final class NotebookEbookFonts {
@@ -33,6 +34,12 @@ final class NotebookEbookFonts {
             this.name = name;
             this.file = file;
             this.uri = uri;
+        }
+
+        InputStream open(Context context)throws IOException{
+            InputStream input=file==null?context.getContentResolver().openInputStream(uri):new FileInputStream(file);
+            if(input==null)throw new IOException("Could not read this font.");
+            return input;
         }
     }
 
@@ -83,7 +90,23 @@ final class NotebookEbookFonts {
             scanTree(context.getContentResolver(), selected, found);
         }
         found.sort(Comparator.comparing(choice -> choice.name, String.CASE_INSENSITIVE_ORDER));
-        return found;
+        TreeMap<String,Choice> families=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        TreeMap<String,Integer> ranks=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for(Choice source:found){
+            NotebookFontFamily font;
+            try(InputStream stream=source.open(context)){
+                font=stream instanceof FileInputStream
+                    ? NotebookFontFamily.read(((FileInputStream)stream).getChannel(),source.name)
+                    : NotebookFontFamily.fallback(source.name);
+            }catch(IOException|RuntimeException unreadable){
+                font=NotebookFontFamily.fallback(source.name);
+            }
+            if(font.rank<ranks.getOrDefault(font.name,Integer.MAX_VALUE)){
+                ranks.put(font.name,font.rank);
+                families.put(font.name,new Choice(font.name,source.file,source.uri));
+            }
+        }
+        return new ArrayList<>(families.values());
     }
 
     private static void scanFiles(File root, List<Choice> found) throws IOException {
@@ -149,8 +172,7 @@ final class NotebookEbookFonts {
         File destination = new File(folder, id);
         boolean published = false;
         try {
-            ContentResolver resolver = context.getContentResolver();
-            try (InputStream input = choice.file == null ? resolver.openInputStream(choice.uri) : new FileInputStream(choice.file)) {
+            try (InputStream input = choice.open(context)) {
                 NotebookEbookStore.writeFont(destination, input, MAX_FONT_MIB);
             }
             // Reject malformed fonts before making one the default for every book.
