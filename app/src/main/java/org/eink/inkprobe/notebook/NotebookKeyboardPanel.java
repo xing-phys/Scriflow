@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -242,7 +243,22 @@ final class NotebookKeyboardPanel extends LinearLayout {
     }
 
     private void backspace(LinearLayout row) {
-        key(row, "⌫", "Backspace", 1.4f, actions::backspace, true);
+        Button delete = key(row, "⌫", "Backspace", 1.4f, actions::backspace, true);
+        Runnable repeat = new Runnable() {
+            @Override public void run() {
+                if (!delete.isPressed() || !delete.isAttachedToWindow() || !delete.isShown()) return;
+                actions.backspace();
+                delete.postDelayed(this, 60);
+            }
+        };
+        // Let Android recognize taps and long presses. Consuming the long click
+        // prevents another deletion on release, even between repeat ticks.
+        delete.setOnLongClickListener(view -> { repeat.run(); return true; });
+        delete.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() != MotionEvent.ACTION_MOVE || event.getPointerCount() != 1)
+                delete.removeCallbacks(repeat);
+            return false;
+        });
     }
 
     private void enter(LinearLayout row) {
@@ -265,10 +281,12 @@ final class NotebookKeyboardPanel extends LinearLayout {
         row.addView(new View(getContext()), new LayoutParams(0, -1, weight));
     }
 
-    private void key(LinearLayout row, String label, String description, float width, Runnable click, boolean action) {
+    private Button key(LinearLayout row, String label, String description, float width, Runnable click, boolean action) {
         LayoutParams size = new LayoutParams(0, -1, width);
         size.setMargins(dp(1), dp(1), dp(1), dp(1));
-        row.addView(button(label, description, click, action, false), size);
+        Button button=button(label, description, click, action, false);
+        row.addView(button,size);
+        return button;
     }
 
     private NotebookIconButton headerButton(LinearLayout row, NotebookIconDrawable.Icon icon, String name, Runnable click) {

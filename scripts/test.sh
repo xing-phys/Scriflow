@@ -14,7 +14,7 @@ bash scripts/test-share.sh
 javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookFiles.java tests/NotebookFilesTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyin.java \
-  app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyinDecoder.java tests/NotebookPinyinTest.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookPinyinDecoder.java tests/NotebookPinyinTest.java tests/NotebookBackspaceTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookEnglishWords.java tests/NotebookEnglishWordsTest.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaTime.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookAgendaMarker.java tests/NotebookAgendaMarkerTest.java \
@@ -137,6 +137,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookFilesTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookReleaseVersionTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPinyinTest
+java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookBackspaceTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookEnglishWordsTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookHandwritingCandidatesTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookDeskClockTest
