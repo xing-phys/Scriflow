@@ -16,7 +16,7 @@ final class NotebookBrowserDisplay {
     private static final int[] SIZES = {50, 65, 80, 90, 100, 110, 125, 150};
     static final String CONTRAST = "contrast";
     private static final int NORMAL = 16;
-    private static String sizeKey(boolean companion) { return companion ? "windowScale" : "pageScale"; }
+    static String sizeKey(boolean companion) { return companion ? "windowScale" : "pageScale"; }
 
     static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("browser-ui", Context.MODE_PRIVATE);
@@ -49,9 +49,11 @@ final class NotebookBrowserDisplay {
         ScrollView scroll = new ScrollView(host);
         scroll.addView(content);
         AlertDialog dialog = new AlertDialog.Builder(host).setTitle("Browser display")
-            .setView(scroll).setPositiveButton("Done", null).create();
+            .setView(scroll).create();
+        dialog.setCanceledOnTouchOutside(true);
 
         content.addView(label(host, "Content size", 14));
+        NotebookButton[] choices=new NotebookButton[SIZES.length];
         for (int i = 0; i < SIZES.length; i += 4) {
             LinearLayout sizes = row(host);
             for (int n = i; n < i + 4; n++) {
@@ -59,8 +61,9 @@ final class NotebookBrowserDisplay {
                 NotebookButton choice = button(host, percent + "%", () -> {
                     prefs.edit().putInt(sizeKey(companion), percent).apply();
                     apply.accept(percent);
-                    dialog.dismiss();
+                    for(int k=0;k<SIZES.length;k++)NotebookUi.choice(choices[k],SIZES[k]==percent);
                 });
+                choices[n]=choice;
                 NotebookUi.choice(choice, current == percent);
                 choice.setPadding(0, 0, 0, 0);
                 sizes.addView(choice, new LinearLayout.LayoutParams(0, dp(host, 44), 1));

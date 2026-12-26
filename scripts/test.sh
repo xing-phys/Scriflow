@@ -252,6 +252,7 @@ node scripts/test-websites.cjs
 bash scripts/build-browser-assets.sh
 node scripts/test-browser-capture.cjs
 node scripts/test-browser-bridge.cjs
+node scripts/test-browser-fonts.cjs
 node scripts/test-browser-popup.cjs
 node scripts/test-cast-viewer.cjs
 node scripts/test-share-page.cjs

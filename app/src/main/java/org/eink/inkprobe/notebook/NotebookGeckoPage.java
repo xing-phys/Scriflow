@@ -45,8 +45,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final String archive;
     private WebExtension extension;
     private WebExtension.Port pagePort;
-    private WebExtension.Port fontPort;
-    private String pageFont;
+    private WebExtension.Port fontPort,offlinePort;
+    private final String reader=UUID.randomUUID().toString();
+    private boolean archiveLoaded;
+    private String pageFont,chineseFont;
     private WebExtension.Port previousDocumentPort;
     private String previousDocumentUrl;
     private boolean previousDocumentPainted, previousDocumentReadable, skipExternalStop;
@@ -148,6 +150,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                     previousDocumentPort = pagePort; previousDocumentUrl = url;
                     previousDocumentPainted = painted; previousDocumentReadable = readable;
                 }
+                archiveLoaded=false;
                 prompts.close(); media.reset(); cancelCapture(); pagePort = fontPort = null; painted = readable = notified = false;
                 url = value; listener.onPageStarted(NotebookGeckoPage.this, value);
             }
@@ -158,6 +161,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                 if (closed || url == null || internal(url)) return;
                 if (skipExternalStop) { skipExternalStop = false; return; }
                 if (fresh) { fresh = false; session.purgeHistory(); back = forward = false; }
+                if(offline&&success&&allowed(url,true)){archiveLoaded=true;updateFont();}
                 if (success || painted && pagePort != null) listener.onPageFinished(NotebookGeckoPage.this, url);
                 else listener.onError(NotebookGeckoPage.this, "Couldn’t finish loading this page. Tap Reload to retry.");
             }
@@ -295,7 +299,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                 }
             }
         });
-        if (boot) port.postMessage(json("type", "configure", "offline", offline, "archive", archive));
+        if (boot) {
+            if(offline)NotebookBrowserRuntime.reader(reader,this::offlineFonts);
+            port.postMessage(json("type", "configure", "offline", offline, "archive", archive, "reader", reader));
+        }
         // A port becomes the capture owner only after its document identifies itself.
     }
 
@@ -320,7 +327,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             return;
         }
         if (type.equals("font-error")) {
-            if (port == fontPort && id.equals(pageFont)) fontError();
+            if (port == fontPort && selectedFont(id)) fontError();
             return;
         }
         if(type.equals("popup-authorized")){Consumer<Boolean> callback=popupRequests.remove(id);if(callback!=null)callback.accept(message.optBoolean("ok"));return;}
@@ -459,24 +466,46 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         saved.putString("engine", "gecko"); saved.putString("state", state); history.save(saved);
     }
     @Override void stopLoading() { if (!closed) session.stop(); }
+    private void offlineFonts(WebExtension.Port port){
+        if(closed||!offline){port.disconnect();return;}
+        offlinePort=port;
+        port.setDelegate(new WebExtension.PortDelegate(){
+            @Override public void onPortMessage(Object value,WebExtension.Port owner){
+                if(closed||owner!=offlinePort||!(value instanceof JSONObject))return;
+                JSONObject msg=(JSONObject)value;
+                if("font-read".equals(msg.optString("type")))readFont(owner,msg.optString("id"),msg.optInt("offset",-1));
+                else if("font-error".equals(msg.optString("type"))){
+                    offlinePort=null;owner.disconnect();
+                    if(pagePort!=null)updateFont();else fontError();
+                }
+            }
+            @Override public void onDisconnect(WebExtension.Port owner){
+                if(owner==offlinePort){offlinePort=null;updateFont();}
+            }
+        });
+        updateFont();
+    }
+    private boolean selectedFont(String id){return id.equals(pageFont)||id.equals(chineseFont);}
     @Override void updateFont() {
-        if (closed || pagePort == null || !Boolean.TRUE.equals(active)) return;
-        String selected = NotebookBrowserFont.selection(getContext());
-        if (fontPort == pagePort && selected.equals(pageFont)) return;
+        if (closed || !Boolean.TRUE.equals(active) || offline&&!archiveLoaded) return;
+        WebExtension.Port target=offlinePort!=null?offlinePort:pagePort;
+        if(target==null)return;
+        String selected = NotebookBrowserFont.selection(getContext(),false);
+        String chinese = NotebookBrowserFont.selection(getContext(),true);
+        if (fontPort == target && selected.equals(pageFont) && chinese.equals(chineseFont)) return;
         try {
-            pagePort.postMessage(json("type", "font", "id", selected));
-            fontPort = pagePort;
-            pageFont = selected;
+            target.postMessage(json("type", "font", "id", selected, "chinese", chinese));
+            fontPort = target;
+            pageFont = selected;chineseFont = chinese;
         } catch (RuntimeException disconnected) { fontPort = null; }
     }
     private void readFont(WebExtension.Port owner, String id, int offset) {
-        if (owner != fontPort || !id.equals(pageFont) || !NotebookBrowserFont.custom(id)) return;
+        if (owner != fontPort || !selectedFont(id) || !NotebookBrowserFont.custom(id)) return;
         NotebookWebsiteTasks.run(() -> NotebookBrowserFont.read(getContext(), id, offset), (chunk, error) -> {
-            if (closed || owner != pagePort || owner != fontPort || !id.equals(pageFont)) return;
+            if (closed || owner != fontPort || (owner != pagePort && owner != offlinePort) || !selectedFont(id)) return;
             try {
                 if (error != null) {
-                    owner.postMessage(json("type", "font", "id", "site"));
-                    fontError();
+                    owner.postMessage(json("type", "font-data", "id", id, "offset", offset, "size", 0));
                 } else owner.postMessage(json("type", "font-data", "id", id, "offset", offset, "size", chunk.size, "data", chunk.data));
             } catch (RuntimeException disconnected) { fontPort = null; }
         });
@@ -495,6 +524,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     @Override void onPause() { if (!closed && !Boolean.FALSE.equals(active)) { active = false; prompts.close(); media.cancelPrompt(); removeCallbacks(flushState); session.flushSessionState(); session.setActive(false); runtime.getWebExtensionController().setTabActive(session, false); } }
     @Override void destroy() {
         if (closed) return; prompts.close(); media.reset(); removeCallbacks(flushState); cancelCapture(); closed = true;
+        if(offline)NotebookBrowserRuntime.reader(reader,null);
+        if(offlinePort!=null){offlinePort.disconnect();offlinePort=null;}
         fontPort = pagePort = null;
         for (Consumer<JSONObject> callback : probes.values()) callback.accept(null); probes.clear();
         for(Consumer<Boolean> callback:new ArrayList<>(popupRequests.values()))callback.accept(false);popupRequests.clear();

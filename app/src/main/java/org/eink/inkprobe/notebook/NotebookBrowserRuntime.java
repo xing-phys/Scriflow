@@ -22,6 +22,10 @@ final class NotebookBrowserRuntime {
     private static GeckoSession servicesSession;
     private static GeckoResult<WebExtension> extension;
     private static final Map<GeckoSession, Consumer<WebExtension.Port>> owners = new IdentityHashMap<>();
+    private static final Map<String,Consumer<WebExtension.Port>> readers=new java.util.HashMap<>();
+    static void reader(String token,Consumer<WebExtension.Port> receiver){
+        if(receiver==null)readers.remove(token);else readers.put(token,receiver);
+    }
     private NotebookBrowserRuntime() { }
 
     static GeckoRuntime get(Context context) {
@@ -63,7 +67,26 @@ final class NotebookBrowserRuntime {
     static GeckoResult<WebExtension> extension(Context context) {
         if (extension == null) extension = get(context).getWebExtensionController()
             .ensureBuiltIn("resource://android/assets/browser-extension/", EXTENSION_ID)
-            .map(value -> { NotebookBrowserData.attach(value); return value; });
+            .map(value -> {
+                NotebookBrowserData.attach(value);
+                // The built-in background extension can style a local tab even
+                // when document scripts and content scripts are unavailable.
+                value.setMessageDelegate(new WebExtension.MessageDelegate(){
+                    @Override public void onConnect(WebExtension.Port port){
+                        WebExtension.MessageSender sender=port.sender;
+                        if(sender.session!=null||sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION
+                                ||!EXTENSION_ID.equals(sender.webExtension.id)){port.disconnect();return;}
+                        port.setDelegate(new WebExtension.PortDelegate(){
+                            @Override public void onPortMessage(Object message,WebExtension.Port owner){
+                                String token=message instanceof org.json.JSONObject?((org.json.JSONObject)message).optString("reader"):"";
+                                Consumer<WebExtension.Port> target=readers.get(token);
+                                if(target==null)owner.disconnect();else target.accept(owner);
+                            }
+                        });
+                    }
+                },"scriflow_offline");
+                return value;
+            });
         return extension;
     }
 

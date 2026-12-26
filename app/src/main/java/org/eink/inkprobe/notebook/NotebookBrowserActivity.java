@@ -247,7 +247,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
             BrowserClient client = new BrowserClient(offline ? "offline" : tabs.current().id);
             web = offline && savedPage != null && savedPage.format == NotebookWebsites.Format.MHTML
                 ? new NotebookLegacyWebPage(this, archiveUrl, client) : new NotebookGeckoPage(this, offline, archiveUrl, client, microphone, () -> resumed);
-            web.contentSize(NotebookBrowserDisplay.size(this, false));
+            web.followPageSize();
             if (!offline) engines.put(tabs.current().id, web);
             content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
             if (resumed) web.onResume();
@@ -551,7 +551,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 tab=tabs.add();tab.home=false;tab.url=NotebookBrowserAddress.isWebUrl(url)?url:view.getUrl();tab.title="New window";
                 child=((NotebookGeckoPage)view).newPopup(NotebookBrowserActivity.this,new BrowserClient(tab.id),microphone,()->resumed,url);
                 if(child==null){tabs.close(tab.id);if(tabs.find(owner)!=null)tabs.select(owner);return null;}
-                child.contentSize(NotebookBrowserDisplay.size(NotebookBrowserActivity.this, false));
+                child.followPageSize();
                 engines.put(tab.id,child);popupParents.put(tab.id,owner);child.setVisibility(View.GONE);
                 content.addView(child,0,new FrameLayout.LayoutParams(-1,-1));
                 final String id=tab.id;final NotebookGeckoPage attached=child;

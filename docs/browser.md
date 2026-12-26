@@ -50,12 +50,17 @@ windows, including offline pages, and leaves note ink and saved files alone.
 The browser matches PDF contrast at mid-gray and white. At higher settings,
 dark shades can merge into solid black.
 
-Under **Page font**, choose **Serif**, **Sans serif**, or **Choose font file…**
-to import a TTF or OTF file up to 32 MiB. Scriflow keeps one imported browser
-font. Tap its name to use it again, choose **Website** to restore the site's
-fonts, or use the trash button to remove the private copy. The original file
-stays in place. The setting applies to ordinary text in the main web page.
-Code, math, icons, embedded frames, and older MHTML copies may keep their own fonts.
+**English font** and **Chinese font** each offer Website, Serif, Sans serif,
+and the font families from the same Fonts folder as ebooks. **Choose font file…**
+imports an individual TTF or OTF. The browser keeps a private copy for each
+language (up to 32 MiB each). **Remove imported font** leaves the original in place.
+Custom fonts use separate character ranges, including in mixed paragraphs.
+
+Tap outside **Browser display** to finish. Size and font settings also apply
+to saved HTML without changing the archive or enabling page scripts. Floating
+windows keep their own sizes. Code, math, icons and embedded frames may retain
+their original fonts. Legacy MHTML uses the compatibility reader and supports
+scaling only.
 
 ## Browse and save
 

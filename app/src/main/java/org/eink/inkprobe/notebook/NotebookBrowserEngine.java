@@ -37,10 +37,16 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         return super.onInterceptTouchEvent(event);
     }
     private int percent = 100;
+    private boolean followPageSize;
+    void followPageSize(){
+        followPageSize=true;
+        contentSize(NotebookBrowserDisplay.size(getContext(),false));
+    }
     private float contrast = 1;
     private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (prefs, name) -> {
         if (name == null || NotebookBrowserDisplay.CONTRAST.equals(name)) updateContrast(prefs);
-        if (name == null || NotebookBrowserFont.KEY.equals(name)) updateFont();
+        if (name == null || NotebookBrowserFont.KEY.equals(name) || NotebookBrowserFont.CHINESE.equals(name)) updateFont();
+        if (followPageSize && (name == null || NotebookBrowserDisplay.sizeKey(false).equals(name))) followPageSize();
     };
 
     @Override protected void onAttachedToWindow() {
@@ -48,6 +54,7 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         SharedPreferences prefs = NotebookBrowserDisplay.preferences(getContext());
         prefs.registerOnSharedPreferenceChangeListener(displayChanged);
         updateContrast(prefs);
+        if(followPageSize)followPageSize();
         updateFont();
     }
 
