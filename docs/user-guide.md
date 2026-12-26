@@ -446,9 +446,10 @@ apply with the check icon. Use X to cancel. Increase PDF contrast for darker
 text and images; Reset contrast restores the original tones. These settings
 are remembered for each notebook and do not alter ink or exported PDFs.
 
-Hold a finger on a PDF word to select it and open Eudic's small dictionary
-window. Move the stylus away first so palm rejection allows finger input.
-Copy and dictionary icons appear near the word; tap elsewhere to dismiss.
+Hold a finger on a PDF word, then drag to select more words on that page.
+Drag either black handle to adjust the range. Lift your finger to use Copy
+or tap the dictionary icon to open Eudic. Tap elsewhere to dismiss.
+Move the stylus away first so palm rejection allows finger input.
 Install Eudic and allow its floating-window permission in the tablet's system
 settings. If it is absent, selection and Copy still work. Image-only scans need
 an existing text layer; Scriflow does not OCR them. See [PDF reading](pdf-reading.md)

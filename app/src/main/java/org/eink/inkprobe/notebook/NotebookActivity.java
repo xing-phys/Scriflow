@@ -1172,6 +1172,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (viewport == null || shownError != null) return;
         int action = event.getActionMasked(), changed = event.getActionIndex();
         boolean stoppedFling = action == MotionEvent.ACTION_DOWN && stopFling();
+        if(pdfTextTools.touch(event)){pdfPress.cancel();return;}
         if(action==MotionEvent.ACTION_DOWN)clearPdfText();
         if(pdfPress!=null&&pdfPress.touch(event))return;
         if (action == MotionEvent.ACTION_DOWN) {
@@ -4180,6 +4181,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     private void selectPdfWord(float x,float y){
         if(!pdfWordEligible(x,y))return;
+        pdfTextTools.begin(x,y);
         int number=viewport.pageAt(x,y,scrollY);NotebookPage target=pages.get(number);
         final int request=generation,revision=writingRevision;final long view=viewportRevision;
         final float nx=(x-viewport.pageLeft(number))/(viewport.scale(number)*target.width);
@@ -4191,9 +4193,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             NotebookPdfText.Word word=text.at(nx,ny);
             if(word==null){if(text.words.isEmpty())Toast.makeText(this,"This page has no selectable text layer",Toast.LENGTH_SHORT).show();return;}
             float scale=viewport.scale(number),left=viewport.pageLeft(number),top=viewport.pageTop(number,scrollY);
-            pdfTextTools.show(target,word,new RectF(left+word.left*target.width*scale,top+word.top*target.height*scale,
-                left+word.right*target.width*scale,top+word.bottom*target.height*scale));
-            lookupPdfText(word.text);
+            pdfTextTools.show(target,text,word,left,top,scale);
         });
     }
     private final Runnable redrawAfterPen = this::redrawPdfSelection;

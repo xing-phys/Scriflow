@@ -81,10 +81,14 @@ tones are prepared. PDF export retains the original tones and margins.
 
 ## Word selection and Eudic
 
-Hold one finger still on a word until the tablet's long-press timeout. The word
-is highlighted, Copy/lookup icons appear nearby, and Scriflow opens Eudic's
-floating dictionary using its documented `eudic://peek/…` endpoint. Tap outside
-to dismiss selection. Copy changes the clipboard only when explicitly tapped.
+Hold a finger still on a word. After it turns gray, slide in either direction
+to select more words on that page, including across lines. Lift your finger
+to show Copy and dictionary actions. Drag the upper-left or lower-right
+handle to adjust the first or last word. Tap elsewhere to clear the selection.
+
+**Copy** copies the range in PDF text order. Only the dictionary button sends
+the selected text to Eudic through its floating dictionary endpoint
+(`eudic://peek/…`). Text order and spacing depend on the PDF's text layer.
 
 Install Eudic and grant its floating-window permission through Android settings.
 The supported package names include `com.eusoft.eudic` and `com.qianyan.eudic`;

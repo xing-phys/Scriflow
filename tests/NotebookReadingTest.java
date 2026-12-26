@@ -273,6 +273,13 @@ public final class NotebookReadingTest {
         NotebookPdfText text=new NotebookPdfText(result);
         check(text.words.size()==2&&text.words.get(0).text.equals("finite"),"compatibility ligatures normalize to searchable words");
         check(text.at(.36f,.22f).text.equals("ψ"),"Unicode scientific words retain searchable text and correct bounds");
+        check(text.range(0,1).equals("finite ψ"),"copy joins selected words with their original spacing");
+        NotebookPdfText.append(result,Collections.singletonList(new NotebookPdfText.Glyph("Next",.1f,.4f,.2f,.45f)));
+        NotebookPdfText multiline=new NotebookPdfText(result);
+        check(multiline.range(0,2).equals("finite ψ!\nNext"),"copy preserves punctuation inside a multiline selection");
+        check(multiline.range(1,1).equals("ψ"),"single word lookup excludes punctuation");
+        check(multiline.nearest(.34f,.22f,400,600)==1&&multiline.nearest(.24f,.44f,400,600)==2,
+            "drag snaps to nearby words in gaps and at line ends");
         check(text.at(.41f,.22f)==null&&text.at(.7f,.8f)==null,"punctuation and blank space do not select a remote word");
     }
     private static void near(float actual,float expected,String message){check(Math.abs(actual-expected)<.002f,message);}

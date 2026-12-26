@@ -7,7 +7,7 @@ import java.nio.file.*;
 public final class NotebookPdfReadingInteractionTest {
     private static String source(String name)throws Exception{return new String(Files.readAllBytes(Paths.get("app/src/main/java/org/eink/inkprobe/notebook/"+name+".java")),StandardCharsets.UTF_8);}
     private static String method(String source,String signature){return NotebookWorkspaceActivationTest.method(source,signature);}
-    public static void main(String[] args)throws Exception{press();selection();contrast();contrastPreview();lifecycle();crop();}
+    public static void main(String[] args)throws Exception{press();selection();range();contrast();contrastPreview();lifecycle();crop();}
     private static void press()throws Exception{
         String source=source("NotebookPdfPress");
         String fixture=String.join("\n",
@@ -27,17 +27,42 @@ public final class NotebookPdfReadingInteractionTest {
             "System.out.println(\"NotebookPdfPress: \"+checks+\" assertions passed (production timer/touch contracts; not physical delivery).\");}}"
         );NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.PdfPressFixture",fixture);
     }
+    private static void range()throws Exception{
+        String tools=source("NotebookPdfTextTools");
+        String fixture=String.join("\n",
+            "package org.eink.inkprobe.notebook;import java.util.*;public class PdfRangeFixture {",
+            "static class MotionEvent{static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3,TOOL_TYPE_FINGER=1;",
+            "int action;float x,y;int getActionMasked(){return action;}int getToolType(int n){return 1;}int getPointerCount(){return 1;}float getTouchMajor(int n){return 0;}float getX(){return x;}float getY(){return y;}}",
+            "static class PointF{float x,y;void set(float a,float b){x=a;y=b;}}",
+            "static class RectF{boolean empty=true;float left,top,right,bottom;boolean isEmpty(){return empty;}void set(float l,float t,float r,float b){left=l;top=t;right=r;bottom=b;empty=false;}boolean intersect(float l,float t,float r,float b){return true;}void union(float l,float t,float r,float b){}}",
+            "final PointF start=new PointF(),end=new PointF();final RectF visible=new RectF(),area=new RectF();",
+            "NotebookPdfText source;UUID pageId;int fixed,moving,handleSide;float left,top,width,height,scale,offsetX,offsetY,lastX,lastY,pixelsPerMm=8;boolean dragging,discard,actions;",
+            "PdfRangeFixture anchor=this;int getWidth(){return 800;}int getHeight(){return 1200;}int dp(int n){return n;}Runnable redraw=()->{};void hide(){throw new AssertionError();}void showActions(){actions=true;}void dismissActions(){actions=false;}",
+            method(tools,"private int first("),method(tools,"private int last("),method(tools,"private String text("),
+            method(tools,"void begin("),method(tools,"void show("),method(tools,"boolean touch("),method(tools,"private void move("),method(tools,"private void position("),
+            "void event(int action,float x,float y){MotionEvent e=new MotionEvent();e.action=action;e.x=x;e.y=y;if(!touch(e))throw new AssertionError(\"drag escaped to navigation\");}",
+            "void check(String expected){if(!expected.equals(text())||!actions)throw new AssertionError(text());}",
+            "public static void run(){PdfRangeFixture f=new PdfRangeFixture();NotebookPage page=NotebookPage.empty().withSize(400,600).withPdfPage(1);",
+            "NotebookPdfText data=new NotebookPdfText(Arrays.asList(new NotebookPdfText.Word(\"one\",.1f,.1f,.2f,.13f),new NotebookPdfText.Word(\"two\",.25f,.1f,.35f,.13f),new NotebookPdfText.Word(\"three\",.1f,.2f,.25f,.23f)));",
+            "f.begin(120,140);f.event(2,242,140);f.event(1,130,260);f.show(page,data,data.words.get(0),0,0,2);f.check(\"one two\\nthree\");",
+            "f.event(0,f.start.x,f.start.y);if(f.actions)throw new AssertionError();f.event(1,210,113);f.check(\"two\\nthree\");",
+            "f.event(0,f.end.x,f.end.y);f.event(1,270,163);f.check(\"two\");",
+            "f.event(0,f.start.x,f.start.y);f.event(1,100,113);f.check(\"one two\");",
+            "f.event(0,f.end.x,f.end.y);f.event(1,150,283);f.check(\"one two\\nthree\");",
+            "System.out.println(\"PDF drag passed delayed extraction, toolbar timing and both range handles.\");}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.PdfRangeFixture",fixture);
+    }
     private static void selection()throws Exception{
         String source=source("NotebookActivity");
         String fixture=String.join("\n",
             "package org.eink.inkprobe.notebook;import java.io.*;import java.util.*;public class PdfSelectionFixture {",
-            "static class Ink {boolean ready=true,down;boolean isReady(){return ready;}boolean isPenDown(){return down;}}static class Drag {boolean isActive(){return false;}}static class Editor {boolean isBusy(){return false;}}static class Press {void cancel(){}}static class RectF {float left,top,right,bottom;RectF(float l,float t,float r,float b){left=l;top=t;right=r;bottom=b;}}static class Tools {int shows,hides;RectF rect;void show(NotebookPage page,NotebookPdfText.Word word,RectF r){if(page.pdfPage!=1)throw new AssertionError();shows++;rect=r;}void hide(){hides++;}}",
+            "static class Ink {boolean ready=true,down;boolean isReady(){return ready;}boolean isPenDown(){return down;}}static class Drag {boolean isActive(){return false;}}static class Editor {boolean isBusy(){return false;}}static class Press {void cancel(){}}static class RectF {float left,top,right,bottom;RectF(float l,float t,float r,float b){left=l;top=t;right=r;bottom=b;}}static class Tools {int shows,hides;RectF rect;void begin(float x,float y){}void show(NotebookPage page,NotebookPdfText data,NotebookPdfText.Word word,float left,float top,float scale){RectF r=new RectF(left+word.left*page.width*scale,top+word.top*page.height*scale,0,0);if(page.pdfPage!=1)throw new AssertionError();shows++;rect=r;}void hide(){hides++;}}",
             "static class Toast {static final int LENGTH_LONG=1,LENGTH_SHORT=0;static Toast makeText(Object c,String s,int n){return new Toast();}void show(){}}static class Session {File pdfSource(){return new File(\"source.pdf\");}IOException error(){return null;}}",
             "static class NotebookPdfReading {interface Callback {void complete(NotebookPdfText text,IOException error);}static class Request {boolean cancelled;Callback callback;void cancel(){cancelled=true;}void finish(NotebookPdfText text){if(!cancelled)callback.complete(text,null);}}static Request text(File file,int page,Callback callback){Request r=new Request();r.callback=callback;return r;}}",
             "final Session session=new Session();final Ink ink=new Ink();final Drag selectionDrag=new Drag();final Press pdfPress=new Press();final Tools pdfTextTools=new Tools();Editor figureEditor;Object markdownEditor;IOException shownError;boolean active=true,changingWorkspace,editing,scrolling,dragging,fetching,gestureEngaged,moved,pinching;int generation=4,writingRevision=3,lookups;long viewportRevision=7;float scrollY;NotebookPdfReading.Request pdfTextRequest;final NotebookPage page=NotebookPage.empty().withSize(400,600).withPdfPage(1);final Map<Integer,NotebookPage> pages=new HashMap<>();NotebookViewport viewport=new NotebookViewport(Collections.singletonList(new NotebookViewport.Size(400,600).cropped(new NotebookCropBox(.1f,.1f,.9f,.9f))),200,300,12);PdfSelectionFixture(){pages.put(1,page);}void lookupPdfText(String text){if(!text.equals(\"Physics\"))throw new AssertionError(\"wrong lookup\");lookups++;}static NotebookPdfText text(){return new NotebookPdfText(Collections.singletonList(new NotebookPdfText.Word(\"Physics\",.2f,.2f,.4f,.25f)));}float x(){return viewport.pageLeft(1)+viewport.scale(1)*120;}float y(){return viewport.pageTop(1,scrollY)+viewport.scale(1)*135;}",
             method(source,"private boolean canEdit()"),method(source,"private boolean canEdit(boolean"),method(source,"private boolean pdfWordEligible("),method(source,"private void selectPdfWord("),method(source,"private void clearPdfText("),
             "static int checks;static void check(boolean b,String s){checks++;if(!b)throw new AssertionError(s);}public static void run(){",
-            "PdfSelectionFixture f=new PdfSelectionFixture();f.dragging=true;check(!f.canEdit()&&f.pdfWordEligible(f.x(),f.y()),\"stationary finger hold remains eligible while normal editing actions are gated\");f.moved=true;check(!f.pdfWordEligible(f.x(),f.y()),\"established navigation cannot become a word hold\");f.moved=false;f.dragging=false;f.selectPdfWord(f.x(),f.y());f.pdfTextRequest.finish(text());check(f.pdfTextTools.shows==1&&f.lookups==1,\"cropped screen hit maps to source word and automatically opens lookup\");check(Math.abs(f.pdfTextTools.rect.left-25)<.01&&Math.abs(f.pdfTextTools.rect.top-37.5)<.01,\"highlight uses the original PDF coordinates and crop translation\");",
+            "PdfSelectionFixture f=new PdfSelectionFixture();f.dragging=true;check(!f.canEdit()&&f.pdfWordEligible(f.x(),f.y()),\"stationary finger hold remains eligible while normal editing actions are gated\");f.moved=true;check(!f.pdfWordEligible(f.x(),f.y()),\"established navigation cannot become a word hold\");f.moved=false;f.dragging=false;f.selectPdfWord(f.x(),f.y());f.pdfTextRequest.finish(text());check(f.pdfTextTools.shows==1&&f.lookups==0,\"cropped screen hit maps to source word without automatic lookup\");check(Math.abs(f.pdfTextTools.rect.left-25)<.01&&Math.abs(f.pdfTextTools.rect.top-37.5)<.01,\"highlight uses the original PDF coordinates and crop translation\");",
             "for(int kind=0;kind<4;kind++){PdfSelectionFixture stale=new PdfSelectionFixture();stale.selectPdfWord(stale.x(),stale.y());NotebookPdfReading.Request request=stale.pdfTextRequest;if(kind==0)stale.viewportRevision++;if(kind==1)stale.writingRevision++;if(kind==2)stale.active=false;if(kind==3)stale.clearPdfText();request.finish(text());check(stale.lookups==0&&stale.pdfTextTools.shows==0,\"navigation, writing, departure and explicit cancellation reject late extraction\");}",
             "PdfSelectionFixture writing=new PdfSelectionFixture();writing.ink.down=true;check(!writing.pdfWordEligible(writing.x(),writing.y()),\"live handwriting takes priority over word selection\");check(!f.pdfWordEligible(-1,30),\"outside-paper contact is not selectable\");",
             "System.out.println(\"NotebookPdfSelection: \"+checks+\" assertions passed (production eligibility, source mapping and stale-result guards).\");}}"

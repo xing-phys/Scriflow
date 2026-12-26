@@ -297,8 +297,8 @@ as unencrypted. The status bar also shows the
 tablet's time and battery level.
 Confirmed PDF web links and web links opened from Android use Scriflow Browser
 with its usual cookies and history. Other supported PDF links, such as email
-addresses, open in another installed app. Long-pressing a PDF word sends that selected
-word to the installed Eudic app through its documented floating-window URL
+addresses, open in another installed app. PDF text selection stays local. Only tapping the
+dictionary icon sends the selected text to the installed Eudic app through its documented floating-window URL
 scheme. Eudic handles its own permissions, storage and any network use. Text
 extraction stays on the tablet; Scriflow does not upload PDFs or run cloud OCR.
 The clipboard changes only when you explicitly tap Copy.

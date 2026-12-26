@@ -255,10 +255,10 @@ final class NotebookReader extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked(), type = event.getToolType(0);
-        if(action==MotionEvent.ACTION_DOWN)clearPdfText();
         if (action == MotionEvent.ACTION_DOWN) contactAccepted = listener.allowInput();
         if (!contactAccepted) { figureTap.cancel(); return true; }
-        if (action == MotionEvent.ACTION_DOWN) listener.interact();
+        if(pdfTextTools.touch(event)){pdfPress.cancel();return true;}
+        if(action==MotionEvent.ACTION_DOWN){clearPdfText();listener.interact();}
         if(pdfPress.touch(event))return true;
         if (type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER || stylusContact) {
             figureTap.cancel();
@@ -330,6 +330,7 @@ final class NotebookReader extends View {
     }
     private void selectPdfWord(float x,float y){
         if(!pdfWordEligible(x,y))return;
+        pdfTextTools.begin(x,y);
         int n=viewport.pageAt(x,y,scrollY);NotebookPage page=pages.get(n);final int request=epoch,revision=listener.writingRevision();
         NotebookViewport view=viewport;float top=view.pageTop(n,scrollY),left=view.pageLeft(n),scale=view.scale(n);
         float nx=(x-left)/(page.width*scale),ny=(y-top)/(page.height*scale);
@@ -339,8 +340,7 @@ final class NotebookReader extends View {
             if(error!=null){android.widget.Toast.makeText(getContext(),error.getMessage(),android.widget.Toast.LENGTH_LONG).show();return;}
             NotebookPdfText.Word word=text.at(nx,ny);
             if(word==null){if(text.words.isEmpty())android.widget.Toast.makeText(getContext(),"This page has no selectable text layer",android.widget.Toast.LENGTH_SHORT).show();return;}
-            pdfTextTools.show(page,word,new RectF(left+word.left*page.width*scale,top+word.top*page.height*scale,
-                left+word.right*page.width*scale,top+word.bottom*page.height*scale));listener.lookup(word.text);
+            pdfTextTools.show(page,text,word,left,top,scale);
         });
     }
     private void clearPdfText(){
