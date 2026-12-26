@@ -1,7 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.view.Gravity;
@@ -13,10 +12,10 @@ import android.widget.PopupWindow;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Border-only note frame with two overlaid corner controls and one shared native editor. */
+/** Note frame with an options grip and one shared native editor. */
 final class NotebookCompanion {
     interface Listener {
-        void lookup(String word); void interact(); void menu(); void activate(); void figure(NotebookFigureHit.Hit hit); void collapse(); void boundsChanged();void raised(); void history(boolean forward);
+        void lookup(String word); void interact(); void menu(); void activate(); void figure(NotebookFigureHit.Hit hit); void boundsChanged();void raised(); void history(boolean forward);
         boolean shouldRaise();void raiseEditor();long stackRevision();
         boolean beginMove(); void endMove(); void save(); boolean allowInput(); int writingRevision();
     }
@@ -27,12 +26,13 @@ final class NotebookCompanion {
         }
     }
     private final Context context;
-    private final FrameLayout root, content, body;
+    private final FrameLayout root, body;
+    private final NotebookWindowFrame content;
     private final NotebookWorkspace workspace;
     private final NotebookWorkspace.Pane pane;
     private final Listener listener;
     private final PopupWindow popup;
-    private final NotebookIconButton menu, minimize;
+    private final NotebookIconButton menu;
     private final NotebookIconButton historyBack, historyForward;
     private final LinearLayout history;
     private final NotebookReader reader;
@@ -45,7 +45,7 @@ final class NotebookCompanion {
     NotebookCompanion(Context context, FrameLayout root, NotebookWorkspace workspace, NotebookWorkspace.Pane pane,
             NotebookSession session, Listener listener) {
         this.context = context; this.root = root; this.workspace = workspace; this.pane = pane; this.listener = listener;
-        content = new FrameLayout(context) {
+        content = new NotebookWindowFrame(context) {
             private boolean raiseAfterContact;
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 int action=event.getActionMasked();
@@ -58,11 +58,7 @@ final class NotebookCompanion {
                     }
                 }
             }
-        }; content.setPadding(dp(2), dp(2), dp(2), dp(2));
-        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(Color.WHITE); content.setBackground(background);
-        android.graphics.drawable.GradientDrawable border = new android.graphics.drawable.GradientDrawable();
-        border.setColor(Color.TRANSPARENT); border.setStroke(dp(2), Color.BLACK); content.setForeground(border);
+        };
         body = new FrameLayout(context); content.addView(body, new FrameLayout.LayoutParams(-1, -1));
         reader = new NotebookReader(context, session, pane, new NotebookReader.Listener() {
             public void interact() { listener.interact(); }
@@ -76,14 +72,15 @@ final class NotebookCompanion {
         });
         body.addView(reader, new FrameLayout.LayoutParams(-1, -1));
         NotebookWindowControls.Listener cornerListener=new NotebookWindowControls.Listener(){
-            public void menu(){listener.menu();}public void minimize(){listener.collapse();}
+            public void menu(){listener.menu();}
             public boolean beginMove(boolean resize){boolean allowed=listener.beginMove();if(allowed&&resize&&editor)editorPrepared=false;return allowed;}
             public void endMove(){listener.endMove();}public void save(){listener.save();}
             public void position(){NotebookCompanion.this.position();}public boolean ready(){return visible&&(!editor||editorPrepared);}
         };
         controls=new NotebookWindowControls(context,root,content,workspace,pane,cornerListener,"note");
         editorCorners=new NotebookEditorCorners(context,root,content,workspace,pane,cornerListener,listener::boundsChanged,listener::history);
-        menu=controls.menu;minimize=controls.minimize;
+        menu=controls.menu;
+        controls.attachResizeEdges();
         history = new LinearLayout(context); history.setOrientation(LinearLayout.HORIZONTAL);
         historyBack = new NotebookIconButton(context, NotebookIconDrawable.Icon.VIEW_BACK, "Previous view");
         historyForward = new NotebookIconButton(context, NotebookIconDrawable.Icon.VIEW_FORWARD, "Next view");
@@ -96,8 +93,9 @@ final class NotebookCompanion {
         history.setVisibility(View.GONE);
         history.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> listener.boundsChanged());
         popup = new PopupWindow(content, 1, 1, false);
-        popup.setTouchable(true); popup.setOutsideTouchable(false); popup.setClippingEnabled(false);
-        popup.setIsLaidOutInScreen(true); popup.setAnimationStyle(0); popup.setElevation(0);
+        NotebookWindowFrame.configure(popup);
+        popup.setTouchable(true); popup.setOutsideTouchable(false);
+        popup.setAnimationStyle(0); popup.setElevation(0);
         popup.setEnterTransition(null); popup.setExitTransition(null);
         content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             listener.boundsChanged(); finishResizeOutline();
@@ -116,14 +114,13 @@ final class NotebookCompanion {
             }
         } else { reader.setVisibility(View.VISIBLE); reader.bringToFront(); reader.open(); }
         menu.setContentDescription(name + ": options; drag to move floating note");
-        minimize.setContentDescription(name + ": minimize; drag to resize floating note");
         boolean controls = workspace.panes().size() > 1 || workspace.floatingBase();
         // A docked editor also has a native surface above ordinary child Views.
         // Keep every active editor's controls in separately clipped windows.
         editorCornersVisible = controls && editor;
         editorCorners.name(name);
         menu.setVisibility(controls && !editorCornersVisible ? View.VISIBLE : View.GONE);
-        minimize.setVisibility(controls && !editorCornersVisible ? View.VISIBLE : View.GONE);
+        this.controls.showResize(workspace.floating(pane) && !editor);
         history.setVisibility(workspace.floating(pane) && !editorCornersVisible
             && (historyBackAvailable || historyForwardAvailable) ? View.VISIBLE : View.GONE);
         editorCorners.history(historyBackAvailable, historyForwardAvailable);
@@ -156,13 +153,20 @@ final class NotebookCompanion {
         });
     }
 
+    View optionsAnchor(){return editorCornersVisible?editorCorners.controls.menu:menu;}
     void position() {
         if (pane.collapsed || !root.isAttachedToWindow()) { hide(); return; }
         NotebookWorkspace.Box box = workspace.box(pane, root.getWidth(), root.getHeight());
         int[] location = new int[2]; root.getLocationOnScreen(location);
         int x = location[0] + box.x, y = location[1] + box.y;
         boolean raised = false;
-        if (workspace.floating(pane)) {
+        boolean floating=workspace.floating(pane);
+        content.setFloating(floating);
+        // The native editor's rectangular SurfaceView is composed above the
+        // clipped canvas. Inset both reader and editor inside the curved rim.
+        int inset=floating?dp(4):0;
+        body.setPadding(inset,inset,inset,inset);
+        if (floating) {
             int layer = workspace.floatingBase() ? android.view.WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
                 : android.view.WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
             if (layer != popupLayer) { if (popup.isShowing()) popup.dismiss(); popupLayer = layer; popup.setWindowLayoutType(layer); }
@@ -208,7 +212,6 @@ final class NotebookCompanion {
         else if (editor) {
             if (editorCornersVisible) bounds.addAll(editorCorners.bounds());
             if (menu.getVisibility() == View.VISIBLE) bounds.add(screenBounds(menu));
-            if (minimize.getVisibility() == View.VISIBLE) bounds.add(screenBounds(minimize));
             if (history.getVisibility() == View.VISIBLE) bounds.add(screenBounds(history));
         }
         return bounds;

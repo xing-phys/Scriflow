@@ -27,7 +27,7 @@ final class NotebookAiWindows {
     private boolean suspended=true, historyAsMain, shelfMainOpened;
     private int frontId;
     private String saved;
-    private NotebookAiPaneBar menu;
+    private NotebookPaneBar menu;
     private NotebookAiChat menuOwner;
     private NotebookAiHistoryDialog history;
 
@@ -230,7 +230,7 @@ final class NotebookAiWindows {
         if(menu!=null){chat.optionsFinished();return;}
         menuOwner=chat;
         boolean chatGpt=chat.configuration().provider==NotebookAiConfig.Provider.CHATGPT;
-        menu=new NotebookAiPaneBar(root,chat.optionsAnchor(),state.pane.position,
+        menu=new NotebookPaneBar(root,chat.optionsAnchor(),NotebookPaneBar.Kind.CHAT,state.pane.position,
             workspace.geometry.base()==state.pane,chatGpt,action->{
                 menu=null;menuOwner=null;
                 try{
@@ -240,12 +240,9 @@ final class NotebookAiWindows {
                         case CLOSE: chat.close();return;
                         case USAGE: if(chatGpt)chat.manageUsage();return;
                         case MAIN: workspace.makeMain(state);break;
-                        case SMALLER: workspace.geometry.resize(state.pane,-.1f,false);break;
-                        case RESET: workspace.geometry.resize(state.pane,0,true);break;
-                        case LARGER: workspace.geometry.resize(state.pane,.1f,false);break;
                         default:
-                            if(action.dock==null)return;
-                            workspace.place(state,action.dock);
+                            if(action.dock!=null)workspace.place(state,action.dock);
+                            else if(!action.resize(workspace.geometry,state.pane))return;
                     }
                     persist();positionAll();listener.workspaceChanged();
                 }finally{chat.optionsFinished();}

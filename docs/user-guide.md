@@ -360,11 +360,11 @@ new floating chat, **History** opens saved sessions, and bubble icons restore
 minimized chats. The tray works even with no windows open. Every new window
 has a separate session and draft.
 
-Use the same corner controls as notes: **tap bottom-left** for options or
-**drag bottom-left** to move; **tap bottom-right** to minimize or **drag
-bottom-right** to resize. A thin outline follows the finger, with the top-left
-corner fixed; content refits on release. The menu offers Position, Minimize,
-Close chat and size presets. Position choices are Left, Right, Top, Bottom and
+Tap the chat title to open the window controls or drag it to move a floating
+chat. The icon bar offers position, three size presets, minimize and close.
+Drag the bottom-right corner to resize. A thin outline follows your finger
+and the top-left corner stays fixed. Content refits on release.
+Position choices are Left, Right, Top, Bottom and
 Floating window, plus **Main window** for chats. A docked chat reserves the
 remaining space for notes; a main chat puts notes in floating windows. Minimize
 every note to use only chat; the note-specific top-left bar disappears. Use the
@@ -422,10 +422,12 @@ split or floating window. Browse bookshelf folders in the compact note picker.
 With several notes open, the button opens a tray for adding or restoring notes. Tap inside a note with the stylus to edit it.
 The notes share one toolbox; the top-left status island shows the active note’s
 title, page and zoom. Fingers independently scroll and pinch every note.
-Tap the lower-left corner control for placement and closing options; tap the
-lower-right control to minimize. Drag the
-left control to move a floating note or the right control to resize it without
-waiting for a hold. A boundary follows resizing; the note refits after release.
+For notes, browser windows and ebooks, tap the **lower-left dots** to open
+the icon bar. Use the four-way arrow to choose a position, the inward and
+outward arrows to resize, or the split rectangle to reset the size. Tap the
+horizontal line to minimize or the X to close. Tap outside to dismiss the bar.
+Drag the dots to move a floating window. Drag its **bottom-right corner**
+to resize. The outline follows your finger and the content refits on release.
 See [figures and workspace](figures-and-workspace.md) for controls, limits,
 storage compatibility, and remaining hardware checks.
 

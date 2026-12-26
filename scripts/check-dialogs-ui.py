@@ -228,20 +228,20 @@ try:
         raise AssertionError('Selected chat did not open the AI activity')
     time.sleep(3)  # Let the chat renderer settle before starting UIAutomator.
     editor = locate('Message AI')
-    menu = locate('chat options; drag to move floating window')
+    menu = locate_prefix('Chat options · ')
     add = locate('Attach a notebook')
     send = locate('Send message (Ctrl+Enter)')
-    minimize = locate('Minimize chat; drag to resize floating window')
     tasks = shell('dumpsys', 'activity', 'activities')
     check(any('mResumedActivity' in line and PACKAGE + '/.notebook.NotebookAiActivity' in line for line in tasks.splitlines()),
           'Selecting a saved chat opens that chat in the AI workspace')
-    check(bounds(menu)[2] <= bounds(add)[0] and bounds(add)[2] <= bounds(editor)[0]
-          and bounds(editor)[2] <= bounds(send)[0] and bounds(send)[2] <= bounds(minimize)[0],
-          'The four chat controls sit outside the message editor in two pairs')
-    tap('chat options; drag to move floating window'); tap('Position…'); tap('Floating window')
+    check(bounds(menu)[3] <= bounds(editor)[1] and bounds(add)[2] <= bounds(editor)[0]
+          and bounds(editor)[2] <= bounds(send)[0], 'Chat title and composer controls clear the message editor')
+    tap_node(menu)
+    locate('Minimize chat')
+    tap('Position chat'); tap('Floating window')
     locate('Message AI'); screenshot('chat-floating.png')
     check(True, 'A saved chat can be placed in a floating window')
-    tap('chat options; drag to move floating window'); tap('Close chat')
+    tap_node(locate_prefix('Chat options · ')); tap('Close chat')
     locate('Scriflow')
 
     # The debug reader uses a software ink surface but the production outline UI.

@@ -94,7 +94,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
         LinearLayout row = NotebookBrowserUi.row(host);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         column.addView(row, new LinearLayout.LayoutParams(-1, dp(34)));
-        window.menu.setCircleVisible(false); window.minimize.setCircleVisible(false);
+        window.menu.setCircleVisible(false);
         attach(row, window.menu);
         homeButton = button(row, NotebookIconDrawable.Icon.HOME, "Browser start page", this::showHome);
         back = button(row, NotebookIconDrawable.Icon.PREVIOUS, "Back", () -> history(false));
@@ -122,7 +122,8 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
         row.addView(address, new LinearLayout.LayoutParams(0, -1, 1));
         reload = button(row, NotebookIconDrawable.Icon.RETRY, "Reload", this::reloadPage);
         size = button(row, NotebookIconDrawable.Icon.FONT_SIZE, "Browser content size", this::resize);
-        attach(row, window.minimize);
+        // Keep the size button clear of the floating frame's resize edges.
+        row.setPadding(0,0,dp(NotebookWindowControls.EDGE_LENGTH),0);
         row.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) updateTools(); });
 
         tabStore.observe(tabsChanged);

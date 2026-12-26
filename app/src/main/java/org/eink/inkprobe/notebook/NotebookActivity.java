@@ -197,6 +197,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private PopupWindow zoomBadge;
     private TextView zoomBadgeText;
     private AlertDialog viewMenu;
+    private NotebookPaneBar noteBar;
     private int activePage = 1, fingerId = -1;
     private boolean scrolling, dragging, moved, fetching, firstViewport, savePosition, cleanupInk;
     private boolean settleRead, figureNavigationPreview;
@@ -548,6 +549,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (noteTray != null) noteTray.hide();
         if (aiWindows != null) aiWindows.hideTray();
         if (viewMenu != null) viewMenu.dismiss();
+        if (noteBar != null) noteBar.dismiss();
     }
     protected final void collapseWorkspaceTools(boolean value) {
         boolean resume = canEdit();
@@ -3492,7 +3494,6 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 if (session.notebookId() == pane.notebookId) select.run(); else activatePane(pane, select);
             }
             public int writingRevision() { return writingRevision; }
-            public void collapse() { collapsePane(pane, false); }
             public void history(boolean forward) {
                 if (pane.notebookId == session.notebookId()) changeViewHistory(forward);
                 else activatePane(pane, () -> changeViewHistory(forward));
@@ -3857,21 +3858,23 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void chooseCompanionPosition(int notebook) {
-        if (!canEdit()) return;
-        pauseForEdit(); final int[] choice = {-1};
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Position note")
-            .setItems(NotebookWindowControls.POSITIONS, (menu, which) -> choice[0] = which)
-            .setNegativeButton("Cancel", null).create();
-        viewMenu = dialog;
-        dialog.setOnDismissListener(closed -> {
-            viewMenu = null; if (!active) return;
-            resumeThen(() -> { if (choice[0] >= 0) changeWorkspace(() -> {
-                NotebookWorkspace.Pane pane = workspace.find(notebook);
-                NotebookWorkspace.Position position = NotebookWorkspace.Position.values()[choice[0]];
-                if (pane == null) { addWorkspacePane(notebook, position); session.markOpened(notebook); } else workspace.place(pane, position);
-            }); });
+        if (!canEdit() || noteBar!=null) return;
+        pauseForEdit();
+        if(shownError!=null)return;
+        View anchor=floatingTools.button(NotebookFloatingTools.Action.NOTES);
+        noteBar=new NotebookPaneBar(workspaceRoot,anchor,NotebookPaneBar.Kind.NOTE,null,false,false,action->{
+            noteBar=null;
+            if(!active)return;
+            resumeThen(()->{
+                if(action==null||action.dock==null)return;
+                changeWorkspace(()->{
+                    NotebookWorkspace.Pane pane=workspace.find(notebook);
+                    if(pane==null){addWorkspacePane(notebook,action.dock);session.markOpened(notebook);}
+                    else workspace.place(pane,action.dock);
+                });
+            });
         });
-        showNoteDialog(dialog);
+        noteBar.showPositions();
     }
 
     private void showNoteDialog(AlertDialog dialog) {
@@ -3881,22 +3884,24 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void workspaceMenu(NotebookWorkspace.Pane pane) {
-        if (!canEdit()) return;
-        pauseForEdit(); final int[] choice = {-1};
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(notebookName(pane.notebookId))
-            .setItems(NotebookWindowControls.options("note"), (menu, which) -> choice[0] = which)
-            .setNegativeButton("Cancel", null).create();
-        viewMenu = dialog;
-        dialog.setOnDismissListener(closed -> {
-            viewMenu = null; if (!active) return;
-            resumeThen(() -> {
-                if (choice[0] == 0) chooseCompanionPosition(pane.notebookId);
-                else if (choice[0] == 1) collapsePane(pane, false);
-                else if (choice[0] == 2) collapsePane(pane, true);
-                else if (choice[0] >= 3) changeWorkspace(() -> workspace.resize(pane, choice[0] == 3 ? -.1f : .1f, choice[0] == 4));
+        NotebookCompanion window=noteWindows.get(pane);
+        if (!canEdit() || window==null || noteBar!=null) return;
+        pauseForEdit();
+        if(shownError!=null)return;
+        NotebookWorkspace.Position position=workspace.floating(pane)?NotebookWorkspace.Position.FLOATING:
+            pane==workspace.base()&&!workspace.floatingBase()?null:pane.position;
+        noteBar=new NotebookPaneBar(workspaceRoot,window.optionsAnchor(),NotebookPaneBar.Kind.NOTE,position,false,false,action->{
+            noteBar=null;
+            if(!active)return;
+            resumeThen(()->{
+                if(action==null||workspace.find(pane.notebookId)!=pane)return;
+                if(action==NotebookPaneBar.Action.MINIMIZE)collapsePane(pane,false);
+                else if(action==NotebookPaneBar.Action.CLOSE)collapsePane(pane,true);
+                else if(action.dock!=null)changeWorkspace(()->workspace.place(pane,action.dock));
+                else changeWorkspace(()->action.resize(workspace,pane));
             });
         });
-        showStaticDialog(dialog);
+        noteBar.show();
     }
 
     private void rememberEditor() {
@@ -4621,6 +4626,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         clearSelection(); resetSelectionPreview();
         if (lassoMenu != null) { lassoMenu.dismiss(); lassoMenu = null; }
         if (viewMenu != null) { viewMenu.dismiss(); viewMenu = null; }
+        if (noteBar != null) noteBar.dismiss();
         if (paperMenu != null) { paperMenu.dismiss(); paperMenu = null; }
         if (outlineChild != null) { outlineChild.dismiss(); outlineChild = null; }
         if (outlineMenu != null) { outlineMenu.dismiss(); outlineMenu = null; }

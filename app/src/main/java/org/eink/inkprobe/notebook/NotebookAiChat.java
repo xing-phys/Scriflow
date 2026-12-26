@@ -31,7 +31,7 @@ final class NotebookAiChat {
     private final Runnable refreshAfterWriting = this::refresh;
     private final PopupWindow popup;
     private int popupLayer = -1;
-    private final NotebookAiFrame frame;
+    private final NotebookWindowFrame frame;
     private final FrameLayout content;
     private final LinearLayout paneContent, header;
     private final NotebookButton title, branches;
@@ -60,7 +60,7 @@ final class NotebookAiChat {
         this.activity=activity;this.anchor=anchor;this.workspace=workspace;this.window=window;this.listener=listener;
         writingGate=NotebookWritingGate.from(activity);
         content=new FrameLayout(activity);
-        frame=new NotebookAiFrame(activity,dp(2)){
+        frame=new NotebookWindowFrame(activity){
             @Override public boolean dispatchTouchEvent(MotionEvent event){
                 if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
                     if(!contact&&!listener.contactStart())return true;
@@ -100,18 +100,16 @@ final class NotebookAiChat {
         paneContent.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
         paneContent.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         frame.addView(paneContent,new FrameLayout.LayoutParams(-1,-1));
-        // Keep the resize hit area on the frame edges and off the composer.
-        resizeBottom=resizeEdge(26,10);
-        resizeRight=resizeEdge(10,26);
         controls=new NotebookWindowControls(activity,anchor,frame,workspace.geometry,window.pane,new NotebookWindowControls.Listener(){
             public void menu(){openOptions();}
-            public void minimize(){NotebookAiChat.this.minimize();}
             public boolean beginMove(boolean resize){hideKeyboard();return contact;}
             public void endMove(){position();listener.changed();}
             public void save(){listener.changed();}public void position(){NotebookAiChat.this.position();}
             public boolean ready(){return !hidden&&!closed;}
         },"chat",true);
-        controls.useGestures(title,resizeBottom,resizeRight);
+        controls.moveBy(title);
+        controls.attachResizeEdges();
+        resizeBottom=controls.resizeBottom;resizeRight=controls.resizeRight;
         tools=new NotebookAiToolActions((NotebookActivity)activity,new NotebookAiToolActions.Host(){
             public boolean chatGpt(){return configuration().provider==NotebookAiConfig.Provider.CHATGPT;}
             public void attach(NotebookAiAttachment file){session.attach(file);}
@@ -134,7 +132,7 @@ final class NotebookAiChat {
         });
         frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->controls.presented());
         popup=new PopupWindow(frame,1,1,true); popup.setOutsideTouchable(false); popup.setTouchModal(false);
-        NotebookAiFrame.configure(popup);popup.setAnimationStyle(0); popup.setElevation(0);
+        NotebookWindowFrame.configure(popup);popup.setAnimationStyle(0); popup.setElevation(0);
         popup.setEnterTransition(null); popup.setExitTransition(null);
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED); popup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         popup.setOnDismissListener(()->{if(!hidden&&!closed)close();});
@@ -619,13 +617,6 @@ final class NotebookAiChat {
     private boolean hits(View view,MotionEvent event) {
         Rect box=new Rect();
         return view.getGlobalVisibleRect(box)&&box.contains((int)event.getRawX(),(int)event.getRawY());
-    }
-    private View resizeEdge(int width,int height) {
-        View edge=new View(activity);
-        edge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        edge.setVisibility(View.GONE);
-        frame.addView(edge,new FrameLayout.LayoutParams(dp(width),dp(height),Gravity.BOTTOM|Gravity.RIGHT));
-        return edge;
     }
     private NotebookButton headerButton(String label,Runnable action){
         NotebookButton button=new NotebookButton(activity);

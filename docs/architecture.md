@@ -253,11 +253,16 @@ and instance state, independently of keys and transcripts. Restoration retains
 original destinations even when Settings changes its default, and presents the
 active visible window last. The old single-window instance state is migrated.
 
-Notes and chats share `NotebookWindowControls`, `NotebookGripGesture`,
-`NotebookResizeOutline`, position/size menus, `NotebookWorkspace` geometry and
-`NotebookNoteTray`. The bottom-left grip moves or opens options; bottom-right
-resizes or minimizes. A resize changes only the four small outline windows
-until release, then waits for the applied content size before hiding the outline.
+Notes, chats, browser windows and ebook windows use the same
+`NotebookWindowFrame`, `NotebookPaneBar`, `NotebookWindowControls` and
+`NotebookResizeOutline`. Tap the chat title or the other windows’ bottom-left
+grip to open the icon bar, or drag that control to move a floating window.
+Minimize is in the bar. Two transparent strips along the bottom-right edges
+accept resize gestures only in floating mode. An active note uses separate
+overlay windows for these strips and excludes their rectangles from native
+ink. The rectangular writing surface sits inside the curved border.
+During resizing only the outline moves. It stays visible until the new content
+size is ready.
 Minimizing a chat destroys its WebView but retains its controller, so an explicit
 in-flight request can finish and save. Activity suspension snapshots every window
 before closing all controllers, preserves minimized state and stops all pending
@@ -293,12 +298,10 @@ geometry with notebook windows. The tray owns New chat and History.
 `NotebookAiChat` is a movable/resizable focusable PopupWindow with native input
 exclusions and contact/writer barriers. All visible windows and the tray join
 the native exclusion set. Window/history/deletion dialogs retain the contact
-barrier until dismissal. `NotebookAiFrame` is its outer viewport:
-children fill the inset area, child clipping is enabled, and four filled black
-strips draw after the children inside the viewport's current measured size.
-Size changes invalidate the new bounds. WindowManager clipping is enabled;
-the previous no-limits flag, transparent background wrapper and content-owned
-foreground border are removed. Native exclusions use the measured outer frame.
+barrier until dismissal. The shared frame clips children to the measured
+viewport and draws a 2 dp black stroke after them. Floating windows have
+14 dp corners. Docked panes keep square corners. Size changes invalidate the
+new bounds, and native exclusions use the measured outer frame.
 Host pixel tests complement the resize-coordinate tests; firmware display
 behavior remains a physical acceptance check. The frame holds the writer
 barrier through WebView tap dispatch and any resulting native modal. State

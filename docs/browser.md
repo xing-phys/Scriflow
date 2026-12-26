@@ -281,13 +281,13 @@ remain ordinary notebooks; their contents are not stored inside website archives
 
 Tap the **overlapping-window icon** (Floating or split notes) in the browser
 panel. Choose a notebook to use the same native editor, writing tools, lasso,
-figures and window controls as the AI workspace. In a note's corner menu, choose
-**Position…** for Left, Right, Top, Bottom or Floating. A docked note shares the
-screen with the webpage; floating notes leave the webpage full size. Minimize
-or close a note to recover the browser area, and use Notes to reopen minimized
-windows. Notes remain separate documents and save through the normal note writer.
-Both floating and split editors have corner controls for Position, Minimize and
-Close. Pen/eraser settings appear in front of the note. A floating Eudic lookup
+figures and window controls as the AI workspace. Tap the bottom-left dots
+for the window bar, then the four-way arrow to dock left, right, top or bottom
+or to float the note. A docked note shares the screen with the webpage.
+Drag the dots to move a floating note and the bottom-right corner to resize it.
+The horizontal line in the bar minimizes the note and the X closes it.
+Use Notes to reopen minimized windows. Notes save through the normal note writer.
+Pen/eraser settings appear in front of the note. A floating Eudic lookup
 from the webpage keeps the notes visible while their writing input is paused;
 returning resumes the same note surface.
 

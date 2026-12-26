@@ -58,7 +58,10 @@ final class NotebookDocumentWindows {
                 nextId = Math.max(nextId, pane.notebookId + 1);
             }
         }
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> layout());
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if(r-l!=or-ol||b-t!=ob-ot)for(Window window:windows.values())if(window.bar!=null)window.bar.dismiss();
+            layout();
+        });
     }
 
     FrameLayout root() { return root; }
@@ -189,7 +192,10 @@ final class NotebookDocumentWindows {
     void anotherWindowRaised() { front = null; }
 
     void exclusions(List<Rect> bounds) {
-        for (Window window : windows.values()) if (window.popup.isShowing() && window.order >= host.editorWindowOrder()) bounds.add(new Rect(window.bounds));
+        for (Window window : windows.values()) {
+            if (window.popup.isShowing() && window.order >= host.editorWindowOrder()) bounds.add(new Rect(window.bounds));
+            if (window.bar!=null && !window.bar.bounds().isEmpty()) bounds.add(window.bar.bounds());
+        }
     }
 
     private void layout() {
@@ -212,7 +218,7 @@ final class NotebookDocumentWindows {
         final Bundle state;
         final Rect bounds = new Rect();
         long order;
-        final FrameLayout frame = new FrameLayout(host) {
+        final NotebookWindowFrame frame = new NotebookWindowFrame(host) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 boolean handled = super.dispatchTouchEvent(event);
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP && front != Window.this && ready()) {
@@ -227,19 +233,13 @@ final class NotebookDocumentWindows {
         };
         final PopupWindow popup = new PopupWindow(frame, 1, 1, true);
         final NotebookWindowControls controls;
+        NotebookPaneBar bar;
         Document document;
         boolean hiding, visible;
 
         Window(NotebookWorkspace.Pane pane, Bundle state) {
             this.pane = pane; this.state = state;
-            int border = Math.round(host.getResources().getDisplayMetrics().density);
-            frame.setPadding(border,border,border,border);
-            float density = host.getResources().getDisplayMetrics().density;
-            frame.setBackground(NotebookUi.rounded(density, 5));
-            frame.setClipToOutline(true);
-            android.graphics.drawable.GradientDrawable rim = NotebookUi.rounded(density, 5);
-            rim.setColor(android.graphics.Color.TRANSPARENT);
-            frame.setForeground(rim);
+            NotebookWindowFrame.configure(popup);
             popup.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL);
             popup.setTouchModal(false); popup.setOutsideTouchable(false);
             popup.setIsLaidOutInScreen(true); popup.setAnimationStyle(0);
@@ -250,11 +250,15 @@ final class NotebookDocumentWindows {
                 if (!hiding && resumed && windows.containsKey(pane.notebookId)) minimize();
             });
             controls = new NotebookWindowControls(host, root, frame, geometry, pane, this, ebook ? "Ebook" : "Browser", !ebook);
+            controls.attachResizeEdges();
             frame.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> controls.presented());
         }
         String title() { return document == null ? state.getString("title",state.getString("url","Browser")) : document.title(); }
         public void position() {
             if (!ready()) { hide(); return; }
+            boolean floating=geometry.floating(pane);
+            frame.setFloating(floating);
+            controls.showResize(floating);
             if (document == null) {
                 try {
                     document = state.containsKey("book") ? new NotebookBookWindow(host, state, NotebookDocumentWindows.this::openWeb)
@@ -290,6 +294,7 @@ final class NotebookDocumentWindows {
             ((NotebookWebWindow) document).openSelection(url, savedPage);
         }
         void hide() {
+            if(bar!=null)bar.dismiss();
             if (visible) { visible = false; document.active(false); }
             hiding = true; popup.dismiss(); hiding = false; bounds.setEmpty(); controls.cancel();
         }
@@ -306,26 +311,24 @@ final class NotebookDocumentWindows {
         public void save() { layout(); }
         public void minimize() { geometry.minimize(pane); layout(); }
         public void menu() {
-            String[] options = NotebookWindowControls.options("window");
-            NotebookWebWindow browser = document instanceof NotebookWebWindow ? (NotebookWebWindow) document : null;
-            if (browser != null) {
-                options = java.util.Arrays.copyOf(options, options.length + 1);
-                options[options.length - 1] = "Browser controls…";
-            }
-            NotebookUi.show(new AlertDialog.Builder(host).setTitle(title())
-                .setItems(options, (d,i) -> {
-                    if (i == 0) choosePosition();
-                    else if (i == 1) minimize();
-                    else if (i == 2) remove();
-                    else if (i <= 5) { geometry.resize(pane,i == 3 ? -.1f : .1f,i == 4); layout(); }
-                    else if (browser != null) browser.menu();
-                }).setNegativeButton("Cancel",null).create());
-        }
-        private void choosePosition() {
-            NotebookUi.show(new AlertDialog.Builder(host).setTitle("Position window")
-                .setItems(NotebookWindowControls.POSITIONS,(d,i) -> {
-                    geometry.place(pane,NotebookWorkspace.Position.values()[i]); layout();
-                }).setNegativeButton("Cancel",null).create());
+            if(bar!=null||!ready())return;
+            NotebookWebWindow browser=document instanceof NotebookWebWindow?(NotebookWebWindow)document:null;
+            NotebookPaneBar.Kind kind=browser==null?NotebookPaneBar.Kind.EBOOK:NotebookPaneBar.Kind.BROWSER;
+            bar=new NotebookPaneBar(root,controls.menu,kind,pane.position,false,false,action->{
+                bar=null;
+                if(action==null||!ready()||windows.get(pane.notebookId)!=this)return;
+                switch(action){
+                    case MINIMIZE: minimize();return;
+                    case CLOSE: remove();return;
+                    case BROWSER_TOOLS: if(browser!=null)browser.menu();return;
+                    default:
+                        if(action.dock!=null)geometry.place(pane,action.dock);
+                        else if(!action.resize(geometry,pane))return;
+                        layout();
+                }
+            });
+            bar.onBoundsChanged(host::documentBoundsChanged);
+            bar.show();
         }
     }
 }

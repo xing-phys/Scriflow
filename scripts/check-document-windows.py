@@ -149,7 +149,8 @@ def exercise(server):
     def size(percent):
         select('Browser content size')
         select(str(percent) + '%')
-        wanted = (window['width'] - 2 * density) / density * 100 / percent
+        shell('input', 'keyevent', 'BACK')
+        wanted = (window['width'] - 4 * density) / density * 100 / percent
         wait(lambda: abs(server.widths['companion'] - wanted) < 5, 'Unexpected HTML viewport at ' + str(percent) + '%')
 
     original = server.widths['primary']
@@ -157,7 +158,7 @@ def exercise(server):
     size(50)
     assert server.widths['primary'] == original
     _, address_top, _, address_bottom = locate('Website address', edit=True)
-    for label in ['Browser options; drag to move floating window', 'Minimize Browser; drag to resize floating window', 'Browser content size']:
+    for label in ['Browser options; drag to move floating window', 'Browser content size']:
         _, top, _, bottom = locate(label)
         assert abs(top - address_top) <= density and abs(bottom - address_bottom) <= density, (label, top, bottom)
     assert abs(address_bottom - (window['y'] + window['height'])) <= 2 * density
@@ -174,17 +175,22 @@ def exercise(server):
     assert fresh_report()['documentWindows'][0]['url'] == base + 'companion'
     print('PASS: offline reading and switching back to a shared tab inside the window', flush=True)
 
-    def corner(right=False):
-        offset = 16 * density
-        tap(window['x'] + (window['width'] - offset if right else offset), window['y'] + window['height'] - offset)
-
-    corner()
-    select('Position…')
-    select('Right')
+    right = window['x'] + window['width'] - round(7 * density)
+    bottom = window['y'] + window['height'] - round(7 * density)
+    tap(right, bottom)
+    assert fresh_report()['documentWindows'][0]['visible'], 'Corner tap minimized the window'
+    shell('input', 'swipe', right, bottom, right - round(32 * density), bottom - round(30 * density), 400)
+    resized, = fresh_report()['documentWindows']
+    assert resized['width'] < window['width'] and resized['height'] < window['height'], resized
+    assert abs(resized['x'] - window['x']) <= 1 and abs(resized['y'] - window['y']) <= 1, resized
+    select('Browser options; drag to move floating window')
+    select('Position browser')
+    select('Dock right')
     state = fresh_report()
     window, = state['documentWindows']
     assert window['x'] == state['workspaceWidth'] and window['position'] == 'RIGHT'
-    corner(right=True)
+    select('Browser options; drag to move floating window')
+    select('Minimize browser')
     state = fresh_report()
     assert not state['documentWindows'][0]['visible'] and state['workspaceWidth'] > window['width']
     open_browser_window()

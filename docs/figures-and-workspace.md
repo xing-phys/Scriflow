@@ -84,11 +84,12 @@ are requested at the current
 screen resolution after pan/zoom. Imported raster figures retain their source
 resolution limits.
 
-Each note has two small controls over its lower corners, with no reserved top
-or bottom bar. Tap the **bottom-left options icon** for position, size presets,
-minimize, or close. In a floating note, **drag** this icon to move the window
-without waiting for a hold. Tap the **bottom-right minimize icon** to hide the
-window in the toolbox tray; **drag** it to resize from its lower-right corner.
+Tap the **bottom-left options icon** for the window management bar. Use the
+four-way arrow to choose a position, the size icons to adjust or reset the pane,
+the horizontal line to minimize, and the X to close. You can restore a
+minimized note from the toolbox tray. Drag the options icon to move a floating
+note or drag the **bottom-right corner** to resize it. A tap on that corner
+leaves the window open.
 A lightweight boundary follows the resize gesture while page rendering keeps
 its previous size; the note refits after release. Small finger jitter remains
 a tap. See the [interaction follow-up](window-figure-interactions.md) for validation.

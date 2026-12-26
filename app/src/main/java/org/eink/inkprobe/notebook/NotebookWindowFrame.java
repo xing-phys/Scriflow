@@ -9,14 +9,17 @@ import android.widget.FrameLayout;
 import android.widget.PopupWindow;
 
 /** The rounded popup viewport owns its frame independently of scrolling content. */
-class NotebookAiFrame extends FrameLayout {
+class NotebookWindowFrame extends FrameLayout {
     private final Paint border=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip=new Path();
     private final int thickness;
     private final float cornerRadius;
     private boolean floating;
 
-    NotebookAiFrame(Context context,int thickness) {
+    NotebookWindowFrame(Context context) {
+        this(context,Math.round(2*context.getResources().getDisplayMetrics().density));
+    }
+    NotebookWindowFrame(Context context,int thickness) {
         super(context);this.thickness=Math.max(1,thickness);
         cornerRadius=14*context.getResources().getDisplayMetrics().density;
         border.setColor(Color.BLACK);border.setStyle(Paint.Style.STROKE);border.setStrokeWidth(this.thickness);
