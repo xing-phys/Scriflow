@@ -40,6 +40,16 @@ configuration when resumed. Popup placement uses the full workspace and free
 space beside the actual pen, eraser or note button, without covering other
 controls. The browser's note picker also opens near its Notes button.
 
+## Browser display
+
+Open **⋯ → Browser display** or tap the content size button in a full,
+floating or split browser. Move **Contrast** to the right to darken gray
+text and images. The range is 0.20× to 3.00× in steps of 0.05×. **Reset
+contrast** restores 1.00×. The change applies immediately across browser
+windows, including offline pages, and leaves note ink and saved files alone.
+The browser matches PDF contrast at mid-gray and white. At higher settings,
+dark shades can merge into solid black.
+
 ## Browse and save
 
 1. Tap **Browser** in the bookshelf's shortcut row.

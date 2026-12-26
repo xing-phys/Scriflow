@@ -234,10 +234,11 @@ public class NotebookBrowserActivity extends NotebookActivity {
     }
 
     private void chooseContentSize() {
-        NotebookBrowserSize.choose(this, false, percent -> {
+        shownDialog = NotebookBrowserDisplay.dialog(this, false, NotebookBrowserDisplay.size(this, false), percent -> {
             if (web != null) web.contentSize(percent);
             for (NotebookBrowserEngine engine : engines.values()) engine.contentSize(percent);
         });
+        NotebookUi.show(shownDialog);
     }
 
     private void createWebView() {
@@ -246,7 +247,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
             BrowserClient client = new BrowserClient(offline ? "offline" : tabs.current().id);
             web = offline && savedPage != null && savedPage.format == NotebookWebsites.Format.MHTML
                 ? new NotebookLegacyWebPage(this, archiveUrl, client) : new NotebookGeckoPage(this, offline, archiveUrl, client, microphone, () -> resumed);
-            web.contentSize(NotebookBrowserSize.read(this, false));
+            web.contentSize(NotebookBrowserDisplay.size(this, false));
             if (!offline) engines.put(tabs.current().id, web);
             content.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
             if (resumed) web.onResume();
@@ -550,7 +551,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
                 tab=tabs.add();tab.home=false;tab.url=NotebookBrowserAddress.isWebUrl(url)?url:view.getUrl();tab.title="New window";
                 child=((NotebookGeckoPage)view).newPopup(NotebookBrowserActivity.this,new BrowserClient(tab.id),microphone,()->resumed,url);
                 if(child==null){tabs.close(tab.id);if(tabs.find(owner)!=null)tabs.select(owner);return null;}
-                child.contentSize(NotebookBrowserSize.read(NotebookBrowserActivity.this, false));
+                child.contentSize(NotebookBrowserDisplay.size(NotebookBrowserActivity.this, false));
                 engines.put(tab.id,child);popupParents.put(tab.id,owner);child.setVisibility(View.GONE);
                 content.addView(child,0,new FrameLayout.LayoutParams(-1,-1));
                 final String id=tab.id;final NotebookGeckoPage attached=child;
@@ -951,9 +952,10 @@ public class NotebookBrowserActivity extends NotebookActivity {
         if (waitForSave()) return;
         String[] actions = {"Bookmarks", "Bookmark this page", "Pin this page", "Browsing history", "Downloads",
             "Browser data settings", "Copy page address", "Share page address", "Open in another browser", "Send link over Wi-Fi…",
-            "Return to Scriflow Home"};
+            "Browser display", "Return to Scriflow Home"};
         shownDialog = new AlertDialog.Builder(this).setTitle("Browser").setItems(actions, (dialog, at) -> {
-            if (at == 10) { exitToHome(); return; }
+            if (at == 10) { chooseContentSize(); return; }
+            if (at == 11) { exitToHome(); return; }
             if (at == 0) bookmarks(false, false); else if (at == 1) bookmarks(true, false); else if (at == 2) bookmarks(true, true); else if (at == 3) openHistory(); else if (at == 4) { dialog.dismiss(); content.post(this::showDownloads); } else if (at == 5) openBrowserData(); else {
                 String url = offline && savedPage != null ? savedPage.url : !home && web != null ? web.getUrl() : null; if (!NotebookBrowserAddress.isWebUrl(url)) return;
                 if (at == 6) { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Website address", url)); Toast.makeText(this, "Website address copied", Toast.LENGTH_SHORT).show(); }

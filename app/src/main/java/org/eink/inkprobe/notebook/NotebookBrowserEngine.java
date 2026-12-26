@@ -1,6 +1,9 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.widget.FrameLayout;
 import java.util.ArrayList;
@@ -34,6 +37,37 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         return super.onInterceptTouchEvent(event);
     }
     private int percent = 100;
+    private float contrast = 1;
+    private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (prefs, name) -> {
+        if (name == null || NotebookBrowserDisplay.CONTRAST.equals(name)) updateContrast(prefs);
+    };
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        SharedPreferences prefs = NotebookBrowserDisplay.preferences(getContext());
+        prefs.registerOnSharedPreferenceChangeListener(displayChanged);
+        updateContrast(prefs);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        NotebookBrowserDisplay.preferences(getContext()).unregisterOnSharedPreferenceChangeListener(displayChanged);
+        super.onDetachedFromWindow();
+    }
+
+    void prepareForFilter() { }
+    private void updateContrast(SharedPreferences prefs) {
+        float factor = NotebookBrowserDisplay.contrast(prefs);
+        if (contrast == factor) return;
+        contrast = factor;
+        if (factor == 1) {
+            setLayerType(LAYER_TYPE_NONE, null);
+            return;
+        }
+        prepareForFilter();
+        Paint paint = new Paint();
+        paint.setColorFilter(new ColorMatrixColorFilter(NotebookBrowserDisplay.matrix(factor)));
+        setLayerType(LAYER_TYPE_HARDWARE, paint);
+    }
 
     // Render a wider logical viewport at small sizes. Android maps pointer events
     // through the inverse child transform, including links and text selection.

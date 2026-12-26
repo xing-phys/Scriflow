@@ -53,7 +53,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
         this.host = host;
         this.picker = picker;
         this.closeWindow = closeWindow;
-        percent = state.getInt("scale", NotebookBrowserSize.read(host, true));
+        percent = state.getInt("scale", NotebookBrowserDisplay.size(host, true));
         tabStore = NotebookBrowserTabStore.get(host);
         tabs = tabStore.open();
         column = NotebookBrowserUi.column(host);
@@ -371,7 +371,10 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
     }
 
     private void resize() {
-        NotebookBrowserSize.choose(host, true, percent, value -> { percent = value; if (page != null) page.contentSize(value); });
+        show(NotebookBrowserDisplay.dialog(host, true, percent, value -> {
+            percent = value;
+            if (page != null) page.contentSize(value);
+        }));
     }
 
     void menu() {
@@ -389,7 +392,7 @@ final class NotebookWebWindow implements NotebookDocumentWindows.Document, Noteb
                 names.add("Pin this page"); actions.add(() -> bookmark(url, true));
             }
         }
-        names.add("Browser content size"); actions.add(this::resize);
+        names.add("Browser display"); actions.add(this::resize);
         show(new AlertDialog.Builder(host).setTitle("Browser controls")
             .setItems(names.toArray(new String[0]), (d, i) -> actions.get(i).run()).setNegativeButton("Cancel", null).create());
     }

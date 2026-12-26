@@ -68,9 +68,13 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         this(context,offline,archive,listener,microphone,foreground,null,false,false);
     }
 
-    void clipWithWindow() {
-        // A texture follows the parent's rounded clip when the web page is in a floating window.
+    private boolean texture;
+    void clipWithWindow() { prepareForFilter(); }
+    @Override void prepareForFilter() {
+        // A SurfaceView bypasses parent clipping, scaling and color filters.
+        if (texture) return;
         surface.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
+        texture = true;
     }
 
     static NotebookGeckoPage forOfflineCapture(android.app.Activity context, Listener listener) {
@@ -389,12 +393,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     }
     @Override String getUrl() { return url; }
     @Override String getTitle() { return title; }
-    private boolean texture;
     @Override void contentSize(int value) {
-        if (value != 100 && !texture) {
-            surface.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
-            texture = true;
-        }
+        if (value != 100) prepareForFilter();
         super.contentSize(value);
     }
 

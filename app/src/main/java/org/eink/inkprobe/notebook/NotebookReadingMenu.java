@@ -1,9 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.Activity;
-import android.content.res.ColorStateList;
 import android.graphics.*;
-import android.graphics.drawable.*;
 import android.view.*;
 import android.widget.*;
 import java.util.Locale;
@@ -41,7 +39,7 @@ final class NotebookReadingMenu {
         choice(direction,"Horizontal",()->settings.horizontal,()->chooseDirection(true));content.addView(direction);
         TextView overlapValue=label("Tap overlap · "+initial.tapOverlap+"%",13);content.addView(overlapValue);
         SeekBar overlap=new SeekBar(activity);overlap.setMax(NotebookReadingSettings.MAX_TAP_OVERLAP);overlap.setProgress(initial.tapOverlap);
-        styleSlider(overlap);
+        NotebookUi.styleSlider(overlap);
         overlap.setContentDescription("Continuous reading tap overlap, percentage of the visible screen");
         overlap.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}
@@ -56,7 +54,7 @@ final class NotebookReadingMenu {
             content.addView(first);content.addView(second);
             TextView value=label(contrastLabel(initial.contrast),13);content.addView(value);
             SeekBar slider=new SeekBar(activity);slider.setMax(56);slider.setProgress(Math.round((initial.contrast-.2f)*20));
-            styleSlider(slider);
+            NotebookUi.styleSlider(slider);
             slider.setContentDescription("PDF contrast; larger values darken text and images");
             slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
                 public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}
@@ -110,21 +108,5 @@ final class NotebookReadingMenu {
     }
     NotebookReadingSettings selectedSettings(){return settings;}
     void retire(){retired=true;popup.dismiss();}
-    private void styleSlider(SeekBar slider) {
-        GradientDrawable track = NotebookUi.rounded(activity.getResources().getDisplayMetrics().density, 3);
-        ClipDrawable progress = new ClipDrawable(new ColorDrawable(Color.BLACK), Gravity.LEFT, ClipDrawable.HORIZONTAL);
-        LayerDrawable layers = new LayerDrawable(new Drawable[]{track, progress});
-        layers.setId(0, android.R.id.background);
-        layers.setId(1, android.R.id.progress);
-        for (int i = 0; i < layers.getNumberOfLayers(); i++) {
-            layers.setLayerHeight(i, dp(6));
-            layers.setLayerGravity(i, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
-        }
-        slider.setProgressBackgroundTintList(null);
-        slider.setProgressDrawable(layers);
-        slider.setThumbTintList(ColorStateList.valueOf(Color.BLACK));
-        slider.setStateListAnimator(null);
-    }
-
     private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
 }

@@ -10,8 +10,25 @@ public final class NotebookBrowserUiTest {
     private static int assertions;
 
     public static void main(String[] args) throws Exception {
+        displayContrast();
         externalNotes(); sharedNotes(); startup(); anchors(); generatedDownloads(); moduleRecovery(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
         System.out.println("NotebookBrowserUi: " + assertions + " assertions passed (shared toolbox, state restoration and offline anchor mapping).");
+    }
+
+    private static void displayContrast() throws Exception {
+        String display = source("NotebookBrowserDisplay");
+        String fixture = String.join("\n",
+            "package org.eink.inkprobe.notebook; public class BrowserContrastFixture {",
+            method(display,"static float factor("), method(display,"static float[] matrix("),
+            "static int tone(int step,int n){float[] m=matrix(factor(step));",
+            "if(m[0]!=m[6]||m[0]!=m[12]||m[4]!=m[9]||m[4]!=m[14]||m[18]!=1||m[19]!=0)throw new AssertionError();",
+            "return Math.max(0,Math.min(255,Math.round(n*m[0]+m[4])));}",
+            "public static void run(){if(factor(-1)!=.2f||factor(16)!=1||factor(57)!=3)throw new AssertionError();",
+            "for(int n=0;n<256;n++){if(tone(16,n)!=n)throw new AssertionError();",
+            "for(int step=1;step<=56;step++)if(tone(step,n)>tone(step-1,n)||tone(step,255)!=255)throw new AssertionError();}",
+            "if(tone(36,128)!=65||tone(36,80)!=0||tone(36,200)>=200)throw new AssertionError();",
+            "System.out.println(\"Browser contrast passed all slider positions, gray levels and reset.\");}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.BrowserContrastFixture",fixture);
     }
 
     private static void externalNotes() {

@@ -6,6 +6,10 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.ClipDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
+import android.content.res.ColorStateList;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -231,6 +235,23 @@ final class NotebookUi {
             case "edit heading": case "edit bookmark": case "rename collection": return Icon.PEN;
             default: return actionIcon(label);
         }
+    }
+
+    static void styleSlider(android.widget.SeekBar slider) {
+        float density = slider.getResources().getDisplayMetrics().density;
+        GradientDrawable track = NotebookUi.rounded(density, 3);
+        ClipDrawable progress = new ClipDrawable(new ColorDrawable(Color.BLACK), Gravity.LEFT, ClipDrawable.HORIZONTAL);
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{track, progress});
+        layers.setId(0, android.R.id.background);
+        layers.setId(1, android.R.id.progress);
+        for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+            layers.setLayerHeight(i, Math.round(6 * density));
+            layers.setLayerGravity(i, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        }
+        slider.setProgressBackgroundTintList(null);
+        slider.setProgressDrawable(layers);
+        slider.setThumbTintList(ColorStateList.valueOf(Color.BLACK));
+        slider.setStateListAnimator(null);
     }
 
     static void choice(TextView button, boolean selected) {
