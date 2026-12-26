@@ -6,8 +6,10 @@
 @font-face{font-family:ScriflowCode;src:url(fonts/Code-Bold.ttf);font-weight:700}
 @font-face{font-family:ScriflowCJK;src:url(fonts/CJK-Regular.otf)}
 @font-face{font-family:ScriflowCJK;src:url(fonts/CJK-Bold.otf);font-weight:700}
+@font-face{font-family:CustomLatin;src:url(fonts/CustomLatin)}
+@font-face{font-family:CustomHan;src:url(fonts/CustomHan);unicode-range:U+2E80-9FFF,U+AC00-D7FF,U+F900-FAFF,U+FF01-FF60,U+20000-323AF}
 *{box-sizing:border-box}html,body{margin:0;padding:0;background:transparent;color:#111;-webkit-text-size-adjust:none;text-size-adjust:none}
-#block{width:640px;padding:16px;font:var(--markdown-size,18px)/1.55 Roboto;overflow-wrap:break-word}
+#block{width:640px;padding:16px;font:var(--markdown-size,18px)/1.55 var(--latin-font,Roboto);overflow-wrap:break-word}
 #block>:first-child{margin-top:0}#block>:last-child{margin-bottom:0}
 h1,h2,h3,h4,h5,h6{line-height:1.28;margin:1em 0 .5em;font-weight:700}
 h1{font-size:1.8em}h2{font-size:1.5em}h3{font-size:1.25em}h4{font-size:1.1em}h5,h6{font-size:1em}

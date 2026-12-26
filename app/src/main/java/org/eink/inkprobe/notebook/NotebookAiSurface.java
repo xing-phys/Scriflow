@@ -280,6 +280,8 @@ final class NotebookAiSurface {
                         return result;
                     }
                 } else {
+                    WebResourceResponse font = NotebookMarkdownFonts.asset(activity, NotebookEbookFonts.Target.CHAT, path);
+                    if (font != null) return font;
                     String mime = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
                         : path.endsWith(".html") ? "text/html" : path.endsWith(".ttf") ? "font/ttf"
                         : path.endsWith(".otf") ? "font/otf" : "application/octet-stream";

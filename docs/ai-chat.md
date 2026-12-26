@@ -323,8 +323,10 @@ models, Scriflow displays tool progress and shows the answer when the final
 provider response arrives. Display updates are coalesced for e-ink and wait
 for handwriting to settle. A visible partial reply is saved if a stream stops
 or is interrupted.
-Adjust their text size under **Settings → AI providers → Chat display → AI chat replies**; open
-chats are restored with the new size after returning from Settings.
+In **Settings → AI providers → Chat display**, choose English and Chinese
+fonts, reply size and attachment height. Chat uses the same Fonts folder as
+ebooks and Markdown, with independent selections. Reopen a chat to apply
+font changes. Choose **Default** to restore the bundled fonts.
 The chat reuses the note-block Markdown engine for headings, lists, tables,
 highlighted code, LaTeX/MathJax, Mermaid diagrams, and multilingual text.
 Use `$…$` and `$$…$$` for inline and display math. Existing rendered turns stay

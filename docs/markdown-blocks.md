@@ -58,6 +58,12 @@ may need time to load on the tablet; background preparation waits for a quiet
 handwriting interval, while an explicit resize starts it immediately. Physical
 responsiveness is not yet measured.
 
+Choose English and Chinese fonts under **Settings → Text & fonts → Markdown**.
+Use **Choose Fonts folder…** to make local .ttf and .otf families available.
+New blocks and blocks you edit or reflow embed the selected fonts in their
+rendered PDF. Existing appearances stay intact until rendered again. Source
+and code retain their code fonts, and MathJax keeps its own math glyphs.
+
 Use **Settings → Text & fonts → Markdown blocks** to set the default for both
 rendered and raw text in new blocks and for the source editor. Existing blocks
 keep their own saved sizes. The block's A icon changes its rendered preview size

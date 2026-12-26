@@ -20,10 +20,19 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.TreeMap;
 
-/** Lists folder fonts and keeps the two chosen defaults available to the offline reader. */
+/** Lists folder fonts and keeps independent offline copies for each reader and language. */
 final class NotebookEbookFonts {
     private static final int MAX_FONT_MIB = 48;
     private static final String FOLDER = "folder";
+
+    enum Target {
+        EBOOK("", "ebook"), MARKDOWN("markdown", "Markdown"), CHAT("chat", "AI chat");
+
+        final String prefix, label;
+        Target(String prefix, String label) { this.prefix = prefix; this.label = label; }
+        // An empty prefix preserves the original ebook preference keys.
+        String key(boolean chinese) { return prefix + chinese; }
+    }
 
     static final class Choice {
         final String name;
@@ -156,18 +165,24 @@ final class NotebookEbookFonts {
     }
 
     static Installed installed(Context context, boolean chinese) {
+        return installed(context, Target.EBOOK, chinese);
+    }
+
+    static Installed installed(Context context, Target target, boolean chinese) {
+        String key = target.key(chinese);
         SharedPreferences values = preferences(context);
-        String label = values.getString("name" + chinese, "");
-        String id = values.getString("id" + chinese, "");
+        String label = values.getString("name" + key, "");
+        String id = values.getString("id" + key, "");
         if (!id.matches("global-font-[a-f0-9-]{36}") || label.isEmpty()) return null;
         File file = new File(directory(context), id);
         long bytes = file.length();
         return file.isFile() && bytes > 0 && bytes <= MAX_FONT_MIB * 1024L * 1024 ? new Installed(id, label, file) : null;
     }
 
-    static void use(Context context, boolean chinese, Choice choice) throws IOException {
+    static void use(Context context, Target target, boolean chinese, Choice choice) throws IOException {
+        String key = target.key(chinese);
         File folder = directory(context);
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not create the ebook fonts folder.");
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Could not create the fonts folder.");
         String id = "global-font-" + UUID.randomUUID();
         File destination = new File(folder, id);
         boolean published = false;
@@ -175,9 +190,14 @@ final class NotebookEbookFonts {
             try (InputStream input = choice.open(context)) {
                 NotebookEbookStore.writeFont(destination, input, MAX_FONT_MIB);
             }
-            // Reject malformed fonts before making one the default for every book.
-            android.graphics.Typeface.createFromFile(destination);
-            published = preferences(context).edit().putString("id" + chinese, id).putString("name" + chinese, choice.name).commit();
+            android.graphics.Typeface face = android.graphics.Typeface.createFromFile(destination);
+            if (target != Target.EBOOK) {
+                android.graphics.Paint probe = new android.graphics.Paint();
+                probe.setTypeface(face);
+                if (!probe.hasGlyph(chinese ? "中" : "A"))
+                    throw new IOException("The font does not support the selected language.");
+            }
+            published = preferences(context).edit().putString("id" + key, id).putString("name" + key, choice.name).commit();
             if (!published) throw new IOException("Could not remember this font selection.");
         } catch (RuntimeException invalid) {
             throw new IOException("Could not open this TrueType or OpenType font.", invalid);
@@ -187,21 +207,26 @@ final class NotebookEbookFonts {
         clean(context);
     }
 
-    static void useBuiltIn(Context context, boolean chinese, NotebookSettings.EbookFont font) throws IOException {
-        NotebookSettings.setEbookFont(context, chinese, font);
-        if (!preferences(context).edit().remove("id" + chinese).remove("name" + chinese).commit())
+    static void useBuiltIn(Context context, Target target, boolean chinese, NotebookSettings.EbookFont font) throws IOException {
+        String key = target.key(chinese);
+        if (target == Target.EBOOK) NotebookSettings.setEbookFont(context, chinese, font);
+        if (!preferences(context).edit().remove("id" + key).remove("name" + key).commit())
             throw new IOException("Could not remember this font selection.");
         clean(context);
     }
 
     private static void clean(Context context) {
         SharedPreferences values = preferences(context);
-        String english = values.getString("idfalse", ""), chinese = values.getString("idtrue", "");
+        HashSet<String> retained = new HashSet<>();
+        for (Target target : Target.values()) {
+            retained.add(values.getString("id" + target.key(false), ""));
+            retained.add(values.getString("id" + target.key(true), ""));
+        }
         File[] files = directory(context).listFiles();
         if (files == null) return;
         for (File file : files) {
             String name = file.getName();
-            if (name.startsWith("global-font-") && !name.equals(english) && !name.equals(chinese)) file.delete();
+            if (name.startsWith("global-font-") && !retained.contains(name)) file.delete();
         }
     }
 }

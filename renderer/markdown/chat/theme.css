@@ -348,3 +348,8 @@
   .welcome { min-height: auto; place-items: center; }
   .welcome h1 { font-size: 18px; }
 }
+
+.assistant-content { font-family: var(--latin-font, Roboto), sans-serif; }
+.user-bubble, .edit-question textarea, .textarea-wrapper textarea, .textarea-mirror {
+  font-family: var(--han-font, var(--latin-font, Roboto)), var(--latin-font, Roboto), "Noto Sans SC", sans-serif;
+}

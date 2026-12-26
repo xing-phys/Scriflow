@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.function.Consumer;
 import org.eink.inkprobe.R;
+import org.eink.inkprobe.notebook.NotebookEbookFonts.Target;
 import static org.eink.inkprobe.notebook.NotebookIconDrawable.Icon;
 
 /** App-wide settings, with one independently scrollable pane per category. */
@@ -67,7 +68,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private int rail;
     private NotebookButton menu;
     private Page selected;
-    private TextView todoRetentionChoice, englishFont, chineseFont;
+    private TextView todoRetentionChoice;
     private TextView lunarCalligraphyChoice, calendarLunarChoice;
     private boolean choosingFont, resumed;
     private NotebookAiSettingsSection aiSettings;
@@ -293,13 +294,16 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private void textSettings(LinearLayout body) {
         ui.section(body, "Keyboard");
         ui.link(body, "Text shortcuts…", () -> NotebookKeyboardShortcuts.show(this));
+        ui.section(body, "Font library");
+        ui.link(body, "Choose Fonts folder…", this::chooseFontsFolder);
+        ui.hint(body, "Markdown, AI chat, ebooks and the browser use .ttf and .otf files from this folder or Internal storage/Fonts.");
         ui.section(body, "Markdown");
+        fontPicker(body, Target.MARKDOWN, false);
+        fontPicker(body, Target.MARKDOWN, true);
         textSizeRow(body, "Markdown blocks", false);
-        ui.hint(body, "Sets the text size for new blocks and the source editor. Tap A on a block to change its preview size.");
+        ui.hint(body, "Fonts apply when a block is rendered again. Text size sets the default for new blocks and the source editor.");
 
         ui.section(body, "Ebook typography");
-        ui.link(body, "Choose Fonts folder…", this::chooseFontsFolder);
-        ui.hint(body, "Books and the browser use .ttf and .otf files in this folder or Internal storage/Fonts, including subfolders.");
         ebookTypography(body, false);
         ebookTypography(body, true);
         ui.hint(body, "You can override these defaults in each reflowable book.");
@@ -307,9 +311,7 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
 
     private void ebookTypography(LinearLayout body, boolean chinese) {
         String language = chinese ? "Chinese" : "English";
-        TextView font = ui.picker(body, language + " font", () -> showEbookFonts(chinese));
-        if (chinese) chineseFont = font; else englishFont = font;
-        updateEbookFont(chinese);
+        fontPicker(body, Target.EBOOK, chinese);
         ui.stepper(body, language + " ebook size", " px", NotebookSettings.ebookSize(this, chinese),
             NotebookSettings.MIN_EBOOK_SIZE, NotebookSettings.MAX_EBOOK_SIZE, 2,
             value -> NotebookSettings.setEbookSize(this, chinese, value));
@@ -324,11 +326,13 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
     private void chatSettings(LinearLayout body) {
         aiSettings = new NotebookAiSettingsSection(this, body);
         ui.section(body, "Chat display");
+        fontPicker(body, Target.CHAT, false);
+        fontPicker(body, Target.CHAT, true);
         textSizeRow(body, "AI chat replies", true);
         ui.stepper(body, "AI chat image height", " px", NotebookSettings.aiAttachmentHeight(this),
             NotebookSettings.MIN_ATTACHMENT_HEIGHT, NotebookSettings.MAX_ATTACHMENT_HEIGHT, 20,
             value -> NotebookSettings.setAiAttachmentHeight(this, value));
-        ui.hint(body, "Reopen a chat to apply the new text size.");
+        ui.hint(body, "Reopen a chat to apply font and size changes.");
     }
 
     private void sharingSettings(LinearLayout body) {
@@ -388,45 +392,55 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
             }).setNegativeButton("Cancel", null).create());
     }
 
-    private void updateEbookFont(boolean chinese) {
-        TextView button = chinese ? chineseFont : englishFont;
-        NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, chinese);
-        String title = installed == null ? NotebookSettings.ebookFont(this, chinese).label : installed.name;
-        button.setText(title);
-        button.setContentDescription((chinese ? "Chinese" : "English") + " ebook font, " + title);
+    private void fontPicker(LinearLayout body, Target target, boolean chinese) {
+        TextView value = ui.picker(body, chinese ? "Chinese font" : "English font",
+            button -> showFonts(target, chinese, button));
+        updateFont(target, chinese, value);
     }
 
-    private void showEbookFonts(boolean chinese) {
+    private void updateFont(Target target, boolean chinese, TextView button) {
+        NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, target, chinese);
+        String title = installed != null ? installed.name :
+            target == Target.EBOOK ? NotebookSettings.ebookFont(this, chinese).label : "Default";
+        button.setText(title);
+        button.setContentDescription((chinese ? "Chinese" : "English") + " " + target.label + " font, " + title);
+    }
+
+    private void showFonts(Target target, boolean chinese, TextView button) {
         if (choosingFont) return;
         choosingFont = true;
         NotebookEbookTasks.run(() -> NotebookEbookFonts.choices(getApplicationContext()), (found, error) -> {
             choosingFont = false;
             if (isFinishing() || isDestroyed() || !hasWindowFocus()) return;
-            NotebookSettings.EbookFont[] builtIns = NotebookSettings.EbookFont.values();
+            boolean ebook = target == Target.EBOOK;
+            NotebookSettings.EbookFont[] builtIns = ebook ? NotebookSettings.EbookFont.values()
+                : new NotebookSettings.EbookFont[]{NotebookSettings.EbookFont.PUBLISHER};
             if (error != null) fontNotice(error.getMessage());
             java.util.List<NotebookEbookFonts.Choice> choices = found == null ? java.util.Collections.emptyList() : found;
-            String[] labels = new String[builtIns.length + choices.size()];
-            NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, chinese);
-            int checked = installed == null ? NotebookSettings.ebookFont(this, chinese).ordinal() : -1;
-            for (int i = 0; i < builtIns.length; i++) labels[i] = builtIns[i].label;
+            String[] labels = new String[builtIns.length + choices.size() + 1];
+            NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, target, chinese);
+            int checked = installed != null ? -1 : ebook ? NotebookSettings.ebookFont(this, chinese).ordinal() : 0;
+            for (int i = 0; i < builtIns.length; i++) labels[i] = ebook ? builtIns[i].label : "Default";
+            labels[labels.length - 1] = "Choose Fonts folder…";
             for (int i = 0; i < choices.size(); i++) {
                 String name = choices.get(i).name;
                 labels[builtIns.length + i] = name;
                 if (installed != null && installed.name.equals(name)) checked = builtIns.length + i;
             }
-            AlertDialog fonts = new AlertDialog.Builder(this).setTitle(chinese ? "Chinese ebook font" : "English ebook font")
+            AlertDialog fonts = new AlertDialog.Builder(this).setTitle((chinese ? "Chinese " : "English ") + target.label + " font")
                 .setSingleChoiceItems(labels, checked, (dialog, index) -> {
                     dialog.dismiss();
+                    if (index == labels.length - 1) { chooseFontsFolder(); return; }
                     choosingFont = true;
                     NotebookEbookTasks.run(() -> {
-                        if (index < builtIns.length) NotebookEbookFonts.useBuiltIn(getApplicationContext(), chinese, builtIns[index]);
-                        else NotebookEbookFonts.use(getApplicationContext(), chinese, choices.get(index - builtIns.length));
+                        if (index < builtIns.length) NotebookEbookFonts.useBuiltIn(getApplicationContext(), target, chinese, builtIns[index]);
+                        else NotebookEbookFonts.use(getApplicationContext(), target, chinese, choices.get(index - builtIns.length));
                         return null;
                     }, (unused, failure) -> {
                         choosingFont = false;
                         if (isDestroyed() || isFinishing()) return;
                         if (failure != null) fontNotice(failure.getMessage());
-                        updateEbookFont(chinese);
+                        updateFont(target, chinese, button);
                     });
                 }).setNegativeButton("Cancel", null).create();
             NotebookUi.show(fonts);

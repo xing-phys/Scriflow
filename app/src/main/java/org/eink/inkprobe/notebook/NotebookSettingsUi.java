@@ -77,6 +77,10 @@ final class NotebookSettingsUi extends NotebookDesktopUi {
 
     /** The whole row opens the picker, even when a long font name is truncated. */
     TextView picker(LinearLayout body, String title, Runnable action) {
+        return picker(body, title, value -> action.run());
+    }
+
+    TextView picker(LinearLayout body, String title, Consumer<TextView> action) {
         LinearLayout line = row();
         line.setMinimumHeight(dp(52));
         line.setPaddingRelative(0, dp(8), dp(4), dp(8));
@@ -91,7 +95,7 @@ final class NotebookSettingsUi extends NotebookDesktopUi {
         value.setPaddingRelative(dp(8), 0, 0, 0);
         line.addView(value, new LinearLayout.LayoutParams(0, -2, 1));
         line.setFocusable(true);
-        line.setOnClickListener(v -> action.run());
+        line.setOnClickListener(v -> action.accept(value));
         body.addView(line);
         return value;
     }

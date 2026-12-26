@@ -12,7 +12,7 @@ import DOMPurify from 'dompurify';
 import { elementToSVG } from 'dom-to-svg';
 
 let equations = [], diagrams = [], result = { phase: 'loading' };
-const eastAsian = /[\u2e80-\u9fff\uac00-\ud7ff\uf900-\ufaff]/;
+const eastAsian = /[\u2e80-\u9fff\uac00-\ud7ff\uf900-\ufaff\uff01-\uff60\u{20000}-\u{323af}]/u;
 const escape = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const equation = (source, display) => {
   const n = equations.push({ source, display }) - 1;
@@ -115,36 +115,59 @@ function normalizeBaselines(svg) {
   }
 }
 
-let cjkReady = false;
-async function prepareCJK(body) {
-  if (!eastAsian.test(body.textContent)) return;
-  if (!cjkReady) {
-    if(window.pdfMake) {
-    const vfs = {};
-    for (const name of ['CJK-Regular.otf', 'CJK-Bold.otf']) {
-      const response = await fetch(`fonts/${name}`); if (!response.ok) throw new Error('Cannot load the bundled CJK font');
-      const bytes = new Uint8Array(await response.arrayBuffer()); let binary = '';
-      for (let n = 0; n < bytes.length; n += 16384) binary += String.fromCharCode.apply(null, bytes.subarray(n, n + 16384));
-      vfs[name] = btoa(binary);
-    }
-    // addVirtualFileSystem replaces the active VFS; retain the text and code fonts too.
-    Object.assign(window.ScriflowFonts,vfs);pdfMake.addVirtualFileSystem(window.ScriflowFonts);
-    }
-    cjkReady = true;
+// Web fonts lay out the DOM. pdfMake needs the same bytes to embed a subset in the note.
+async function embedFont(name) {
+  if (!window.pdfMake || window.ScriflowFonts[name]) return;
+  const response = await fetch('fonts/' + name);
+  if (!response.ok) throw new Error('Cannot load the selected font');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let binary = '';
+  for (let n = 0; n < bytes.length; n += 16384)
+    binary += String.fromCharCode.apply(null, bytes.subarray(n, n + 16384));
+  window.ScriflowFonts[name] = btoa(binary);
+  pdfMake.addVirtualFileSystem(window.ScriflowFonts);
+  if (name === 'CustomLatin' || name === 'CustomHan') {
+    pdfMake.addFonts({[name]: {normal:name, bold:name, italics:name, bolditalics:name}});
   }
+}
+
+async function prepareText(body) {
+  const style = getComputedStyle(body);
+  const latin = style.getPropertyValue('--latin-font').trim() === 'CustomLatin';
+  const han = style.getPropertyValue('--han-font').trim() === 'CustomHan';
+  if (latin) await embedFont('CustomLatin');
+  if (!eastAsian.test(body.textContent)) return;
   const nodes = [], walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) if (eastAsian.test(walker.currentNode.textContent)) nodes.push(walker.currentNode);
+  while (walker.nextNode()) if (eastAsian.test(walker.currentNode.data)) nodes.push(walker.currentNode);
   for (const text of nodes) {
-    if (text.parentElement.namespaceURI === 'http://www.w3.org/2000/svg') {
-      text.parentElement.setAttribute('font-family', 'ScriflowCJK'); continue;
+    const parent = text.parentElement;
+    if (parent.closest('[data-han]')) continue;
+    const code = parent.closest('pre,code,kbd,samp');
+    const family = han && !code ? 'CustomHan' : 'ScriflowCJK';
+    if (family === 'ScriflowCJK') {
+      await embedFont('CJK-Regular.otf');
+      await embedFont('CJK-Bold.otf');
+    } else await embedFont(family);
+    if (parent.namespaceURI === 'http://www.w3.org/2000/svg') {
+      parent.setAttribute('font-family', family); continue;
     }
-    const span = document.createElement('span'); span.style.fontFamily = 'ScriflowCJK';
-    text.replaceWith(span); span.append(text);
+    // Preserve the Latin typeface in mixed paragraphs. Never rewrap existing runs on resize.
+    const parts = (latin || han) && !code
+      ? text.data.split(new RegExp('(' + eastAsian.source + '+)', 'u')) : [text.data];
+    const fragment = document.createDocumentFragment();
+    for (const part of parts) {
+      if (!part) continue;
+      if (!eastAsian.test(part)) { fragment.append(part); continue; }
+      const span = document.createElement('span');
+      span.dataset.han = ''; span.style.fontFamily = family;
+      span.textContent = part; fragment.append(span);
+    }
+    text.replaceWith(fragment);
   }
 }
 
 async function vectorAppearance(body) {
-  await prepareCJK(body); await document.fonts.ready;
+  await prepareText(body); await document.fonts.ready;
   for (const image of body.querySelectorAll('img')) if (!image.complete)
     await new Promise(resolve => { image.onload = image.onerror = resolve; });
   const bounds = body.getBoundingClientRect(), height = Math.max(40, Math.ceil(bounds.height));
@@ -186,7 +209,7 @@ async function renderContent(source, body, width, diagramPrefix='diagram') {
     normalize(fragment);
     await MathJax.startup.promise; MathJax.typesetClear([body]);
     while(body.firstChild)body.removeChild(body.firstChild);body.appendChild(fragment);
-    await prepareCJK(body); await document.fonts.load('18px Roboto'); await document.fonts.ready;
+    await prepareText(body); await document.fonts.load('18px Roboto'); await document.fonts.ready;
     MathJax.texReset();
     for (const mark of body.querySelectorAll('[data-equation]')) {
       const eq = equations[Number(mark.dataset.equation)];
@@ -244,7 +267,7 @@ async function preview(source, sourceMode, width, fontSize=18, sourceSize=fontSi
       if(typeof source!=='string'||new TextEncoder().encode(source).length>128*1024)throw new Error('Markdown source exceeds 128 KiB');
       body.style.width=`${Math.round(width)}px`;body.textContent='';
       const code=document.createElement('pre');code.className='md-source';code.textContent=source||' ';body.appendChild(code);
-      await prepareCJK(body);await document.fonts.ready;
+      await prepareText(body);await document.fonts.ready;
     } else await renderContent(source,body,width,'preview');
     previewData={source,sourceMode,fontSize,sourceSize};result={phase:'ready'};
   } catch(error) { result={phase:'error',message:String(error?.message||error).slice(0,1000)}; }

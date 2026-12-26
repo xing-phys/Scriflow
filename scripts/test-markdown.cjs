@@ -51,6 +51,10 @@ Term
     if (req.url === '/chat-attachment/1.png') {
       res.setHeader('Content-Type', 'image/png'); res.end(png); return;
     }
+    if (req.url === '/fonts/CustomLatin' || req.url === '/fonts/CustomHan') {
+      const alias = req.url.endsWith('Han') ? 'CJK-Regular.otf' : 'Roboto-Italic.ttf';
+      res.end(fs.readFileSync(path.join(assets, 'fonts', alias))); return;
+    }
     const file = path.resolve(assets, '.' + decodeURIComponent(req.url.split('?')[0]));
     if (!file.startsWith(assets + path.sep)) { res.writeHead(403); res.end(); return; }
     try {
@@ -146,6 +150,19 @@ $$e^{i\pi}+1=0$$`);
     assert.equal(await page.evaluate(() => !!window.compromised),false);
     assert(!unsafe.captures[0].html.includes('onerror'));
     assert(unsafe.captures[0].html.includes('embedded image required'));
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--latin-font','CustomLatin');
+      document.documentElement.style.setProperty('--han-font','CustomHan');
+    });
+    const custom = await render('custom-fonts', 'Energy 能量 and $E$.\n\n' + "`code`");
+    const appearance = custom.captures[0].svg;
+    assert(appearance.includes('CustomLatin') && appearance.includes('CustomHan') && appearance.includes('ScriflowCode'));
+    const embedded = require('child_process').execFileSync('pdffonts',[path.join(output,'custom-fonts-rendered.pdf')],{encoding:'utf8'});
+    assert(/Roboto-Italic/.test(embedded) && /CJK/.test(embedded), 'Both chosen typefaces are embedded in the PDF: ' + embedded);
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty('--latin-font');
+      document.documentElement.style.removeProperty('--han-font');
+    });
     const bad = await render('invalid-math', '$\\notARealCommand{x}$',true);
     assert(bad.info.warning.includes('Math:'));
 
@@ -405,6 +422,24 @@ $$e^{i\pi}+1=0$$`);
     assert.equal(await page.$eval('.message-files img', n => n.alt), 'Handwriting selection');
     assert((await page.$eval('.message-files', n => n.textContent)).includes('Notebook: Quantum'));
     assert.equal(await page.evaluate(() => typeof window.pdfMake), 'undefined', 'Chat does not load the vector PDF compiler');
+    const chatFonts = await page.evaluate(async () => {
+      const style = document.documentElement.style;
+      style.setProperty('--latin-font', 'CustomLatin');
+      style.setProperty('--han-font', 'CustomHan');
+      const reply = document.createElement('div');
+      reply.className = 'assistant-content';
+      document.body.append(reply);
+      const retire = ScriflowMarkdown.chatTurn(reply, 'Chat 能量');
+      for (let i = 0; i < 120 && !reply.querySelector('[data-han]'); i++)
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      await document.fonts.ready;
+      const result = [getComputedStyle(reply).fontFamily, getComputedStyle(reply.querySelector('[data-han]')).fontFamily,
+        getComputedStyle(document.querySelector('.user-bubble')).fontFamily];
+      retire(); reply.remove();
+      style.removeProperty('--latin-font'); style.removeProperty('--han-font');
+      return result;
+    });
+    assert(chatFonts[0].includes('CustomLatin') && chatFonts[1] === 'CustomHan' && chatFonts[2].includes('CustomLatin'));
     await page.click(selector('Read aloud'));
     await sent('speak', {index:1});
     await page.click(selector('Edit question'));

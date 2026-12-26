@@ -101,6 +101,8 @@ final class NotebookMarkdownRenderer {
                 || path == null || !path.startsWith("/markdown/") || path.contains("..") || path.contains("\\")
                 || uri.getQuery() != null) return missing();
         try {
+            WebResourceResponse font = NotebookMarkdownFonts.asset(activity, NotebookEbookFonts.Target.MARKDOWN, path);
+            if (font != null) return font;
             String name = path.substring(1), mime = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css"
                 : name.endsWith(".html") ? "text/html" : name.endsWith(".ttf") ? "font/ttf" : name.endsWith(".otf") ? "font/otf" : "application/octet-stream";
             WebResourceResponse response = new WebResourceResponse(mime, mime.startsWith("text/") ? "UTF-8" : null, activity.getAssets().open(name));
