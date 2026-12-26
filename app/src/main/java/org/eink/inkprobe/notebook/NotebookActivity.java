@@ -295,7 +295,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         documentWindows = new NotebookDocumentWindows(this, root, saved == null ? null : saved.getBundle("documentWindows"));
         setContentView(documentWindows.root());
         scrollMotion = new NotebookScrollMotion(this);
-        pdfTextTools=new NotebookPdfTextTools(canvas,this::lookupPdfText,this::updateOverlayBounds);
+        pdfTextTools=new NotebookPdfTextTools(canvas,this::lookupPdfText,this::updateOverlayBounds,this::redrawPdfSelection);
         float readingDpi=getResources().getDisplayMetrics().xdpi;
         if(readingDpi<80||readingDpi>1000)readingDpi=getResources().getDisplayMetrics().density*160;
         pdfPress=new NotebookPdfPress(new NotebookPdfPress.Listener(){
@@ -1560,7 +1560,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if (!pdfBackgrounds.draw(drawing, current.pdfPage, current.width, current.height, paint)) {
                 paint.setColor(0xff555555); paint.setTextSize(Math.max(16, current.width / 40f));
                 drawing.drawText("Loading PDF page…", 20, 45, paint);
-            }
+            } else pdfTextTools.draw(drawing,current);
         } else NotebookPaper.draw(drawing, current, paint, 1);
         for (NotebookFigure figure : current.figures)
             if (figureEditor == null || !(clearFigurePreview ? figureEditor.covers(figure) : figureEditor.omits(figure)))
@@ -4191,10 +4191,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             NotebookPdfText.Word word=text.at(nx,ny);
             if(word==null){if(text.words.isEmpty())Toast.makeText(this,"This page has no selectable text layer",Toast.LENGTH_SHORT).show();return;}
             float scale=viewport.scale(number),left=viewport.pageLeft(number),top=viewport.pageTop(number,scrollY);
-            pdfTextTools.show(word,new RectF(left+word.left*target.width*scale,top+word.top*target.height*scale,
+            pdfTextTools.show(target,word,new RectF(left+word.left*target.width*scale,top+word.top*target.height*scale,
                 left+word.right*target.width*scale,top+word.bottom*target.height*scale));
             lookupPdfText(word.text);
         });
+    }
+    private final Runnable redrawAfterPen = this::redrawPdfSelection;
+    private void redrawPdfSelection(){
+        if(!active||ink==null||viewport==null)return;
+        if(ink.hasPendingInput()||penDown){writingGate.defer(redrawAfterPen);return;}
+        writingGate.cancel(redrawAfterPen);
+        if(ink.usesViewPaper())restingPaper.show();
+        else if(canEdit())ink.refreshPaper();
     }
     private void clearPdfText(){
         if(pdfPress!=null)pdfPress.cancel();

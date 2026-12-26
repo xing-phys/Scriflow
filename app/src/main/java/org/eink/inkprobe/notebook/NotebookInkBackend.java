@@ -55,6 +55,7 @@ public interface NotebookInkBackend {
     /** Paused: repost existing paper/tracks exposed by an overlay, without repainting or clearing them. */
     void redrawAfterOverlayChange();
     void setPage(NotebookPage page);
+    default void refreshPaper(){view().invalidate();}
     void setPaperRenderer(PaperRenderer renderer);
     boolean updateViewport(NotebookPage page, PaperRenderer renderer);
     /** View paper accepts null: clear native trails once, without copying a page bitmap. */

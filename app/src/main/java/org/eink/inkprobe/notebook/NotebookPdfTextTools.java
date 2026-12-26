@@ -1,6 +1,7 @@
 package org.eink.inkprobe.notebook;
 
 import android.content.*;
+import java.util.UUID;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.view.*;
@@ -13,8 +14,12 @@ final class NotebookPdfTextTools {
     private final Rect bounds=new Rect();
     private final RectF area=new RectF();private String text;
     // 30% black gives #B2B2B2 on white paper and leaves black text intact.
-    private final Drawable highlight=new ColorDrawable(0x4D000000);
-    NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged){
+    private final Paint highlight=new Paint();
+    private NotebookPdfText.Word selected;
+    private UUID pageId;
+    private final Runnable redraw;
+    NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged,Runnable redraw){
+        this.redraw=redraw;highlight.setColor(0x4D000000);
         this.anchor=anchor;this.lookup=lookup;this.boundsChanged=boundsChanged;Context context=anchor.getContext();
         LinearLayout bar=new LinearLayout(context);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(3),dp(2),dp(3),dp(2));
         GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);background.setCornerRadius(dp(5));bar.setBackground(background);
@@ -27,23 +32,24 @@ final class NotebookPdfTextTools {
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);popup.setClippingEnabled(true);popup.setIsLaidOutInScreen(true);
         popup.setAnimationStyle(0);popup.setElevation(0);popup.setEnterTransition(null);popup.setExitTransition(null);
     }
-    void show(NotebookPdfText.Word word,RectF rect){
+    void show(NotebookPage page,NotebookPdfText.Word word,RectF rect){
         hide();area.set(rect);
         if(!area.intersect(0,0,anchor.getWidth(),anchor.getHeight()))return;
         text=word.text;
-        Rect pixels=new Rect();area.roundOut(pixels);
-        highlight.setBounds(pixels);anchor.getOverlay().add(highlight);
+        selected=word;pageId=page.id;redraw.run();
         int[] point=new int[2];anchor.getLocationOnScreen(point);
         int x=Math.max(dp(4),Math.min(anchor.getWidth()-dp(74),Math.round(area.centerX()-dp(35))));
         int y=area.top>dp(44)?Math.round(area.top)-dp(40):Math.min(anchor.getHeight()-dp(40),Math.round(area.bottom)+dp(4));
         int top=point[1]+Math.max(0,y),left=point[0]+x;
         if(NotebookPopupHost.show(popup,anchor,Gravity.TOP|Gravity.LEFT,left,top)){bounds.set(left,top,left+dp(70),top+dp(36));boundsChanged.run();}
     }
-    Rect selectionBounds(){
-        if(text==null)return new Rect();int[] origin=new int[2];anchor.getLocationOnScreen(origin);
-        Rect selection=new Rect(highlight.getBounds());selection.offset(origin[0],origin[1]);return selection;
+    // The PDF canvas already carries the page scale, translation and crop.
+    void draw(Canvas canvas,NotebookPage page){
+        if(selected==null||!page.id.equals(pageId))return;
+        canvas.drawRect(selected.left*page.width,selected.top*page.height,
+            selected.right*page.width,selected.bottom*page.height,highlight);
     }
     Rect bounds(){return new Rect(bounds);}
-    void hide(){anchor.getOverlay().remove(highlight);if(popup.isShowing())popup.dismiss();text=null;if(!bounds.isEmpty()){bounds.setEmpty();boundsChanged.run();}}
+    void hide(){if(selected!=null){selected=null;pageId=null;redraw.run();}if(popup.isShowing())popup.dismiss();text=null;if(!bounds.isEmpty()){bounds.setEmpty();boundsChanged.run();}}
     private int dp(int value){return Math.round(value*anchor.getResources().getDisplayMetrics().density);}
 }

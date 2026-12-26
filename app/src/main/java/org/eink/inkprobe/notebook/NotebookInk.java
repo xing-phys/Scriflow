@@ -219,6 +219,16 @@ public final class NotebookInk implements NotebookInkBackend, SurfaceHolder.Call
         paperDirty = true;
     }
 
+    @Override public void refreshPaper() {
+        if (!isReady() || hasPendingInput() || viewPaper) return;
+        // Complete the bitmap post before a floating dictionary can pause the editor.
+        pauseForEdit();
+        paperDirty = true;
+        wanted = true;
+        retries = 0;
+        tryEnable();
+    }
+
     @Override public void useViewPaper() {
         requirePaused();
         if(viewPaper)return;

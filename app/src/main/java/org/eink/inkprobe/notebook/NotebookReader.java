@@ -65,7 +65,7 @@ final class NotebookReader extends View {
         float dpi = getResources().getDisplayMetrics().xdpi;
         if (dpi < 80 || dpi > 1000) dpi = getResources().getDisplayMetrics().density * 160;
         pixelsPerMm = dpi / 25.4f;
-        pdfTextTools=new NotebookPdfTextTools(this,listener::lookup,listener::textBoundsChanged);
+        pdfTextTools=new NotebookPdfTextTools(this,listener::lookup,listener::textBoundsChanged,this::invalidate);
         pdfPress=new NotebookPdfPress(new NotebookPdfPress.Listener(){
             public boolean eligible(float x,float y){return pdfWordEligible(x,y);}
             public int revision(){return listener.writingRevision();}
@@ -236,7 +236,7 @@ final class NotebookReader extends View {
                     if (!pdf.draw(canvas, page.pdfPage, width, height, paint)) {
                         paint.setColor(Color.DKGRAY); paint.setTextSize(16 / factor);
                         canvas.drawText(message.startsWith("PDF") ? message : "Loading PDF…", 12 / factor, 28 / factor, paint);
-                    }
+                    } else pdfTextTools.draw(canvas,page);
                 } else NotebookPaper.draw(canvas, page, paint, 1);
                 images.draw(canvas, page);
                 paint.setStyle(Paint.Style.FILL);
@@ -339,7 +339,7 @@ final class NotebookReader extends View {
             if(error!=null){android.widget.Toast.makeText(getContext(),error.getMessage(),android.widget.Toast.LENGTH_LONG).show();return;}
             NotebookPdfText.Word word=text.at(nx,ny);
             if(word==null){if(text.words.isEmpty())android.widget.Toast.makeText(getContext(),"This page has no selectable text layer",android.widget.Toast.LENGTH_SHORT).show();return;}
-            pdfTextTools.show(word,new RectF(left+word.left*page.width*scale,top+word.top*page.height*scale,
+            pdfTextTools.show(page,word,new RectF(left+word.left*page.width*scale,top+word.top*page.height*scale,
                 left+word.right*page.width*scale,top+word.bottom*page.height*scale));listener.lookup(word.text);
         });
     }
