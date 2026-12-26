@@ -47,9 +47,11 @@ final class ChatGptResponses {
     }
 
     static JSONObject request(NotebookAiConfig config, List<NotebookAiConversation.Message> history, boolean web) throws JSONException {
-        JSONArray input = new JSONArray();
+        // Top-level instructions can be applied after the cacheable input. Keep the
+        // invariant guidance in the same leading message on every turn instead.
+        JSONArray input = new JSONArray().put(new JSONObject().put("role","developer").put("content",NotebookAiClient.SYSTEM));
         JSONObject payload = new JSONObject().put("model",config.model).put("store",false).put("stream",true)
-            .put("instructions",NotebookAiClient.SYSTEM).put("input",input);
+            .put("input",input);
         if (!config.specs.effort.isEmpty()) payload.put("reasoning",new JSONObject().put("effort",config.specs.effort));
         if (web) payload.put("tools",new JSONArray().put(new JSONObject().put("type","web_search")));
         for (NotebookAiConversation.Message message : history) {

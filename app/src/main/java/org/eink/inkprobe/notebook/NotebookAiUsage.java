@@ -57,9 +57,16 @@ final class NotebookAiUsage {
                 cached=or(count(usage,"cache_read_input_tokens"),cached);
                 written=or(count(usage,"cache_creation_input_tokens"),written);
             }else{
-                int read=count(usage,"prompt_cache_hit_tokens");
-                read=or(read,count(usage.optJSONObject("input_tokens_details"),"cached_tokens"));
-                cached=or(read,or(count(usage.optJSONObject("prompt_tokens_details"),"cached_tokens"),cached));
+                JSONObject responses=usage.optJSONObject("input_tokens_details");
+                JSONObject completions=usage.optJSONObject("prompt_tokens_details");
+                int hits=count(usage,"prompt_cache_hit_tokens"),misses=count(usage,"prompt_cache_miss_tokens");
+                // DeepSeek partitions prompt tokens into hits and misses. A miss
+                // is not a confirmed cache write. Never use estimated token counts.
+                if(input<0)input=sum(hits,misses);
+                int read=or(hits,or(count(responses,"cached_tokens"),count(completions,"cached_tokens")));
+                if(read<0&&misses>=0&&misses<=input)read=input-misses;
+                cached=or(read,cached);
+                written=or(count(responses,"cache_write_tokens"),or(count(completions,"cache_write_tokens"),written));
             }
         }
         NotebookAiUsage result(){

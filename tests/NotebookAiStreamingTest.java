@@ -97,6 +97,21 @@ public final class NotebookAiStreamingTest {
         NotebookAiConversation restored=NotebookAiConversation.fromSnapshot(NotebookAiConversation.snapshot(archive)).switchBranch(0);
         check(restored.markReadAloud(1,"speech").messages.get(1).usage.cached==1024
             &&!restored.requestMessages().get(1).usage.reported(),"usage stays local across playback, reload and branch changes");
+        NotebookAiConfig deep=config(NotebookAiConfig.Provider.DEEPSEEK);
+        Connection plain=new Connection(text+event("{\"choices\":[],\"usage\":null}")
+            +event("{\"choices\":[],\"usage\":{\"prompt_tokens\":2400,\"prompt_cache_hit_tokens\":1800,\"prompt_cache_miss_tokens\":600}}")+event("[DONE]"));
+        reply=new NotebookAiClient(url->plain).stream(deep,chat.requestMessages(),new NotebookAiClient.Cancellation(),v->{});
+        JSONObject first=new JSONObject(plain.output.toString("UTF-8"));
+        check(first.getJSONObject("stream_options").getBoolean("include_usage")&&!first.has("tools")
+            &&reply.usage.cached==1800&&reply.usage.input==2400&&reply.usage.written<0,"ordinary DeepSeek stream reads usage after trailing metadata");
+        JSONObject next=NotebookAiClient.request(deep,chat.answer(reply.text,"model","",reply.usage).question("Next").requestMessages());
+        for(int i=0;i<2;i++)check(first.getJSONArray("messages").getJSONObject(i).similar(next.getJSONArray("messages").getJSONObject(i)),
+            "DeepSeek system and user prefix survive a follow-up");
+        check(NotebookAiUsage.parse(new JSONObject("{\"usage\":{\"prompt_cache_hit_tokens\":0,\"prompt_cache_miss_tokens\":101}}"),false).input==101
+            &&NotebookAiUsage.parse(new JSONObject("{\"usage\":{\"prompt_tokens\":130,\"prompt_cache_miss_tokens\":45}}"),false).cached==85,
+            "use exact DeepSeek counters if one total is missing");
+        check(NotebookAiUsage.parse(new JSONObject("{\"usage\":{\"input_tokens\":101,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":101}}}"),false).cached==0,
+            "a cache write is not a read");
         String claude=event("{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":20,\"cache_creation_input_tokens\":30,"
             +"\"cache_read_input_tokens\":1000,\"output_tokens\":1}}}")
             +event("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}")

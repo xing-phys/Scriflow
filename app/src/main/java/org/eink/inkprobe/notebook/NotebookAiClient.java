@@ -281,7 +281,14 @@ final class NotebookAiClient {
                     if(payload.equals("[DONE]")){done=true;break;}
                     JSONObject item=new JSONObject(payload);String fragment="";
                     usage.accept(item,config.provider==NotebookAiConfig.Provider.ANTHROPIC);
-                    if(finished)break; // optional usage-only event after finish_reason
+                    if(finished){
+                        // Metadata can precede the final usage-only event. Ignore late
+                        // content but keep reading a requested tail until usage or DONE.
+                        if(!usageTail||item.optJSONObject("usage")!=null)break;
+                        event="";
+                        if(line==null)break;
+                        continue;
+                    }
                     if(event.equals("error")||item.has("error"))throw new IOException("AI provider interrupted the response. Try again later.");
                     if(gemini){
                         JSONArray candidates=item.optJSONArray("candidates");

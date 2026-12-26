@@ -135,7 +135,7 @@ function TokenUsage({ usage }: { usage: NonNullable<Turn['usage']> }) {
     ['Input', input], ['Output', output], ['Cache read', cached], ['Cache write', written],
   ] as const
   return <details className="token-usage">
-    <summary>Tokens{rate !== null && ` · ${rate}% cached`}</summary>
+    <summary>Tokens{rate !== null && ` · ${rate === 0 && cached > 0 ? '<0.1' : rate}% cached`}</summary>
     <div>{counters.filter(([, count]) => count >= 0)
       .map(([label, count]) => `${label} ${count.toLocaleString()}`).join(' · ')}</div>
   </details>

@@ -325,18 +325,27 @@ public final class ChatGptTest {
         check(request.getURL().toString().equals("https://api.openai.com/v1/responses")&&request.getRequestMethod().equals("POST")
             &&!request.getInstanceFollowRedirects()&&request.getRequestProperty("Authorization").equals("Bearer access-TEST-SECRET-1"),"official authenticated Responses endpoint");
         JSONObject payload=new JSONObject(request.body.toString("UTF-8"));
-        check(!payload.getBoolean("store")&&payload.getBoolean("stream")&&payload.has("instructions")&&!payload.has("messages")
+        check(!payload.getBoolean("store")&&payload.getBoolean("stream")&&!payload.has("instructions")&&!payload.has("messages")
             &&!payload.has("max_output_tokens")&&!payload.has("previous_response_id")&&!payload.has("temperature"),"stateless plan request");
         check(payload.getJSONObject("reasoning").getString("effort").equals("high")
             &&payload.getJSONArray("tools").getJSONObject(0).getString("type").equals("web_search"),"native search and thinking effort");
-        JSONArray input=payload.getJSONArray("input"),parts=input.getJSONObject(0).getJSONArray("content");
-        check(input.length()==3&&input.getJSONObject(1).getString("role").equals("assistant")&&input.getJSONObject(2).getString("content").equals("Discuss"),"active branch only");
+        JSONArray input=payload.getJSONArray("input"),parts=input.getJSONObject(1).getJSONArray("content");
+        check(input.getJSONObject(0).getString("role").equals("developer")
+            &&input.getJSONObject(0).getString("content").equals(NotebookAiClient.SYSTEM),"reusable instructions precede the chat");
+        check(input.length()==4&&input.getJSONObject(2).getString("role").equals("assistant")&&input.getJSONObject(3).getString("content").equals("Discuss"),"active branch only");
         check(parts.getJSONObject(1).getString("image_url").startsWith("data:image/png;base64,")
             &&parts.getJSONObject(2).getString("file_data").startsWith("data:application/pdf;base64,")
             &&parts.getJSONObject(2).getString("filename").equals("Note.pdf"),"inline image and notebook PDF");
         check(parts.getJSONObject(3).getString("filename").equals("notes.md")
             &&parts.getJSONObject(3).getString("file_data").equals("data:text/markdown;base64,YWJj"),"native document survives reload");
         check(!ChatGptResponses.request(config,chat.messages,false).has("tools"),"no search by default");
+        server.answer=DELTA+DONE.replace("\"status\":\"completed\"",
+            "\"status\":\"completed\",\"usage\":{\"input_tokens\":1600,\"input_tokens_details\":{\"cached_tokens\":1200,\"cache_write_tokens\":400}}");
+        reply=client.stream(config,chat.requestMessages(),new Cancellation(),progress::add);
+        check(reply.usage.cached==1200&&reply.usage.written==400&&reply.usage.input==1600,"ordinary ChatGPT reply includes distinct cache reads and writes");
+        JSONArray first=new JSONObject(server.last().body.toString("UTF-8")).getJSONArray("input");
+        JSONArray second=ChatGptResponses.request(config,chat.answer(reply.text,"model","",reply.usage).question("Next").requestMessages(),false).getJSONArray("input");
+        for(int i=0;i<first.length();i++)check(first.getJSONObject(i).similar(second.getJSONObject(i)),"plain follow-up preserves the full request prefix");
         NotebookAiContext.Plan plan=NotebookAiContext.plan(chat,config,true);
         NotebookAiClient.Reply summary=client.complete(config,plan.request.requestMessages(),new Cancellation());
         JSONObject summaryBody=new JSONObject(server.last().body.toString("UTF-8"));
@@ -344,7 +353,7 @@ public final class ChatGptTest {
             &&server.last().getURL().toString().equals(ChatGptHttp.API+"/responses")&&!summaryBody.toString().contains("Discuss"),
             "compaction stays on ChatGPT without search or the pending question");
         JSONObject followUp=ChatGptResponses.request(config,chat.summarized(plan.result(summary)).requestMessages(),true);
-        check(!followUp.toString().contains("file_data")&&followUp.getJSONArray("input").getJSONObject(1).getString("content").equals("Hello")
+        check(!followUp.toString().contains("file_data")&&followUp.getJSONArray("input").getJSONObject(2).getString("content").equals("Hello")
             &&followUp.has("tools"),"ChatGPT receives the compacted context before resuming web search");
         server.answer=DELTA+"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\",\"message\":\"TEST-SECRET\"}}}\n\n";
         try{client.stream(config,chat.messages,new Cancellation(),progress::add);throw new AssertionError("accepted failed stream");}

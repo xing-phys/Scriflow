@@ -143,6 +143,14 @@ counts are omitted. A multi-step web search combines the model calls and
 shows only counters reported throughout. This excludes standalone tools such
 as speech and OCR.
 
+ChatGPT requests put the app's standing instructions first in the conversation
+so they can be reused. [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching/)
+requires a matching prefix long enough for the model. A turn can write tokens
+to cache while reading zero. [DeepSeek context caching](https://api-docs.deepseek.com/guides/kv_cache/)
+is automatic and requires a matching saved prefix. A first question, a short
+chat, or changing tools can all yield 0% cached. A web search may reuse
+the same input across several model calls in a single turn.
+
 On the official Claude endpoint, Scriflow requests automatic ephemeral
 prompt caching. The input total includes ordinary input, cache reads and
 cache writes. Other providers manage their own caching. Repeating a stable
@@ -193,9 +201,9 @@ Minimizing preserves a reply already requested with Send and releases the
 chat view until restoration. Closing stops that window's request and
 keeps its saved history and draft. Other windows continue independently.
 Window identities, position/size, original destinations and minimized states
-restore after rotation, Settings, backgrounding and app reopen. Leaving the
-editor stops pending requests. A visible partial reply is saved; an unanswered
-question without a partial reply waits for an explicit Retry.
+restore after rotation, Settings, backgrounding and app reopen. Rotating or
+minimizing the workspace leaves replies running while the app process lives.
+If Android ends the process, an unanswered question waits for an explicit Retry.
 At most 64 chat windows can be retained at once; close one to free a slot.
 
 The chat header shows the conversation title and offers **Branches** when an
