@@ -468,12 +468,7 @@ final class NotebookAiChat {
         draftText=text;publishedDraft=text;
         draftCursor=cursor;selectionStart=cursor;selectionEnd=cursor;draftRevision++;
     }
-    void copyLastReply() {
-        if(session==null||session.displayAnswer().isEmpty()) {
-            Toast.makeText(activity,"No AI reply to copy",Toast.LENGTH_SHORT).show();return;
-        }
-        copy(session.displayAnswer(),"AI reply");
-    }
+    View optionsAnchor(){return title;}
     private void copy(String text,String title){
         ((android.content.ClipboardManager)activity.getSystemService(Activity.CLIPBOARD_SERVICE))
             .setPrimaryClip(ClipData.newPlainText(title,text));

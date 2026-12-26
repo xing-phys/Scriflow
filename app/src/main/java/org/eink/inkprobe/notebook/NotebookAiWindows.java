@@ -27,7 +27,7 @@ final class NotebookAiWindows {
     private boolean suspended=true, historyAsMain, shelfMainOpened;
     private int frontId;
     private String saved;
-    private AlertDialog menu;
+    private NotebookAiPaneBar menu;
     private NotebookAiChat menuOwner;
     private NotebookAiHistoryDialog history;
 
@@ -51,7 +51,7 @@ final class NotebookAiWindows {
             public void boundsChanged(){listener.boundsChanged();}
             public String name(int id){return windowName(workspace.find(id));}
         });
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(!suspended&&(r-l!=or-ol||b-t!=ob-ot)){positionAll();listener.workspaceChanged();}});
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(!suspended&&(r-l!=or-ol||b-t!=ob-ot)){if(menu!=null)menu.dismiss();positionAll();listener.workspaceChanged();}});
     }
     void migrate(String id,String profile){
         if(!workspace.windows().isEmpty())return;NotebookAiConfig config=NotebookAiSettings.publicConfig(activity);
@@ -227,31 +227,29 @@ final class NotebookAiWindows {
         NotebookAiWorkspace.Window state=workspace.active();if(state!=null&&!state.pane.collapsed){NotebookAiChat chat=windows.get(state.pane.notebookId);if(chat!=null){chat.close();return true;}}return false;
     }
     private void showMenu(NotebookAiWorkspace.Window state,NotebookAiChat chat){
-        if(menu!=null){chat.optionsFinished();return;}final int[] choice={-1};menuOwner=chat;
+        if(menu!=null){chat.optionsFinished();return;}
+        menuOwner=chat;
         boolean chatGpt=chat.configuration().provider==NotebookAiConfig.Provider.CHATGPT;
-        String[] standard=NotebookWindowControls.options("chat"),items=Arrays.copyOf(standard,standard.length+(chatGpt?2:1));
-        items[standard.length]="Copy last AI reply";
-        if(chatGpt)items[standard.length+1]="Manage usage";
-        menu=new AlertDialog.Builder(activity).setTitle(windowName(state)).setItems(items,(d,index)->choice[0]=index).setNegativeButton("Cancel",null).create();
-        menu.setOnDismissListener(d->{menu=null;menuOwner=null;
-            if(!suspended&&workspace.find(state.pane.notebookId)!=null){
-                if(choice[0]==0){showPosition(state,chat);return;}
-                if(choice[0]==1)chat.minimize();else if(choice[0]==2)chat.close();else if(choice[0]==standard.length)chat.copyLastReply();
-                else if(chatGpt&&choice[0]==standard.length+1)chat.manageUsage();
-                else if(choice[0]>=3&&choice[0]<standard.length){workspace.geometry.resize(state.pane,choice[0]==3?-.1f:.1f,choice[0]==4);persist();positionAll();listener.workspaceChanged();}
-            }chat.optionsFinished();
-        });NotebookUi.show(menu);
-    }
-    private void showPosition(NotebookAiWorkspace.Window state,NotebookAiChat chat){
-        final int[] choice={-1};menuOwner=chat;
-        String[] positions=Arrays.copyOf(NotebookWindowControls.POSITIONS,NotebookWindowControls.POSITIONS.length+1);
-        positions[positions.length-1]="Main window";
-        menu=new AlertDialog.Builder(activity).setTitle("Position chat").setItems(positions,(d,index)->choice[0]=index).setNegativeButton("Cancel",null).create();
-        menu.setOnDismissListener(d->{menu=null;menuOwner=null;
-            if(!suspended&&choice[0]>=0&&workspace.find(state.pane.notebookId)!=null){
-                if(choice[0]==NotebookWindowControls.POSITIONS.length)workspace.makeMain(state);
-                else workspace.place(state,NotebookWorkspace.Position.values()[choice[0]]);
-                persist();positionAll();listener.workspaceChanged();}chat.optionsFinished();
-        });NotebookUi.show(menu);
+        menu=new NotebookAiPaneBar(root,chat.optionsAnchor(),state.pane.position,
+            workspace.geometry.base()==state.pane,chatGpt,action->{
+                menu=null;menuOwner=null;
+                try{
+                    if(suspended||action==null||workspace.find(state.pane.notebookId)!=state)return;
+                    switch(action){
+                        case MINIMIZE: chat.minimize();return;
+                        case CLOSE: chat.close();return;
+                        case USAGE: if(chatGpt)chat.manageUsage();return;
+                        case MAIN: workspace.makeMain(state);break;
+                        case SMALLER: workspace.geometry.resize(state.pane,-.1f,false);break;
+                        case RESET: workspace.geometry.resize(state.pane,0,true);break;
+                        case LARGER: workspace.geometry.resize(state.pane,.1f,false);break;
+                        default:
+                            if(action.dock==null)return;
+                            workspace.place(state,action.dock);
+                    }
+                    persist();positionAll();listener.workspaceChanged();
+                }finally{chat.optionsFinished();}
+            });
+        menu.show();
     }
 }

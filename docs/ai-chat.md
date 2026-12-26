@@ -179,8 +179,9 @@ Each new window starts a new session without replacing or stopping other chats.
 
 Floating chat windows have rounded corners and a monochrome composer.
 
-- Tap the **chat title** for Options, including Position, Minimize, Close chat,
-  size presets, and Copy last AI reply. Drag the title of a floating chat to move it.
+- Tap the **chat title** to open the icon bar beneath it. Tap the four-way
+  arrow for position choices, the horizontal line to minimize or the X to
+  close. Tap outside to dismiss. Drag the title to move a floating chat.
 - Drag the **bottom-right corner** of a floating chat to resize. A thin
   boundary follows the finger and the content refits on release. The top-left
   corner stays anchored. Cancelling the drag restores the original size.
@@ -192,7 +193,8 @@ Floating chat windows have rounded corners and a monochrome composer.
   In a workspace opened from a note, minimizing or closing the main chat returns
   the note workspace. In a workspace opened from **AI chats**, closing or
   minimizing the only chat returns to the chat homepage if no other windows are open.
-- **Size:** Smaller pane, Equal split / Reset size, or Larger pane.
+- The inward arrows shrink the pane, the divided rectangle restores an equal
+  split or resets a floating window, and the outward arrows enlarge the pane.
 
 Windows keep independent conversations, drafts, models and pending replies.
 Touching an overlapping chat focuses it and brings it in front after the
@@ -326,9 +328,8 @@ chats are restored with the new size after returning from Settings.
 The chat reuses the note-block Markdown engine for headings, lists, tables,
 highlighted code, LaTeX/MathJax, Mermaid diagrams, and multilingual text.
 Use `$…$` and `$$…$$` for inline and display math. Existing rendered turns stay
-attached when a follow-up arrives. **Copy last AI reply** in the window options
-copies the latest answer as original Markdown; ordinary text selection also
-works. Links can open in the browser. The chat display does not load remote images. A rendering
+attached when a follow-up arrives. Use **Copy** on a reply to copy its
+original Markdown. Ordinary text selection also works. Links can open in the browser. The chat display does not load remote images. A rendering
 problem retains the original reply, which remains available through that menu.
 
 ## Saved sessions

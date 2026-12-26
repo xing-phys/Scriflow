@@ -308,6 +308,35 @@ public final class NotebookSymbols {
                 line(out, 7, 5, 7, 20);
                 line(out, 18, 2, 18, 10); line(out, 14, 6, 22, 6);
                 break;
+            case "PANE_POSITION":
+                line(out, 12, 2, 12, 22); line(out, 2, 12, 22, 12);
+                line(out, 8.5f, 5.5f, 12, 2, 15.5f, 5.5f); line(out, 8.5f, 18.5f, 12, 22, 15.5f, 18.5f);
+                line(out, 5.5f, 8.5f, 2, 12, 5.5f, 15.5f); line(out, 18.5f, 8.5f, 22, 12, 18.5f, 15.5f);
+                break;
+            case "PANE_SMALLER":
+                line(out, 3, 21, 10, 14); line(out, 3, 14, 10, 14, 10, 21);
+                line(out, 21, 3, 14, 10); line(out, 14, 3, 14, 10, 21, 10);
+                break;
+            case "PANE_EQUAL":
+                polygon(out, false, 2, 4, 22, 4, 22, 20, 2, 20);
+                line(out, 12, 4, 12, 20);
+                break;
+            case "PANE_LARGER":
+                line(out, 10, 14, 3, 21); line(out, 3, 14, 3, 21, 10, 21);
+                line(out, 14, 10, 21, 3); line(out, 14, 3, 21, 3, 21, 10);
+                break;
+            case "USAGE":
+                line(out, 3, 20, 21, 20);
+                line(out, 5, 16, 5, 12); line(out, 12, 16, 12, 4); line(out, 19, 16, 19, 8);
+                break;
+            case "DOCK_LEFT": case "DOCK_RIGHT": case "DOCK_TOP": case "DOCK_BOTTOM": case "PANE_FLOAT":
+                polygon(out, false, 2, 4, 22, 4, 22, 20, 2, 20);
+                if(icon.equals("DOCK_LEFT"))polygon(out, true, 4, 6, 11, 6, 11, 18, 4, 18);
+                else if(icon.equals("DOCK_RIGHT"))polygon(out, true, 13, 6, 20, 6, 20, 18, 13, 18);
+                else if(icon.equals("DOCK_TOP"))polygon(out, true, 4, 6, 20, 6, 20, 11, 4, 11);
+                else if(icon.equals("DOCK_BOTTOM"))polygon(out, true, 4, 13, 20, 13, 20, 18, 4, 18);
+                else polygon(out, true, 9, 8, 19, 8, 19, 16, 9, 16);
+                break;
             case "MINIMIZE":
                 line(out, 5, 19, 19, 19);
                 break;

@@ -6,6 +6,7 @@ import java.nio.file.*;
 /** Execute the production native input barriers rather than assuming PopupWindow consumes native ink. */
 public final class NotebookAiWindowTest {
     public static void main(String[] args) throws Exception {
+        paneBar();
         String activity=read("NotebookActivity"),toggle=method(activity,"private void initializeAiWindows(");
         String fixture=String.join("\n",
             "package org.eink.inkprobe.notebook;import java.io.*;import java.util.*;public class AiWindowFixture {",
@@ -172,6 +173,22 @@ public final class NotebookAiWindowTest {
             "for(int[] size:new int[][]{{600,400},{900,700},{320,260},{420,90},{170,350}}){int w=size[0],h=size[1],oldW=f.width,oldH=f.height;f.width=w;f.height=h;f.onSizeChanged(w,h,oldW,oldH);check(f.invalidatedW==w&&f.invalidatedH==h,\"Resize invalidates the new viewport\");Canvas canvas=new Canvas(w,h);f.dispatchDraw(canvas);BufferedImage p=canvas.image;",
             "check(p.getRGB(0,0)==Color.TRANSPARENT&&p.getRGB(w-1,0)==Color.TRANSPARENT&&p.getRGB(0,h-1)==Color.TRANSPARENT&&p.getRGB(w-1,h-1)==Color.TRANSPARENT,\"All outside corners remain transparent even with oversized children\");check(p.getRGB(w/2,stroke/2)==Color.BLACK&&p.getRGB(w/2,h-1-stroke/2)==Color.BLACK,\"Top and bottom rounded borders remain visible\");check(p.getRGB(stroke/2,h/2)==Color.BLACK&&p.getRGB(w-1-stroke/2,h/2)==Color.BLACK,\"Left and right rounded borders remain visible\");check(p.getRGB(w/2,h/2)==Color.WHITE,\"The chat interior remains white\");ImageIO.write(p,\"png\",out.resolve(\"rounded-\"+w+\"x\"+h+\"-\"+stroke+\".png\").toFile());}}System.out.println(\"NotebookAiFramePixels: \"+assertions+\" assertions passed (rounded frame clipping and resize). Host raster, not tablet verification.\");}}"
         );NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.AiFramePixelsFixture",fixture);
+    }
+    private static void paneBar()throws Exception{
+        String fixture=String.join("\n",
+            "package org.eink.inkprobe.notebook;import java.util.*;import java.util.function.*;public class AiBarFixture{",
+            "static class NotebookAiConfig{enum Provider{CHATGPT}Provider provider=Provider.CHATGPT;}",
+            "static class NotebookAiChat{int minimized,closed,usage,ended;Object optionsAnchor(){return this;}NotebookAiConfig configuration(){return new NotebookAiConfig();}void minimize(){minimized++;}void close(){closed++;}void manageUsage(){usage++;}void optionsFinished(){ended++;}}",
+            "static class NotebookAiPaneBar{",method(read("NotebookIconDrawable"),"public enum Icon"),method(read("NotebookAiPaneBar"),"enum Action"),
+            "Consumer<Action> callback;NotebookAiPaneBar(Object r,Object t,NotebookWorkspace.Position p,boolean m,boolean u,Consumer<Action> f){callback=f;}void show(){}}",
+            "NotebookAiPaneBar menu;NotebookAiChat menuOwner,chat=new NotebookAiChat();boolean suspended;Object root;AiBarFixture listener=this;void workspaceChanged(){}void persist(){}void positionAll(){}",
+            "NotebookAiWorkspace workspace=new NotebookAiWorkspace();NotebookAiWorkspace.Window window=workspace.add(\"OPENAI\",\"https://api.openai.com/v1\",\"model\",UUID.randomUUID().toString(),false);",
+            method(read("NotebookAiWindows"),"private void showMenu("),
+            "void press(String name){int before=chat.ended;showMenu(window,chat);menu.callback.accept(name==null?null:NotebookAiPaneBar.Action.valueOf(name));if(chat.ended!=before+1||menu!=null||menuOwner!=null)throw new AssertionError(name);}",
+            "public static void run(){AiBarFixture f=new AiBarFixture();NotebookWorkspace.Pane p=f.window.pane;float w=p.width;f.press(null);f.press(\"SMALLER\");if(p.width>=w)throw new AssertionError();f.press(\"RESET\");if(p.width!=w)throw new AssertionError();f.press(\"LARGER\");if(p.width<=w)throw new AssertionError();",
+            "for(String d:new String[]{\"LEFT\",\"RIGHT\",\"TOP\",\"BOTTOM\"}){f.press(d);if(!p.position.name().equals(d))throw new AssertionError(d);f.press(\"RESET\");if(p.split!=.5f)throw new AssertionError();}",
+            "f.press(\"MAIN\");if(!f.workspace.mainChat())throw new AssertionError();f.press(\"FLOAT\");if(!f.workspace.geometry.floating(p))throw new AssertionError();f.press(\"USAGE\");f.press(\"MINIMIZE\");f.press(\"CLOSE\");if(f.chat.usage!=1||f.chat.minimized!=1||f.chat.closed!=1)throw new AssertionError();System.out.println(\"Chat bar actions and dismissal passed.\");}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.AiBarFixture",fixture);
     }
     private static String read(String name) throws Exception { return new String(Files.readAllBytes(Paths.get("app/src/main/java/org/eink/inkprobe/notebook/"+name+".java")),StandardCharsets.UTF_8); }
     private static String method(String source,String signature) { return NotebookWorkspaceActivationTest.method(source,signature); }
