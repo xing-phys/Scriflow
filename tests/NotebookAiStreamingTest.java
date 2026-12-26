@@ -138,6 +138,26 @@ public final class NotebookAiStreamingTest {
             session.send("next");storage.drain();ui.drain();network.drain();ui.drain();storage.drain();ui.drain();
             check(session.chat.lastAnswer().equals("Partial answer")&&session.streamText.isEmpty(),"a later streamed turn completes and clears transient text");
             session.close();
+            int[] updates={0,0};
+            NotebookAiSession rotating=new NotebookAiSession(directory,config(NotebookAiConfig.Provider.OPENAI),
+                ui::execute,()->updates[0]++,storage,network,transport);
+            rotating.load();storage.drain();ui.drain();rotating.send("rotate");
+            rotating.detach();
+            int previous=updates[0];
+            storage.drain();ui.drain();network.drain();ui.work.remove().run();
+            check(updates[0]==previous&&rotating.streamText.equals("Partial"),"the old window is not notified during rotation");
+            check(NotebookAiSession.reconnect(directory,rotating.id,config(NotebookAiConfig.Provider.DEEPSEEK),()->{})==null,
+                "a different provider cannot take over the request");
+            NotebookAiSession resumed=NotebookAiSession.reconnect(directory,rotating.id,rotating.config,()->updates[1]++);
+            check(resumed==rotating&&resumed.busy&&resumed.displayAnswer().equals("Partial"),"rotation reuses the running stream");
+            ui.drain();storage.drain();ui.drain();
+            check(updates[0]==previous&&updates[1]>0&&resumed.chat.messages.size()==2
+                &&resumed.chat.lastAnswer().equals("Partial answer")&&network.work.isEmpty(),"one answer reaches the new window without resending");
+            resumed.send("minimize");storage.drain();ui.drain();resumed.detach();
+            network.drain();ui.drain();storage.drain();ui.drain();
+            check(NotebookAiSession.reconnect(directory,resumed.id,resumed.config,()->{})==null
+                &&NotebookAiHistory.read(directory,resumed.id).chat.messages.size()==4,"a hidden chat saves its completed reply and releases the session");
+            resumed.close();
             NotebookAiSession.Transport failure=new NotebookAiSession.Transport(){
                 public NotebookAiClient.Reply complete(NotebookAiConfig c,NotebookAiConversation h,NotebookAiClient.Cancellation cancel){return null;}
                 public NotebookAiClient.Reply stream(NotebookAiConfig c,NotebookAiConversation h,NotebookAiClient.Cancellation cancel,Consumer<String> update)throws IOException{

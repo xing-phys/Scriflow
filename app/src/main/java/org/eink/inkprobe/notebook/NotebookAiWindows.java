@@ -215,7 +215,7 @@ final class NotebookAiWindows {
     }
     void suspend(){
         if(suspended)return;persist();suspended=true;frontId=0;tray.hide();if(menu!=null)menu.dismiss();if(history!=null)history.close();
-        for(NotebookAiChat chat:new ArrayList<>(windows.values()))chat.close();windows.clear();bounds.clear();listener.boundsChanged();
+        for(NotebookAiChat chat:new ArrayList<>(windows.values()))chat.suspend();windows.clear();bounds.clear();listener.boundsChanged();
     }
     void append(String source,NotebookAiAttachment image){
         if(suspended)resume();if(suspended)return;NotebookAiWorkspace.Window state=workspace.active();

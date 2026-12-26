@@ -89,13 +89,16 @@ final class NotebookAiToolActions {
         else select(account->enabled.accept(lookup(account.id)));
     }
     private NotebookAiSearch.Lookup lookup(String id){
+        // A web-enabled reply can outlive the window that started it.
+        android.content.Context context=activity.getApplicationContext();
+        NotebookAiTools searchClient=client;
         return (query,cancel)->{
             cancel.check();
-            NotebookAiSettings.Profile profile=NotebookAiSettings.profile(activity,id);
-            if(!NotebookAiSettings.fullAiAvailable(activity,profile))
+            NotebookAiSettings.Profile profile=NotebookAiSettings.profile(context,id);
+            if(!NotebookAiSettings.fullAiAvailable(context,profile))
                 throw new IOException("This DeepSeek search account is no longer available. Turn Web search off and on to choose it again.");
             try{
-                return client.search(query,NotebookAiSettings.apiKey(activity,profile),cancel);
+                return searchClient.search(query,NotebookAiSettings.apiKey(context,profile),cancel);
             }catch(java.security.GeneralSecurityException error){
                 throw new IOException("Could not unlock the DeepSeek search key. Enter it again in AI chat settings.",error);
             }

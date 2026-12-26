@@ -24,7 +24,9 @@ final class NotebookAiSession {
     NotebookAiConfig config;
     private final Consumer<Runnable> dispatch;
     private final Executor storage,network;
-    private final Runnable changed;
+    private Runnable changed;
+    // UI thread only. Keep only in-flight requests, never a suspended window or its Activity.
+    private static final Map<File,NotebookAiSession> detached=new HashMap<>();
     private final Transport transport;
     NotebookAiConversation chat=new NotebookAiConversation();
     boolean loaded,busy,loadFailed,saveFailed,closed,switching;
@@ -63,6 +65,28 @@ final class NotebookAiSession {
         restoring=id!=null; this.id=restoring?id:NotebookAiHistory.newId(); NotebookAiHistory.validateId(this.id);
         created=Math.max(1,System.currentTimeMillis());
     }
+    void detach() {
+        if (!busy) { close(); return; }
+        File key=new File(directory,id);
+        detached.put(key,this);
+        // Completion queues the final write before notifying. A later load uses the same storage queue.
+        changed=()->{ if(!busy)detached.remove(key,this); };
+    }
+    static NotebookAiSession reconnect(File directory,String id,NotebookAiConfig connection,Runnable changed) {
+        if(id==null)return null;
+        File key=new File(directory,id);
+        NotebookAiSession live=detached.get(key);
+        if(live==null||!live.config.providerId.equals(connection.providerId)
+                ||!live.config.profile().equals(connection.profile()))return null;
+        detached.remove(key);
+        live.changed=changed;
+        live.config=connection;
+        return live;
+    }
+    private static void cancelDetached(File directory,String id) {
+        NotebookAiSession live=detached.remove(new File(directory,id));
+        if(live!=null)live.close();
+    }
     void load() {
         final String requested=id;
         storage.execute(()->{
@@ -100,6 +124,7 @@ final class NotebookAiSession {
         });
     }
     static void deleteSavedChat(File directory, String id, DeleteCallback callback) {
+        cancelDetached(directory,id);
         STORAGE.execute(() -> callback.complete(removeSavedChat(directory, id)));
     }
     private static String removeSavedChat(File directory, String target) {
@@ -108,6 +133,7 @@ final class NotebookAiSession {
     }
     void delete(String target,DeleteCallback callback) {
         if (closed||switching) return;
+        cancelDetached(directory,target);
         final boolean current=id.equals(target);
         if (current) {stop();++generation;switching=true;changed.run();}
         storage.execute(()->{

@@ -231,9 +231,12 @@ final class NotebookAiChat {
             main.post(()->{
                 if(closed||request!=openingGeneration)return;
                 displayProblem=notice;
-                session=new NotebookAiSession(activity.getFilesDir(),connection,id,main::post,this::refresh);
+                session=NotebookAiSession.reconnect(activity.getFilesDir(),id,connection,this::refresh);
+                if(session==null)session=new NotebookAiSession(activity.getFilesDir(),connection,id,main::post,this::refresh);
                 session.providerName=NotebookAiSettings.name(activity,connection.providerId,connection.provider);
-                session.rebindAllowed=acceptedRebind;session.sendProblem=blockedSend;session.load();refresh();
+                session.rebindAllowed=acceptedRebind;session.sendProblem=blockedSend;
+                if(!session.loaded)session.load();
+                refresh();
             });
         },"ai-chat-open").start();
     }
@@ -699,9 +702,12 @@ final class NotebookAiChat {
             frame.post(()->{if(!closed&&!hidden&&!optionsOpen&&modelDialog==null&&workspace.active()==window&&listener.mayRaise())raise(editorFocused);});
         }
     }
-    void close() {
+    void suspend() { dispose(true); }
+    void close() { dispose(false); }
+    private void dispose(boolean keepReply) {
         if(closed)return;main.removeCallbacks(saveDraft);saveDraft();closed=true;tools.close();controls.cancel();anchor.removeOnLayoutChangeListener(layout);
-        if(session!=null)session.close();if(modelDialog!=null)modelDialog.dismiss();
+        if(session!=null){if(keepReply)session.detach();else session.close();}
+        if(modelDialog!=null)modelDialog.dismiss();
         pendingSelections.clear();hideKeyboard();popup.dismiss();releaseRenderer();publish(new Rect());optionsOpen=false;finishContact();listener.closed();
     }
     private void hideKeyboard() {
