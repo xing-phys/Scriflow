@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.2-rc.1 — PDF links, AI replies and browser display (2026-12-26)
+
+- Copy PDF links directly from the Open dialog. Selected words now use 30% black on the page.
+- Attaching the current notebook no longer mistakes a view refresh for an edit. AI replies continue across rotation and minimization while the app process lives.
+- ChatGPT dictation uses your configured DeepSeek account without repeated confirmation. If several accounts are available, choose one once. Transcription uses the DeepSeek API balance.
+- Improved prompt reuse and reporting of cache reads and writes. Actual hits depend on the provider.
+- Open **Browser display** to adjust contrast or import a TTF or OTF font up to 32 MiB.
+- ARM64 · Android versionCode 206. Physical tablet and live provider checks remain pending.
+
 ## 0.58.2-beta.1 — Long AI chats and native attachments (2026-12-22)
 
 - ChatGPT uses its own search and accepts files directly. Only dictation and read aloud use DeepSeek in ChatGPT chats. Turn on the globe and paste a URL to ask about a page. The separate manual search and link actions are gone.
