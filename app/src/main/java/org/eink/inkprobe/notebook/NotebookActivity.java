@@ -3,6 +3,8 @@ package org.eink.inkprobe.notebook;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.net.Uri;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
@@ -2846,6 +2848,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle(web ? "Open link in Scriflow Browser?" : "Open link in another app?")
             .setMessage(uri.toString())
+            .setNeutralButton("Copy link", (choice, which) -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("PDF link", uri.toString()));
+                Toast.makeText(this, "Link copied", Toast.LENGTH_SHORT).show();
+            })
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Open", (choice, which) -> open[0] = true).create();
         externalLinkMenu = dialog;
