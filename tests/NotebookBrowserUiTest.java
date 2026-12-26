@@ -11,6 +11,7 @@ public final class NotebookBrowserUiTest {
 
     public static void main(String[] args) throws Exception {
         displayContrast();
+        fontTransfer();
         externalNotes(); sharedNotes(); startup(); anchors(); generatedDownloads(); moduleRecovery(); presentation(); history(); backNavigation(); visibility(); closeTabs(); selectCurrentTab(); homeTabs(); captureBridgeRetry();
         System.out.println("NotebookBrowserUi: " + assertions + " assertions passed (shared toolbox, state restoration and offline anchor mapping).");
     }
@@ -29,6 +30,29 @@ public final class NotebookBrowserUiTest {
             "if(tone(36,128)!=65||tone(36,80)!=0||tone(36,200)>=200)throw new AssertionError();",
             "System.out.println(\"Browser contrast passed all slider positions, gray levels and reset.\");}}");
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.BrowserContrastFixture",fixture);
+    }
+
+    private static void fontTransfer() throws Exception {
+        String font = source("NotebookBrowserFont");
+        String fixture = String.join("\n",
+            "package org.eink.inkprobe.notebook; import java.io.*;import java.nio.file.*;import java.util.*;",
+            "public class BrowserFontFixture {",
+            "static final int CHUNK=192*1024,MAX_MIB=32;",
+            "static class Context {File folder;String selected;}",
+            "static String selection(Context c){return c.selected;}static File directory(Context c){return c.folder;}",
+            "static class Base64{static int NO_WRAP=2;static String encodeToString(byte[] b,int flag){return java.util.Base64.getEncoder().encodeToString(b);}}",
+            method(font,"static boolean custom("), method(font,"static final class Chunk"), method(font,"static Chunk read("),
+            "static void rejected(Context c,String id,int offset)throws Exception{try{read(c,id,offset);throw new AssertionError();}catch(IOException expected){}}",
+            "public static void run()throws Exception{Context c=new Context();c.folder=Files.createTempDirectory(\"browser-font\").toFile();",
+            "String id=c.selected=\"font-\"+UUID.randomUUID();File file=new File(c.folder,id);",
+            "try{byte[] bytes=new byte[CHUNK+120];new Random(1).nextBytes(bytes);Files.write(file.toPath(),bytes);",
+            "Chunk first=read(c,id,0),last=read(c,id,CHUNK);",
+            "if(first.size!=bytes.length||first.data.length()!=262144||!Arrays.equals(bytes,java.util.Base64.getDecoder().decode(first.data+last.data)))throw new AssertionError();",
+            "rejected(c,id,-1);rejected(c,id,1);rejected(c,id,2*CHUNK);c.selected=\"site\";rejected(c,id,0);",
+            "if(custom(\"../\"+id)||custom(\"serif\"))throw new AssertionError();",
+            "}finally{Files.deleteIfExists(file.toPath());Files.delete(c.folder.toPath());}",
+            "System.out.println(\"Browser fonts passed chunk boundaries, private selection and reset.\");}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.BrowserFontFixture",fixture);
     }
 
     private static void externalNotes() {
@@ -191,7 +215,7 @@ public final class NotebookBrowserUiTest {
         String fixture=String.join("\n",
             "package org.eink.inkprobe.notebook;class VisibilityBase{protected void onPause(){}protected void onStop(){}}public class BrowserVisibilityFixture extends VisibilityBase{",
             "static class Session{boolean active=true;int changes;void setActive(boolean b){active=b;changes++;}void flushSessionState(){}}static class Prompts{void close(){}}static class Runtime{Runtime getWebExtensionController(){return this;}void setTabActive(Session s,boolean b){}}static class Page{Boolean active;boolean closed;Session session=new Session();Prompts prompts=new Prompts();Runtime runtime=new Runtime();",
-            "static class Media{void cancelPrompt(){}}final Media media=new Media();final Runnable flushState=()->{};void removeCallbacks(Runnable r){}",
+            "static class Media{void cancelPrompt(){}}final Media media=new Media();final Runnable flushState=()->{};void removeCallbacks(Runnable r){}void updateFont(){}",
             method(page,"@Override void onResume(").replace("@Override ",""),method(page,"@Override void onWindowPause(").replace("@Override ",""),method(page,"@Override void onPause(").replace("@Override ",""),"}",
             "static class Dialog{void dismiss(){}}static class NotebookBrowserPreviews{static void remember(Object a,Page b){}}boolean offline,home,pageReady=true,resumed=true;Page web=new Page();Dialog shownDialog;java.util.Map<String,Page> engines=new java.util.HashMap<>();static class Content{void removeCallbacks(Runnable r){}}Content content=new Content();Runnable saveReadingPosition=()->{};void saveReadingPosition(){}void rememberTabs(){}",
             "Runnable previewUpdate;static class Microphone {void resumed(boolean b){}}final Microphone microphone=new Microphone();",

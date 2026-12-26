@@ -50,6 +50,13 @@ windows, including offline pages, and leaves note ink and saved files alone.
 The browser matches PDF contrast at mid-gray and white. At higher settings,
 dark shades can merge into solid black.
 
+Under **Page font**, choose **Serif**, **Sans serif**, or **Choose font file…**
+to import a TTF or OTF file up to 32 MiB. Scriflow keeps one imported browser
+font. Tap its name to use it again, choose **Website** to restore the site's
+fonts, or use the trash button to remove the private copy. The original file
+stays in place. The setting applies to ordinary text in the main web page.
+Code, math, icons, embedded frames, and older MHTML copies may keep their own fonts.
+
 ## Browse and save
 
 1. Tap **Browser** in the bookshelf's shortcut row.

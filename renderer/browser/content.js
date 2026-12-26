@@ -1,4 +1,5 @@
 import { captureDocument, pageStats } from './capture.js';
+import { fontMessage, retireFont } from './font.js';
 let port = null, active = null, hidden = false, retry = null, heartbeat = null, announcements = 0;
 let retryDelay = 250;
 let startupModuleFailure = false;
@@ -33,7 +34,7 @@ function connect() {
     owner.onMessage.addListener(message => receive(owner, message));
     owner.onDisconnect.addListener(() => {
       if (port !== owner) return;
-      port = null; retire();
+      port = null; retireFont(); retire();
       clearTimeout(heartbeat); heartbeat = null;
       reconnectLater();
     });
@@ -50,7 +51,7 @@ addEventListener('vite:preloadError', () => {
 addEventListener('load', announce);
 addEventListener('hashchange', announce);
 addEventListener('popstate', announce);
-addEventListener('pagehide', () => { hidden = true; clearTimeout(retry); clearTimeout(heartbeat); retire(); const old = port; port = null; old?.disconnect(); });
+addEventListener('pagehide', () => { hidden = true; clearTimeout(retry); clearTimeout(heartbeat); retireFont(); retire(); const old = port; port = null; old?.disconnect(); });
 addEventListener('pageshow', () => { hidden = false; connect(); announce(); });
 document.addEventListener('visibilitychange', () => {
   if (visible()) { connect(); announce(); }
@@ -60,6 +61,7 @@ connect();
 
 async function receive(owner, message) {
   if (owner !== port) return;
+  if (message.type === 'font' || message.type === 'font-data') return fontMessage(owner, message);
   if (message.type === 'ack') { if (message.id === active) { acknowledgements.get(message.sequence)?.(); acknowledgements.delete(message.sequence); } return; }
   if (message.type === 'cancel') { if (message.id === active) retire(); return; }
   if (message.type === 'hello') { retryDelay = 250; announce(); return; }

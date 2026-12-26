@@ -134,7 +134,12 @@ The reader permits
 only its selected local archive; following an external link offers an explicit
 online opening. There is no automatic refresh or sync of saved copies.
 
-Browser UI preferences remember the controls' position and collapse state.
+Browser UI preferences remember the controls' position, collapse state, size,
+contrast and font. The browser stores the imported font in private app storage.
+Its isolated extension loads the font into the page's font set without adding
+the file path or font bytes to the HTML. Website scripts can observe the
+resulting typography. Remove the private copy in **Browser display**.
+
 Bookmarks, named collections, pinned shortcuts and up to 1,000 recent addresses
 are stored in a separate private catalog. Tab destinations and selection persist
 locally; this metadata contains no copied form values or password vault. Search

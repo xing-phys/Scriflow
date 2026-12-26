@@ -37,12 +37,44 @@ const puppeteer=require(path.join(root,'.tools/markdown-renderer/node_modules/pu
     &&messages.some(m=>m.type==='popup-authorized'&&m.id==='popup-fixture'&&m.ok)),
     'the native popup request is acknowledged only after the extension accepts its initial URL');
   const id='11111111-1111-4111-8111-111111111111';
+  const fontId='font-'+id;
+  const ttf=fs.readFileSync(path.join(root,'app/src/main/res/font/scriflow_chalk_dates.ttf'));
+  const setFont=async id=>page.evaluate(id=>command({type:'font',id}),id);
+  const fontChunk=async (offset,bytes)=>page.evaluate(args=>command({type:'font-data',...args}),
+    {id:fontId,offset,size:ttf.length,data:bytes.toString('base64')});
+  const family=selector=>page.$eval(selector,node=>getComputedStyle(node).fontFamily);
+  await page.evaluate(()=>{
+   document.head.insertAdjacentHTML('beforeend','<style>.katex { font-family: KaTeX_Main; } .icon { font-family: IconFont; }</style>');
+   document.body.insertAdjacentHTML('beforeend','<pre><code>example</code></pre><span class="katex"><span>q</span></span><i class="icon"><span>+</span></i>');
+  });
+  const original=await family('p');
+  await setFont('sans-serif');
+  check(await family('p')==='sans-serif'&&await family('code')==='monospace','built-in font preserves code');
+  await setFont(fontId);
+  check(await page.evaluate(()=>messages.at(-1).type==='font-read'&&messages.at(-1).offset===0),'selected font requests its first chunk');
+  await fontChunk(0,ttf.subarray(0,300));
+  check(await page.evaluate(()=>messages.at(-1).offset===300),'only the next font chunk is requested');
+  await setFont('serif');
+  await fontChunk(300,ttf.subarray(300));
+  check(await family('p')==='serif','stale font data cannot undo a changed preference');
+  await setFont(fontId);
+  await fontChunk(0,ttf.subarray(0,300));
+  await fontChunk(300,ttf.subarray(300));
+  check((await family('p')).includes('ScriflowReading')&&await page.evaluate(()=>Array.from(document.fonts).some(f=>f.status==='loaded')),
+    'an actual local TrueType font renders without a URL');
+  check(await family('code')==='monospace'&&await family('.katex span')==='KaTeX_Main'
+    &&await family('.icon span')==='IconFont','site math, code and icon rules are preserved');
   await page.evaluate(id=>command({type:'capture',id}),id);
   await page.waitForFunction(id=>messages.some(m=>m.type==='complete'&&m.id===id),{},id);
   const capture=await page.evaluate(id=>messages.filter(m=>m.id===id),id);
   const chunks=capture.filter(m=>m.type==='chunk');
   check(chunks.length>1&&chunks.every((m,i)=>m.sequence===i),'writer acknowledgements preserve multiple UTF-8 chunks');
   check(chunks.map(m=>m.text).join('').includes('Visible quantum notes'),'already rendered content is captured without waiting for network idle');
+  const html=chunks.map(m=>m.text).join('');
+  check(!html.includes('ScriflowReading')&&!html.includes(fontId)&&!html.includes(ttf.subarray(0,90).toString('base64')),
+    'browser typography and private font data are not embedded in saved pages');
+  await setFont('site');
+  check(await family('p')===original&&await page.evaluate(()=>document.fonts.size===0),'Website restores the original style and releases the face');
   check(await page.evaluate(()=>document.readyState!=='complete'),'capture completes with the original network resource still pending');
   await page.evaluate(()=>ports.at(-1).disconnect());
   await page.waitForFunction(()=>ports.length===2);

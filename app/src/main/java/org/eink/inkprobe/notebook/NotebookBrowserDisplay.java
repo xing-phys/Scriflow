@@ -89,6 +89,7 @@ final class NotebookBrowserDisplay {
                 prefs.edit().putInt(CONTRAST, step).apply();
             }
         });
+        NotebookBrowserFont.controls(host, dialog, content);
         return dialog;
     }
     private NotebookBrowserDisplay() { }

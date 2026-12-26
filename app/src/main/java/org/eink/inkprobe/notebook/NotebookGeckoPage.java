@@ -45,6 +45,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final String archive;
     private WebExtension extension;
     private WebExtension.Port pagePort;
+    private WebExtension.Port fontPort;
+    private String pageFont;
     private WebExtension.Port previousDocumentPort;
     private String previousDocumentUrl;
     private boolean previousDocumentPainted, previousDocumentReadable, skipExternalStop;
@@ -146,7 +148,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                     previousDocumentPort = pagePort; previousDocumentUrl = url;
                     previousDocumentPainted = painted; previousDocumentReadable = readable;
                 }
-                prompts.close(); media.reset(); cancelCapture(); pagePort = null; painted = readable = notified = false;
+                prompts.close(); media.reset(); cancelCapture(); pagePort = fontPort = null; painted = readable = notified = false;
                 url = value; listener.onPageStarted(NotebookGeckoPage.this, value);
             }
             @Override public void onProgressChange(GeckoSession owner, int progress) {
@@ -183,6 +185,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                     url = previousDocumentUrl; pagePort = previousDocumentPort;
                     painted = previousDocumentPainted; readable = previousDocumentReadable; notified = true;
                     previousDocumentPort = null; previousDocumentUrl = null; skipExternalStop = true;
+                    updateFont();
                     listener.onPageStarted(NotebookGeckoPage.this, url);
                     listener.onHistoryChanged(NotebookGeckoPage.this, url);
                     listener.onPageFinished(NotebookGeckoPage.this, url);
@@ -285,7 +288,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             @Override public void onDisconnect(WebExtension.Port owner) {
                 if (previousDocumentPort == owner) { previousDocumentPort = null; previousDocumentUrl = null; }
                 if (pagePort == owner) {
-                    pagePort = null; cancelCapture();
+                    pagePort = fontPort = null; cancelCapture();
                     for(Consumer<Boolean> callback:new ArrayList<>(popupRequests.values()))callback.accept(false);popupRequests.clear();
                     for (Consumer<JSONObject> callback : probes.values()) callback.accept(null);
                     probes.clear();
@@ -307,10 +310,19 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             if (pagePort != port) { cancelCapture(); notified = false; port.postMessage(json("type", "hello")); }
             pagePort = port; previousDocumentPort = null; previousDocumentUrl = null;
             if (message.optBoolean("startupModuleFailure") && recoverFailedStartup(source)) return;
+            updateFont();
             readable = message.optBoolean("readable"); documentReady(); return;
         }
         if (port != pagePort) return;
         String type = message.optString("type"), id = message.optString("id");
+        if (type.equals("font-read")) {
+            readFont(port, id, message.optInt("offset", -1));
+            return;
+        }
+        if (type.equals("font-error")) {
+            if (port == fontPort && id.equals(pageFont)) fontError();
+            return;
+        }
         if(type.equals("popup-authorized")){Consumer<Boolean> callback=popupRequests.remove(id);if(callback!=null)callback.accept(message.optBoolean("ok"));return;}
         if (type.equals("stats")) { Consumer<JSONObject> callback = probes.remove(id); if (callback != null) callback.accept(message); return; }
         Capture job = capture;
@@ -447,11 +459,43 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         saved.putString("engine", "gecko"); saved.putString("state", state); history.save(saved);
     }
     @Override void stopLoading() { if (!closed) session.stop(); }
-    @Override void onResume() { if (!closed && !Boolean.TRUE.equals(active)) { active = true; session.setActive(true); runtime.getWebExtensionController().setTabActive(session, true); } }
+    @Override void updateFont() {
+        if (closed || pagePort == null || !Boolean.TRUE.equals(active)) return;
+        String selected = NotebookBrowserFont.selection(getContext());
+        if (fontPort == pagePort && selected.equals(pageFont)) return;
+        try {
+            pagePort.postMessage(json("type", "font", "id", selected));
+            fontPort = pagePort;
+            pageFont = selected;
+        } catch (RuntimeException disconnected) { fontPort = null; }
+    }
+    private void readFont(WebExtension.Port owner, String id, int offset) {
+        if (owner != fontPort || !id.equals(pageFont) || !NotebookBrowserFont.custom(id)) return;
+        NotebookWebsiteTasks.run(() -> NotebookBrowserFont.read(getContext(), id, offset), (chunk, error) -> {
+            if (closed || owner != pagePort || owner != fontPort || !id.equals(pageFont)) return;
+            try {
+                if (error != null) {
+                    owner.postMessage(json("type", "font", "id", "site"));
+                    fontError();
+                } else owner.postMessage(json("type", "font-data", "id", id, "offset", offset, "size", chunk.size, "data", chunk.data));
+            } catch (RuntimeException disconnected) { fontPort = null; }
+        });
+    }
+    private void fontError() {
+        android.widget.Toast.makeText(getContext(), "Could not use this font. Choose another in Browser display.",
+            android.widget.Toast.LENGTH_LONG).show();
+    }
+    @Override void onResume() {
+        if (!closed && !Boolean.TRUE.equals(active)) {
+            active = true; session.setActive(true); runtime.getWebExtensionController().setTabActive(session, true);
+            updateFont();
+        }
+    }
     @Override void onWindowPause() { if (!closed) { prompts.close(); media.cancelPrompt(); removeCallbacks(flushState); session.flushSessionState(); } }
     @Override void onPause() { if (!closed && !Boolean.FALSE.equals(active)) { active = false; prompts.close(); media.cancelPrompt(); removeCallbacks(flushState); session.flushSessionState(); session.setActive(false); runtime.getWebExtensionController().setTabActive(session, false); } }
     @Override void destroy() {
         if (closed) return; prompts.close(); media.reset(); removeCallbacks(flushState); cancelCapture(); closed = true;
+        fontPort = pagePort = null;
         for (Consumer<JSONObject> callback : probes.values()) callback.accept(null); probes.clear();
         for(Consumer<Boolean> callback:new ArrayList<>(popupRequests.values()))callback.accept(false);popupRequests.clear();
         NotebookBrowserData.unregister(this); NotebookBrowserRuntime.unbind(session); surface.releaseSession(); session.close(); removeView(surface);

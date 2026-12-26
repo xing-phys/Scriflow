@@ -481,6 +481,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (!documentWindows.permissionResult(request)) super.onRequestPermissionsResult(request,permissions,results);
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == NotebookBrowserFont.PICK) {
+            if (result == RESULT_OK && data != null) NotebookBrowserFont.picked(this, data.getData());
+            return;
+        }
         if(request==PICK_AI_DOCUMENT){
             aiFileUri=result==RESULT_OK&&data!=null?data.getData():null;
             if(aiFileUri==null||!"content".equals(aiFileUri.getScheme())){aiFileUri=null;aiFileSession=null;aiFileProfile=null;return;}

@@ -40,6 +40,7 @@ abstract class NotebookBrowserEngine extends FrameLayout {
     private float contrast = 1;
     private final SharedPreferences.OnSharedPreferenceChangeListener displayChanged = (prefs, name) -> {
         if (name == null || NotebookBrowserDisplay.CONTRAST.equals(name)) updateContrast(prefs);
+        if (name == null || NotebookBrowserFont.KEY.equals(name)) updateFont();
     };
 
     @Override protected void onAttachedToWindow() {
@@ -47,6 +48,7 @@ abstract class NotebookBrowserEngine extends FrameLayout {
         SharedPreferences prefs = NotebookBrowserDisplay.preferences(getContext());
         prefs.registerOnSharedPreferenceChangeListener(displayChanged);
         updateContrast(prefs);
+        updateFont();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -55,6 +57,7 @@ abstract class NotebookBrowserEngine extends FrameLayout {
     }
 
     void prepareForFilter() { }
+    void updateFont() { }
     private void updateContrast(SharedPreferences prefs) {
         float factor = NotebookBrowserDisplay.contrast(prefs);
         if (contrast == factor) return;
