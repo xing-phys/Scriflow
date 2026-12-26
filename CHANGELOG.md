@@ -6,6 +6,15 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.3-beta.1 — Magic Select, PDF reading, fonts and floating windows (2026-12-26)
+
+- PDF selection uses a lighter 15% black highlight and follows columns, captions and display equations more closely. Complex layouts can still be ambiguous. Copied math is plain text.
+- Magic Select captures the paper or PDF, figures and handwriting inside a loop. Copy, duplicate, export or attach the snapshot to an AI draft.
+- Hold Backspace for repeated deletion, including while composing Pinyin.
+- The ebook and browser font pickers group styles by family and prefer the regular face. Browser display offers separate English and Chinese fonts, also available on saved websites. Tap outside to dismiss.
+- Floating notes, browser windows and ebooks share the chat window’s rounded frame and compact controls. Tap the lower-left dots for position, size, minimize and close. Drag the bottom-right corner to resize. Chat controls open from the title.
+- ARM64 · Android versionCode 208. Physical MatePad Paper testing remains pending.
+
 ## 0.58.2-rc.2 — PDF selection and keyboard paste (2026-12-26)
 
 - Selected words now appear directly on the PDF page at 30% black, beneath annotations.
