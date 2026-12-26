@@ -12,8 +12,8 @@ final class NotebookPdfTextTools {
     private final View anchor;private final Lookup lookup;private final PopupWindow popup;private final Runnable boundsChanged;
     private final Rect bounds=new Rect();
     private final RectF area=new RectF();private String text;
-    // A translucent black fill shades white paper light grey and leaves black text intact.
-    private final Drawable highlight=new ColorDrawable(0x33000000);
+    // 30% black gives #B2B2B2 on white paper and leaves black text intact.
+    private final Drawable highlight=new ColorDrawable(0x4D000000);
     NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged){
         this.anchor=anchor;this.lookup=lookup;this.boundsChanged=boundsChanged;Context context=anchor.getContext();
         LinearLayout bar=new LinearLayout(context);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(3),dp(2),dp(3),dp(2));
