@@ -178,6 +178,15 @@ public final class NotebookPdfEngine {
                             float py=y+((i&1)!=0?dy*advance:0)-dx*((i&2)!=0?rise:-drop);
                             l=Math.min(l,px);r=Math.max(r,px);t=Math.min(t,py);b=Math.max(b,py);
                         }
+                        // A PDF run can jump across a gutter without a space.
+                        if(!glyphs.isEmpty()){
+                            NotebookPdfText.Glyph prev=glyphs.get(glyphs.size()-1);
+                            float gap=Math.max(l-prev.right*width,prev.left*width-r);
+                            if(gap>Math.max(1,rise*.9f)){
+                                NotebookPdfText.append(words,glyphs);
+                                glyphs.clear();
+                            }
+                        }
                         glyphs.add(new NotebookPdfText.Glyph(p.getUnicode(),l/width,t/height,r/width,b/height));
                     }
                     NotebookPdfText.append(words,glyphs);
@@ -186,7 +195,7 @@ public final class NotebookPdfEngine {
             stripper.setStartPage(number);stripper.setEndPage(number);stripper.setSortByPosition(true);
             stripper.setShouldSeparateByBeads(false);
             stripper.writeText(document,new java.io.Writer(){public void write(char[] c,int off,int len){}public void flush(){}public void close(){}});
-            return new NotebookPdfText(words);
+            return NotebookPdfLayout.order(words,width,height,rotation);
         }
     }
 

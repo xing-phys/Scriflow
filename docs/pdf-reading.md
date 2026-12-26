@@ -86,7 +86,10 @@ to select more words on that page, including across lines. Lift your finger
 to show Copy and dictionary actions. Drag the upper-left or lower-right
 handle to adjust the first or last word. Tap elsewhere to clear the selection.
 
-**Copy** copies the range in PDF text order. Only the dictionary button sends
+**Copy** follows the inferred reading order. Scriflow groups nearby words into
+lines and reads columns from left to right, restarting below spanning text.
+Unusual layouts, figure labels and mathematical notation can still be ambiguous.
+Only the dictionary button sends
 the selected text to Eudic through its floating dictionary endpoint
 (`eudic://peek/…`). Text order and spacing depend on the PDF's text layer.
 

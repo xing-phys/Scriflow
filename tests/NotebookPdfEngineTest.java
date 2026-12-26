@@ -198,6 +198,28 @@ public final class NotebookPdfEngineTest {
             check(word!=null&&word.text.equals("Physics"),"Word hit honors rotated crop "+rotation+" at "+px+","+py);
             check(text.at(.99f,.99f)==null,"Blank area does not select remote text");
         }
+        for(int rotation:new int[]{0,90,180,270}){
+            File file=new File(directory,"columns-"+rotation+".pdf");
+            try(PDDocument document=new PDDocument()){
+                PDPage page=new PDPage(new PDRectangle(400,500));page.setRotation(rotation);document.addPage(page);
+                try(PDPageContentStream c=new PDPageContentStream(document,page)){
+                    String[] labels={"Header","West one","East one","West two","East two","x = y + z","Fig. 1 Data",
+                        "Figure 2. This caption spans both columns","Left one","Right one","Left two","Right two","Footer"};
+                    int[] xs={320,20,212,20,212,65,212,90,20,212,20,212,20};
+                    int[] ys={480,430,430,415,412,390,390,340,300,300,285,285,20};
+                    for(int i=0;i<labels.length;i++){
+                        c.beginText();c.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA,12);
+                        c.newLineAtOffset(xs[i],ys[i]);c.showText(labels[i]);c.endText();
+                    }
+                }
+                document.save(file);
+            }
+            NotebookPdfText data=NotebookPdfEngine.text(file,1);
+            String all=data.range(0,data.words.size()-1);
+            check(all.equals("Header\nWest one\nWest two\nx = y + z\nEast one\nEast two\nFig. 1 Data\nFigure 2. This caption spans both columns\nLeft one\nLeft two\nRight one\nRight two\nFooter"),
+                "Column order, math, margins and spanning caption at "+rotation+": "+all);
+            check(data.range(1,4).equals("West one\nWest two"),"Left selection excludes right column");
+        }
         File unicode=new File(directory,"text-unicode.pdf");
         try(PDDocument document=new PDDocument()){
             PDPage page=new PDPage(new PDRectangle(400,500));document.addPage(page);

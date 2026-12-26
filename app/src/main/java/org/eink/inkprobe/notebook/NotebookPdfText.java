@@ -17,8 +17,13 @@ final class NotebookPdfText {
         final String text;final float left,top,right,bottom;
         // Preserve punctuation between selectable words without making it a hit target.
         final String before,after;
+        final int line;
         Word(String text,float left,float top,float right,float bottom){this(text,left,top,right,bottom," ","");}
         Word(String text,float left,float top,float right,float bottom,String before,String after){
+            this(text,left,top,right,bottom,before,after,-1);
+        }
+        Word(String text,float left,float top,float right,float bottom,String before,String after,int line){
+            this.line=line;
             this.before=before;this.after=after;this.text=text;this.left=left;this.top=top;this.right=right;this.bottom=bottom;}
         boolean contains(float x,float y){return x>=left&&x<=right&&y>=top&&y<=bottom;}
     }
@@ -45,6 +50,7 @@ final class NotebookPdfText {
         return best;
     }
     static boolean sameLine(Word a,Word b){
+        if(a.line>=0&&b.line>=0)return a.line==b.line;
         float overlap=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
         return overlap>.45f*Math.min(a.bottom-a.top,b.bottom-b.top)&&b.right>=a.left;
     }
@@ -66,7 +72,7 @@ final class NotebookPdfText {
         int start=iterator.first(),firstGlyph=0,previousEnd=0,initial=result.size();
         for(int end=iterator.next();end!=BreakIterator.DONE;start=end,end=iterator.next()){
             String word=text.substring(start,end);boolean letters=false;
-            for(int i=0;i<word.length();){int code=word.codePointAt(i);letters|=Character.isLetterOrDigit(code);i+=Character.charCount(code);}
+            for(int i=0;i<word.length();){int code=word.codePointAt(i);letters|=Character.isLetterOrDigit(code)||Character.getType(code)==Character.MATH_SYMBOL;i+=Character.charCount(code);}
             if(!letters)continue;
             while(firstGlyph<ends.size()&&ends.get(firstGlyph)<=start)firstGlyph++;
             float l=1,t=1,r=0,b=0;int previous=firstGlyph==0?0:ends.get(firstGlyph-1);

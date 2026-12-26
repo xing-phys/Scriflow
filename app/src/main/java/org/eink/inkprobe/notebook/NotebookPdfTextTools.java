@@ -21,14 +21,14 @@ final class NotebookPdfTextTools {
     private int handleSide; // -1 start, +1 end, 0 initial hold
     private final PointF start=new PointF(),end=new PointF();
     private final float pixelsPerMm;
-    // 30% black gives #B2B2B2 on white paper and leaves black text intact.
+    // 15% black gives #D9D9D9 on white paper and leaves black text intact.
     private final Paint highlight=new Paint();
     private UUID pageId;
     private final Runnable redraw;
     NotebookPdfTextTools(View anchor,Lookup lookup,Runnable boundsChanged,Runnable redraw){
         android.util.DisplayMetrics metrics=anchor.getResources().getDisplayMetrics();
         pixelsPerMm=(metrics.xdpi>=80&&metrics.xdpi<=1000?metrics.xdpi:160*metrics.density)/25.4f;
-        this.redraw=redraw;highlight.setColor(0x4D000000);
+        this.redraw=redraw;highlight.setColor(0x26000000);
         this.anchor=anchor;this.lookup=lookup;this.boundsChanged=boundsChanged;Context context=anchor.getContext();
         LinearLayout bar=new LinearLayout(context);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setPadding(dp(3),dp(2),dp(3),dp(2));
         GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);background.setCornerRadius(dp(36)/2f);bar.setBackground(background);
