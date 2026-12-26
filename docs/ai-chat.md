@@ -243,10 +243,11 @@ chats the microphone and speaker are always visible. Without a key, either
 opens a setup prompt. Tap **AI providers**, save the DeepSeek key, return to
 the chat and tap the action again.
 
-In a ChatGPT chat, confirm the DeepSeek account each time you start a speech
-action. [Dictation](https://api-docs.deepseek.com/guides/asr/) sends the recording
-to DeepSeek. [Read aloud](https://api-docs.deepseek.com/guides/tts/) sends the
-selected reply text. Both use the selected DeepSeek API balance. ChatGPT
+In a ChatGPT chat, tapping the microphone starts [dictation](https://api-docs.deepseek.com/guides/asr/)
+with your configured DeepSeek account. If several accounts are available,
+choose one once. Scriflow remembers it while it remains available. Finishing
+dictation sends the recording to DeepSeek. [Read aloud](https://api-docs.deepseek.com/guides/tts/)
+asks before sending the selected reply text. Both use the selected DeepSeek API balance. ChatGPT
 receives the edited transcript only when you send the message.
 
 - Tap the microphone to dictate. The composer shows the microphone level and

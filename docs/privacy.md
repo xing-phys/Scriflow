@@ -321,10 +321,12 @@ DeepSeek immediately for recognition. **Attach a file** prepares a local copy
 for the selected model and sends it with the message. With multiple official
 DeepSeek profiles, the tool prompts for the account to charge.
 
-For ChatGPT, the globe allows OpenAI to search the web. Before starting
-dictation or reading a ChatGPT reply aloud, Scriflow asks you to confirm the
-DeepSeek account that will receive the recording or selected reply text and
-pay for speech. Without an official DeepSeek key the buttons offer setup.
+For ChatGPT, the globe allows OpenAI to search the web. Finishing dictation
+sends the recording to DeepSeek without another prompt and uses its API balance.
+With several eligible accounts, Scriflow remembers your dictation choice on
+this device. Read aloud asks you to confirm which DeepSeek account will
+receive the selected reply text and pay for speech. Without an official
+DeepSeek key the buttons offer setup.
 The transcript stays in the editable draft until you send it. Only those
 two speech actions can use DeepSeek in a ChatGPT chat. Changing provider
 profiles turns web search off.

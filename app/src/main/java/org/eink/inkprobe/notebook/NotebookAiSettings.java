@@ -19,6 +19,8 @@ final class NotebookAiSettings {
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences("aiSettings",Context.MODE_PRIVATE);
     }
+    static String dictationProfile(Context context){return prefs(context).getString("chatGptDictationProfile","");}
+    static void dictationProfile(Context context,String id){prefs(context).edit().putString("chatGptDictationProfile",id).apply();}
     private static String prefix(Profile profile){return profile.id.equals(profile.provider.name())?profile.id:"profile."+profile.id;}
     private static String checkedName(String value){
         String name=value==null?"":value.trim();

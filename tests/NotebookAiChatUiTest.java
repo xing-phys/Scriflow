@@ -12,7 +12,8 @@ public final class NotebookAiChatUiTest {
     private static void speechRouting()throws Exception{
         run("AiSpeechFixture",String.join("\n",
             "package org.eink.inkprobe.notebook;import java.util.*;import java.util.function.Consumer;public class AiSpeechFixture {",
-            "static class NotebookAiSettings {static class Profile {String name;Profile(String n){name=n;}}",
+            "static class NotebookAiSettings {static class Profile {String name,id;Profile(String n){id=name=n;}}",
+            "static String saved;static String dictationProfile(Object a){return saved;}static void dictationProfile(Object a,String id){saved=id;}",
             "static List<Profile> profiles=new ArrayList<>();static List<Profile> profiles(Object a){return profiles;}",
             "static boolean fullAiAvailable(Object a,Profile p){return !p.name.equals(\"proxy\");}}",
             "static class NotebookSettingsActivity{} static class Intent{boolean setup;Intent(Object a,Class<?> c){} Intent putExtra(String k,boolean v){setup=k.equals(\"showAiProviders\")&&v;return this;}}",
@@ -23,19 +24,25 @@ public final class NotebookAiChatUiTest {
             "AiSpeechFixture activity=this,host=this;boolean closed,setup,plan=true;boolean running(){return false;}boolean playing(){return false;}void cancel(){}",
             "boolean chatGpt(){return plan;}void notice(String s){throw new AssertionError(s);}void startActivity(Intent i){setup=i.setup;}",
             "AlertDialog.Builder dialog;void show(AlertDialog.Builder b){dialog=b;}List<String> calls=new ArrayList<>();",
-            method(read("NotebookAiToolActions"),"private void select(String speechData,"),
-            "void choose(String what){dialog=null;select(what,p->calls.add(p.name));}public static void run(){AiSpeechFixture f=new AiSpeechFixture();",
+            method(read("NotebookAiToolActions"),"private enum Speech"),
+            method(read("NotebookAiToolActions"),"private void select(Speech speech,"),
+            "void choose(Speech what){dialog=null;select(what,p->calls.add(p.name));}public static void run(){AiSpeechFixture f=new AiSpeechFixture();",
             "List<NotebookAiSettings.Profile> profiles=NotebookAiSettings.profiles;profiles.add(new NotebookAiSettings.Profile(\"proxy\"));",
-            "f.choose(\"this reply\");if(f.setup||!f.calls.isEmpty())throw new AssertionError(\"no automatic setup or proxy\");f.dialog.ok.onClick(null,0);",
+            "f.choose(Speech.DICTATION);if(f.setup||!f.calls.isEmpty())throw new AssertionError(\"no automatic setup or proxy\");f.dialog.ok.onClick(null,0);",
             "if(!f.setup||!f.calls.isEmpty())throw new AssertionError(\"setup opens providers without starting speech\");",
-            "profiles.add(new NotebookAiSettings.Profile(\"work\"));f.choose(\"your recording\");",
-            "if(!f.calls.isEmpty()||!f.dialog.title.contains(\"recording\")||!f.dialog.message.contains(\"work\"))throw new AssertionError(\"show billing before dictation\");",
-            "f.dialog.ok.onClick(null,0);f.plan=false;f.choose(\"this reply\");if(f.dialog!=null)throw new AssertionError(\"keep single-account DeepSeek behavior\");",
-            "f.plan=true;profiles.add(new NotebookAiSettings.Profile(\"home\"));f.choose(\"this reply\");",
+            "profiles.add(new NotebookAiSettings.Profile(\"work\"));f.choose(Speech.DICTATION);",
+            "if(f.dialog!=null||!f.calls.equals(Arrays.asList(\"work\")))throw new AssertionError(\"start dictation directly\");",
+            "f.choose(Speech.READ_ALOUD);if(f.dialog==null||!f.dialog.message.contains(\"work\"))throw new AssertionError(\"confirm read aloud separately\");",
+            "f.plan=false;f.choose(Speech.READ_ALOUD);if(f.dialog!=null)throw new AssertionError(\"keep single-account DeepSeek behavior\");",
+            "f.plan=true;profiles.add(new NotebookAiSettings.Profile(\"home\"));f.choose(Speech.READ_ALOUD);",
             "if(f.dialog.items.length!=2||!f.dialog.title.contains(\"reply\")||f.calls.size()!=2)throw new AssertionError(\"confirm the selected reply and exclude the proxy\");",
             "f.dialog.ok.onClick(null,1);if(!f.calls.equals(Arrays.asList(\"work\",\"work\",\"home\")))throw new AssertionError(\"only selected accounts are used\");",
             "f.choose(null);if(f.dialog!=null||f.calls.size()!=3)throw new AssertionError(\"ChatGPT never offers a non-speech DeepSeek action\");",
-            "System.out.println(\"NotebookAiSpeech: 7 assertions passed (setup, consent and account selection).\");}}"
+            "f.choose(Speech.DICTATION);f.dialog.ok.onClick(null,1);f.choose(Speech.DICTATION);",
+            "if(f.dialog!=null||!f.calls.subList(3,5).equals(Arrays.asList(\"home\",\"home\")))throw new AssertionError(\"reuse the chosen dictation account\");",
+            "profiles.remove(2);profiles.add(new NotebookAiSettings.Profile(\"lab\"));f.choose(Speech.DICTATION);",
+            "if(f.dialog==null||f.calls.size()!=5)throw new AssertionError(\"ignore a removed account\");",
+            "System.out.println(\"NotebookAiSpeech: 10 assertions passed (setup, direct dictation and account selection).\");}}"
         ));
     }
     private static void draftRevisions()throws Exception{
