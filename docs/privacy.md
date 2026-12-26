@@ -239,10 +239,10 @@ Private window preferences store their session IDs, short titles, public
 provider/endpoint/model, geometry and minimized state, without credentials or
 full transcripts. History in the toolbox tray works without opening a chat;
 listing and deletion use local archive operations without provider calls.
-The message row's send arrow submits the draft; its stop/retry/save symbols
-retain their existing request and recovery behavior. Minimizing keeps an
-already-started request running; closing a window or leaving the editor cancels
-its pending work.
+The send arrow submits the draft. An already-started reply can continue
+during rotation, while minimized or when the editor is in the background.
+While the app process is running, reopening that chat reconnects to the same
+request. The stop button and **Close chat** cancel the local request.
 Unsubmitted drafts in other windows are never mixed into its provider request.
 
 Chat rendering uses bundled scripts and fonts, blocked WebView network loads,
