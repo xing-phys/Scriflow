@@ -219,6 +219,13 @@ public final class NotebookPdfEngineTest {
             check(all.equals("Header\nWest one\nWest two\nx = y + z\nEast one\nEast two\nFig. 1 Data\nFigure 2. This caption spans both columns\nLeft one\nLeft two\nRight one\nRight two\nFooter"),
                 "Column order, math, margins and spanning caption at "+rotation+": "+all);
             check(data.range(1,4).equals("West one\nWest two"),"Left selection excludes right column");
+            NotebookPdfText.Word west=data.words.get(4),east=data.words.get(10);
+            boolean vertical=rotation==90||rotation==270;
+            float gutter=rotation==180||rotation==270?.51f:.49f;
+            float x=vertical?(west.left+west.right)/2:gutter,y=vertical?gutter:(west.top+west.bottom)/2;
+            check(data.nearest(x,y,vertical?500:400,vertical?400:500,1)==4,"Drag past a short line stays in its column");
+            check(data.nearest((east.left+east.right)/2,(east.top+east.bottom)/2,400,500,1)==10,
+                "Explicitly dragging to another column can cross the gutter");
         }
         File unicode=new File(directory,"text-unicode.pdf");
         try(PDDocument document=new PDDocument()){

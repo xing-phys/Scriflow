@@ -2,6 +2,7 @@ package org.eink.inkprobe.notebook;
 
 import java.util.*;
 import org.eink.inkprobe.notebook.NotebookPdfText.Word;
+import org.eink.inkprobe.notebook.NotebookPdfText.Column;
 
 /** Infer reading order from the text layer. Distances below are upright PDF points. */
 final class NotebookPdfLayout {
@@ -29,8 +30,9 @@ final class NotebookPdfLayout {
 
     private final List<Word> result=new ArrayList<>();
     private final float em;
+    private final boolean vertical;
     private int line;
-    private NotebookPdfLayout(float em){this.em=em;}
+    private NotebookPdfLayout(float em,boolean vertical){this.em=em;this.vertical=vertical;}
 
     static NotebookPdfText order(List<Word> words,float width,float height,int rotation){
         if(words.size()<2)return new NotebookPdfText(words);
@@ -38,7 +40,7 @@ final class NotebookPdfLayout {
         for(Word w:words)boxes.add(new Box(w,width,height,rotation));
         boxes.sort(Comparator.comparingDouble(b->b.size));
         float em=Math.max(.1f,boxes.get(boxes.size()/2).size);
-        NotebookPdfLayout layout=new NotebookPdfLayout(em);
+        NotebookPdfLayout layout=new NotebookPdfLayout(em,rotation==90||rotation==270);
         boxes.sort(Comparator.comparingDouble(b->b.y));
         List<Fragment> runs=new ArrayList<>();
         // A superscript or tall integral must not bridge adjacent baselines.
@@ -110,14 +112,18 @@ final class NotebookPdfLayout {
     private void read(List<Fragment> runs,int depth){
         if(runs.isEmpty())return;
         float cut=depth<4?gutter(runs):Float.NaN;
-        if(Float.isNaN(cut)){for(Fragment f:runs)emit(f);return;}
+        if(Float.isNaN(cut)){
+            Column column=new Column(vertical);
+            for(Fragment f:runs)emit(f,column);
+            return;
+        }
         List<Fragment> left=new ArrayList<>(),right=new ArrayList<>();
         for(Fragment f:runs){
             if(f.end<=cut)left.add(f);
             else if(f.x>=cut)right.add(f);
             else {
                 columns(left,right,depth);
-                emit(f);
+                emit(f,new Column(vertical));
             }
         }
         columns(left,right,depth);
@@ -130,18 +136,19 @@ final class NotebookPdfLayout {
             // A heading or indented paragraph, rather than parallel columns.
             left.addAll(right);
             left.sort(Comparator.comparingDouble(f->f.y));
-            for(Fragment f:left)emit(f);
+            for(Fragment f:left)emit(f,new Column(vertical));
         }else{
             read(left,depth+1);read(right,depth+1);
         }
         left.clear();right.clear();
     }
 
-    private void emit(Fragment f){
+    private void emit(Fragment f,Column column){
         line++;
         for(Box b:f.boxes){
             Word w=b.word;
-            result.add(new Word(w.text,w.left,w.top,w.right,w.bottom,w.before,w.after,line));
+            result.add(new Word(w.text,w.left,w.top,w.right,w.bottom,w.before,w.after,line,column));
+            column.include(w);
         }
     }
 }

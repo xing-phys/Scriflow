@@ -103,7 +103,7 @@ final class NotebookPdfTextTools {
     private void move(float x,float y){
         x=Math.max(visible.left,Math.min(x,visible.right));
         y=Math.max(visible.top,Math.min(y,visible.bottom));
-        int index=source.nearest((x-left)/width,(y-top)/height,width,height);
+        int index=source.nearest((x-left)/width,(y-top)/height,width,height,fixed);
         if(handleSide<0)index=Math.min(index,fixed);
         if(handleSide>0)index=Math.max(index,fixed);
         if(index==moving&&!area.isEmpty())return;
