@@ -6,6 +6,13 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.58.2-rc.2 — PDF selection and keyboard paste (2026-12-26)
+
+- Selected words now appear directly on the PDF page at 30% black, beneath annotations.
+- Hold and drag across words and lines on one page. Adjust either end with the black handles. The rounded toolbar offers Copy and Eudic. Only tapping the dictionary icon opens Eudic.
+- Tap the keyboard clipboard icon to paste plain text into the focused field, including floating and split chats. Multiline text and selection replacement are supported.
+- ARM64 · Android versionCode 207. Physical MatePad Paper testing remains pending.
+
 ## 0.58.2-rc.1 — PDF links, AI replies and browser display (2026-12-26)
 
 - Copy PDF links directly from the Open dialog. Selected words now use 30% black on the page.
