@@ -149,7 +149,7 @@ public final class NotebookLasso {
         return Math.max(min, Math.min(max, value));
     }
 
-    private static boolean hasArea(List<NotebookPage.Point> p) {
+    static boolean hasArea(List<NotebookPage.Point> p) {
         NotebookPage.Point a = p.get(0);
         for (int i = 1; i + 1 < p.size(); i++)
             if (Math.abs(cross(p.get(i).x - a.x, p.get(i).y - a.y,

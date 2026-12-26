@@ -109,8 +109,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private NotebookDeviceStatus deviceStatus;
     private NotebookStatusIslands statusIslands;
     private final Rect notebookStatusBounds = new Rect(), deviceStatusBounds = new Rect();
-    private NotebookIconButton penButton, eraserButton, lassoButton, undoButton, redoButton;
+    private NotebookIconButton penButton, eraserButton, lassoButton, magicButton, undoButton, redoButton;
     private NotebookLasso.Selection selection;
+    private NotebookFigure snapshotSelection;
     private List<NotebookPage.Point> selectionOutline;
     private int selectionPage;
     private AlertDialog lassoMenu;
@@ -271,6 +272,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         eraserWidth = NotebookToolSettings.eraserWidth(this);
         regionEraser = NotebookToolSettings.regionEraser(this);
         if (saved != null && saved.getBoolean("eraser", false)) tool = NotebookInk.Tool.ERASER;
+        if (saved != null && saved.getBoolean("magicSelect", false)) tool = NotebookInk.Tool.MAGIC_SELECT;
         if (saved != null && saved.getBoolean("lasso", false)) tool = NotebookInk.Tool.LASSO;
         Bundle browserTools = isBrowserWorkspace() && saved != null ? saved.getBundle("browserTools") : null;
         zenMode = !isBrowserWorkspace() && saved != null && saved.getBoolean("zenMode", false);
@@ -412,6 +414,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         penButton = floatingTools.button(NotebookFloatingTools.Action.PEN);
         eraserButton = floatingTools.button(NotebookFloatingTools.Action.ERASER);
         lassoButton = floatingTools.button(NotebookFloatingTools.Action.LASSO);
+        magicButton = floatingTools.button(NotebookFloatingTools.Action.MAGIC_SELECT);
         selectionTools = new NotebookSelectionTools(this, this::performSelectionAction, this::updateOverlayBounds);
         pendingAiLaunch=saved==null?getIntent().getStringExtra("aiLaunch"):saved.getString("pendingAiLaunch");
         pendingHideNotes=saved!=null&&saved.getBoolean("pendingHideNotes",false);getIntent().removeExtra("aiLaunch");
@@ -814,7 +817,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 @Override public void onPenStateChanged(boolean down) {
                     if (!active || surfaceOwner != inkGeneration) return;
                     penDown = down;
-                    setWritingContact(down, tool==NotebookInk.Tool.LASSO || tool==NotebookInk.Tool.ERASER);
+                    setWritingContact(down, tool==NotebookInk.Tool.LASSO || tool==NotebookInk.Tool.MAGIC_SELECT || tool==NotebookInk.Tool.ERASER);
                     writingGate.contact(down);
                     if (down) {
                         deviceStatus.setWriting(true);
@@ -1102,10 +1105,11 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 reopenPosition = new NotebookScrollStore.State(viewport.anchorPage(scrollY), viewport.anchorFraction(scrollY));
                 persistPosition();
                 NotebookLasso.Selection retainedSelection = selection;
+                NotebookFigure retainedSnapshot = snapshotSelection;
                 List<NotebookPage.Point> retainedOutline = selectionOutline;
                 int retainedPage = selectionPage;
                 openCanvas(seed);
-                selection = retainedSelection; selectionOutline = retainedOutline; selectionPage = retainedPage;
+                selection = retainedSelection; snapshotSelection = retainedSnapshot; selectionOutline = retainedOutline; selectionPage = retainedPage;
                 return;
             }
             scrolling = false; cleanupInk = false;
@@ -1664,7 +1668,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             return;
         }
         if (pendingToolAction == NotebookFloatingTools.Action.PEN || pendingToolAction == NotebookFloatingTools.Action.ERASER
-                || pendingToolAction == NotebookFloatingTools.Action.LASSO) writingHistory = true;
+                || pendingToolAction == NotebookFloatingTools.Action.LASSO || pendingToolAction == NotebookFloatingTools.Action.MAGIC_SELECT) writingHistory = true;
         else if (pendingToolAction != null && pendingToolAction != NotebookFloatingTools.Action.ZEN) writingHistory = false;
         if (!active || shownError != null || ink == null) { pendingToolAction = null; return; }
         final int request = generation;
@@ -1705,6 +1709,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             case ADD_PAGE: addPage(); break;
             case PEN: selectTool(NotebookInk.Tool.PEN); break;
             case ERASER: selectTool(NotebookInk.Tool.ERASER); break;
+            case MAGIC_SELECT: selectTool(NotebookInk.Tool.MAGIC_SELECT); break;
             case LASSO: selectTool(NotebookInk.Tool.LASSO); break;
             case MORE: pageInformation(); break;
             case OUTLINE: showOutline(); break;
@@ -1939,7 +1944,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         boolean ready = active && shownError == null && session.error() == null
             && page != null && page.isInitialized();
         noteNameButton.setAvailable(ready); pageLabel.setAvailable(ready); zoomValue.setAvailable(ready);
-        penButton.setAvailable(ready); eraserButton.setAvailable(ready); lassoButton.setAvailable(ready);
+        penButton.setAvailable(ready); eraserButton.setAvailable(ready); lassoButton.setAvailable(ready); magicButton.setAvailable(ready);
         undoButton.setAvailable(ready && session.canUndo(activePage));
         redoButton.setAvailable(ready && session.canRedo(activePage));
         int navigationPage=viewport!=null?viewport.navigationPage(scrollY):activePage;
@@ -1952,6 +1957,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         penButton.setToolSelected(tool == NotebookInk.Tool.PEN);
         eraserButton.setToolSelected(tool == NotebookInk.Tool.ERASER);
         eraserButton.setIcon(regionEraser?NotebookIconDrawable.Icon.REGION_ERASER:NotebookIconDrawable.Icon.ERASER);
+        magicButton.setToolSelected(tool == NotebookInk.Tool.MAGIC_SELECT);
         lassoButton.setToolSelected(tool == NotebookInk.Tool.LASSO);
         lassoButton.setContentDescription(tool == NotebookInk.Tool.LASSO
             ? "Lasso selected; tap for selection actions and paste" : "Lasso: select and move ink");
@@ -2032,7 +2038,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         writingHistory = true;
         stylusShortcut.discard();
         if (tool == selected) {
-            if (selected == NotebookInk.Tool.LASSO) selectionMenu(); else chooseWidth(selected);
+            if (selected == NotebookInk.Tool.LASSO || selected == NotebookInk.Tool.MAGIC_SELECT) selectionMenu(); else chooseWidth(selected);
             return;
         }
         boolean redraw = selectionOutline != null;
@@ -2051,6 +2057,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private NotebookInk.Tool inputTool(){
+        if(tool==NotebookInk.Tool.MAGIC_SELECT)return NotebookInk.Tool.LASSO;
         return tool==NotebookInk.Tool.ERASER&&regionEraser?NotebookInk.Tool.REGION_ERASER:tool;
     }
 
@@ -2159,8 +2166,42 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         for (NotebookPage.Point p : path)
             local.add(new NotebookPage.Point((p.x - left) / scale, (p.y - top) / scale, p.time, p.pressure));
         selectionPage = id; selectionOutline = NotebookLasso.closedOutline(local);
+        if(tool==NotebookInk.Tool.MAGIC_SELECT){
+            captureSelection(request,id,scale);
+            return;
+        }
         session.selectLasso(id, selectionOutline,
             (selected, error) -> finishLasso(request, target, selected, error, true));
+    }
+
+    private void captureSelection(int request,int id,float scale){
+        NotebookPage current=pages.get(id);
+        List<NotebookPage.Point> outline=selectionOutline;
+        NotebookSnapshot shot=null;
+        if(current!=null && preparePdfBackgrounds()){
+            clearPdfText();
+            try {
+                shot=NotebookSnapshot.draw(outline,current,viewport.crop(id),scale,c->drawPage(c,current,true));
+            }catch(RuntimeException|OutOfMemoryError ignored){}
+        }
+        if(shot==null){
+            clearSelection();editing=false;installViewport();
+            Toast.makeText(this,"Circle a visible area on one page and try again",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final NotebookSnapshot captured=shot;
+        new Thread(()->{
+            NotebookFigure image=captured.encode();
+            main.post(()->{
+                if(!active||request!=generation||outline!=selectionOutline)return;
+                snapshotSelection=image;
+                if(image==null){
+                    clearSelection();
+                    Toast.makeText(this,"Could not save this snapshot. Try a smaller region.",Toast.LENGTH_LONG).show();
+                }else activePage=id;
+                editing=false;installViewport();
+            });
+        },"note-snapshot").start();
     }
 
     private void eraseRegion(List<NotebookPage.Point> path){
@@ -2192,7 +2233,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void clearSelection() {
-        selection = null; selectionOutline = null;
+        selection = null; snapshotSelection = null; selectionOutline = null;
         if (selectionTools != null) selectionTools.hide();
     }
 
@@ -2243,12 +2284,32 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private void showSelectionTools() {
         if (selectionOutline != null && selectionTools != null && canEdit() && overview == null && lassoMenu == null) {
             selectionTools.floatingBase(workspace.floatingBase());
-            selectionTools.show(canvas, selectionScreenBounds(), toolsBounds, selection == null ? 0 : selection.strokes.size());
+            selectionTools.show(canvas, selectionScreenBounds(), toolsBounds, selection != null, snapshotSelection != null);
         }
     }
 
     private void performSelectionAction(NotebookSelectionTools.Action action) {
         if (!canEdit() || selectionOutline == null) return;
+        if (snapshotSelection != null) {
+            NotebookFigure image=snapshotSelection;
+            switch(action){
+                case COPY:
+                    session.copyFigure(image);
+                    Toast.makeText(this,"Snapshot copied",Toast.LENGTH_SHORT).show();
+                    break;
+                case DUPLICATE:
+                    NotebookPage page=pages.get(selectionPage);
+                    if(page==null)return;
+                    NotebookFigure copy=viewport.fitFigure(selectionPage,image.duplicate().placed(
+                        image.x+16,image.y+16,image.width,image.height));
+                    clearSelection();
+                    commitFigure(selectionPage,selectionPage,page.id,null,copy,true);
+                    break;
+                case EXPORT: selectionTools.chooseExport(this::exportSelection); break;
+                case AI_CHAT: appendAiSelection(image,null); break;
+            }
+            return;
+        }
         if (selection == null) return;
         if (action == NotebookSelectionTools.Action.AI_CHAT) { appendAiSelection(null, new ArrayList<>(selection.strokes)); return; }
         if (action == NotebookSelectionTools.Action.COPY) { session.copy(selection); selectionTools.copied(); return; }
@@ -2560,7 +2621,12 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         final List<Runnable> actions = new ArrayList<>();
         Runnable resume = () -> { editing = false; installViewport(); };
         NotebookPage target = pages.get(id);
-        if (session.clipboard() != null && target != null && session.clipboard().fits(target)) {
+        boolean magic=tool==NotebookInk.Tool.MAGIC_SELECT;
+        if (session.figureClipboard()!=null && target!=null) {
+            labels.add("Paste figure");
+            actions.add(()->resumeThen(this::pasteFigure));
+        }
+        if (!magic && session.clipboard() != null && target != null && session.clipboard().fits(target)) {
             labels.add("Paste"); actions.add(() -> {
                 float x = Math.max(0, Math.min(target.width,
                     (viewport.width / 2f - viewport.pageLeft(id)) / viewport.scale(id)));
@@ -2570,7 +2636,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 session.paste(id, x, y, (selected, error) -> finishLasso(request, id, selected, error, false));
             });
         }
-        if (target != null && !target.strokes.isEmpty()) {
+        if (!magic && target != null && !target.strokes.isEmpty()) {
             labels.add("Select all on this page"); actions.add(() -> {
                 selection = NotebookLasso.all(target); selectionPage = id;
                 selectionOutline = outlineForSelection(selection); resume.run();
@@ -2578,9 +2644,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         }
         final Runnable[] chosen = {resume};
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-            .setTitle(selection == null ? "Lasso" : selection.strokes.size() + " strokes selected")
+            .setTitle(magic ? "Magic Select" : "Lasso")
             .setNegativeButton("Close", null);
-        if (labels.isEmpty()) builder.setMessage("Circle the ink you want to select, then lift the stylus.");
+        if (labels.isEmpty()) builder.setMessage(magic ? "Circle a region to capture the paper and handwriting." : "Circle the ink you want to select, then lift the stylus.");
         else builder.setItems(labels.toArray(new String[0]), (dialog, which) -> chosen[0] = actions.get(which));
         lassoMenu = builder.create();
         lassoMenu.setOnDismissListener(dialog -> {
@@ -3908,9 +3974,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void exportSelection(int format) {
-        if (selection == null || selection.isEmpty()) return;
-        NotebookPage source = NotebookPage.empty().withSize(viewport.pageWidth(selectionPage), viewport.pageHeight(selectionPage))
-            .withStrokes(selection.strokes);
+        if (selection == null && snapshotSelection == null) return;
+        NotebookPage empty = NotebookPage.empty().withSize(viewport.pageWidth(selectionPage), viewport.pageHeight(selectionPage));
+        NotebookPage source = snapshotSelection != null
+            ? empty.withFigures(java.util.Collections.singletonList(snapshotSelection)) : empty.withStrokes(selection.strokes);
         pauseForEdit(); floatingTools.hide(); final int request = generation;
         session.prepareSelection(getApplicationContext(), source, (file, error) -> {
             if (!active || request != generation) {
@@ -4608,6 +4675,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         state.putInt("viewCenterPage", restoreCenterPage);
         state.putFloat("viewCenterX", restoreCenterX); state.putFloat("viewCenterY", restoreCenterY);
         state.putBoolean("eraser", tool == NotebookInk.Tool.ERASER);
+        state.putBoolean("magicSelect", tool == NotebookInk.Tool.MAGIC_SELECT);
         state.putBoolean("lasso", tool == NotebookInk.Tool.LASSO);
         state.putBoolean("zenMode", zenMode);
         if(aiWindows!=null)state.putString("aiWindows",aiWindows.snapshot());

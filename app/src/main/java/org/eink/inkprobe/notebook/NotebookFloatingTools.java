@@ -21,7 +21,7 @@ import java.util.EnumMap;
 /** A separate, static window above the native ink surface, moved only by its grip. */
 public final class NotebookFloatingTools {
     public enum Action {
-        OPEN_BROWSER, OPEN_EBOOK, NOTES, ADD_PAGE, PEN, ERASER, LASSO, MORE, OUTLINE, ZEN, ORIENTATION, COLLAPSE, AI_CHAT,
+        OPEN_BROWSER, OPEN_EBOOK, NOTES, ADD_PAGE, PEN, ERASER, LASSO, MAGIC_SELECT, MORE, OUTLINE, ZEN, ORIENTATION, COLLAPSE, AI_CHAT,
         TEXT_STYLE, SEARCH_BOOK, BOOKMARK, READING_NOTES, HIGHLIGHT, TEXT_NOTE, COPY_TEXT, LOOKUP, CLEAR_SELECTION
     }
 
@@ -124,7 +124,8 @@ public final class NotebookFloatingTools {
             add(Action.PEN, NotebookIconDrawable.Icon.PEN, "Pen");
             add(Action.ERASER, NotebookIconDrawable.Icon.ERASER, "Eraser");
             add(Action.LASSO, NotebookIconDrawable.Icon.LASSO, "Lasso: select and move ink");
-            order = new View[] {grip, button(Action.ORIENTATION), button(Action.PEN), button(Action.ERASER), button(Action.LASSO),
+            add(Action.MAGIC_SELECT, NotebookIconDrawable.Icon.MAGIC_SELECT, "Magic Select: capture paper and ink");
+            order = new View[] {grip, button(Action.ORIENTATION), button(Action.PEN), button(Action.ERASER), button(Action.LASSO), button(Action.MAGIC_SELECT),
                 button(Action.ADD_PAGE), button(Action.OUTLINE), button(Action.ZEN), button(Action.AI_CHAT), button(Action.NOTES),
                 button(Action.OPEN_BROWSER), button(Action.OPEN_EBOOK)};
         }

@@ -19,6 +19,9 @@ final class NotebookSelectionTools {
     private final GridLayout content;
     private final PopupWindow popup;
     private PopupWindow exportMenu;
+    private boolean snapshot;
+    private static final Action[] IMAGE={Action.COPY,Action.DUPLICATE,Action.EXPORT,Action.AI_CHAT};
+    private static final String[] LABELS={"Copy ink", "Duplicate ink", "Move ink to page", "Cut ink", "Delete ink", "Export ink", "Append ink to AI chat"};
     private final Runnable boundsChanged;
     private final Rect bounds = new Rect();
     private int layer = WindowManager.LayoutParams.TYPE_APPLICATION_PANEL;
@@ -30,12 +33,11 @@ final class NotebookSelectionTools {
         // Match the independent 28 dp circular figure/Markdown actions and 2 dp gaps.
         content.setPadding(0, 0, 0, 0);
         content.setBackground(null);
-        String[] labels = {"Copy ink", "Duplicate ink", "Move ink to page", "Cut ink", "Delete ink", "Export ink", "Append ink to AI chat"};
         NotebookIconDrawable.Icon[] icons = {NotebookIconDrawable.Icon.COPY, NotebookIconDrawable.Icon.DUPLICATE,
             NotebookIconDrawable.Icon.MOVE_PAGE, NotebookIconDrawable.Icon.CUT, NotebookIconDrawable.Icon.DELETE,
             NotebookIconDrawable.Icon.EXPORT, NotebookIconDrawable.Icon.AI_CHAT};
         for (Action action : Action.values()) {
-            String label = labels[action.ordinal()];
+            String label = LABELS[action.ordinal()];
             NotebookIconButton button = new NotebookIconButton(context, icons[action.ordinal()], label);
             button.setTooltipText(label); button.setOnClickListener(v -> listener.onAction(action));
             buttons.put(action, button);
@@ -56,13 +58,14 @@ final class NotebookSelectionTools {
         hide(); layer = desired; popup.setWindowLayoutType(layer);
     }
 
-    void show(View anchor, RectF selection, Rect tools, int count) {
+    void show(View anchor, RectF selection, Rect tools, boolean ink, boolean image) {
         if (!anchor.isAttachedToWindow() || anchor.getWidth() < 1 || anchor.getHeight() < 1) { hide(); return; }
-        if (count == 0) { hide(); return; }
-        int columns = Math.max(1, Math.min(Action.values().length, Math.max(1, anchor.getWidth() / Math.max(1, dp(30)))));
+        if (!ink && !image) { hide(); return; }
+        Action[] actions=image?IMAGE:Action.values();
+        int columns = Math.max(1, Math.min(actions.length, Math.max(1, anchor.getWidth() / Math.max(1, dp(30)))));
         int width = Math.min(anchor.getWidth(), dp(columns * 30));
-        layoutActions(columns);
-        int height = Math.min(anchor.getHeight(), dp(((Action.values().length + columns - 1) / columns) * 30));
+        layoutActions(columns,actions,image);
+        int height = Math.min(anchor.getHeight(), dp(((actions.length + columns - 1) / columns) * 30));
         int[] location = new int[2]; anchor.getLocationOnScreen(location);
         int[] position = NotebookSelectionPlacement.place(anchor.getWidth(), anchor.getHeight(), width, height, dp(8),
             selection.left, selection.top, selection.right, selection.bottom,
@@ -74,12 +77,17 @@ final class NotebookSelectionTools {
         if (popup.isShowing()) popup.update(location[0] + position[0], location[1] + position[1], width, height);
         else if (!NotebookPopupHost.show(popup, anchor, Gravity.TOP | Gravity.LEFT, next.left, next.top)) clearBounds();
     }
-    private void layoutActions(int columns) {
-        if (content.getColumnCount() == columns) return;
+    private void layoutActions(int columns,Action[] actions,boolean image) {
+        if (content.getColumnCount() == columns && snapshot==image) return;
+        snapshot=image;
         // GridLayout retains assigned spans after measuring. Retire them before
         // reducing the column count when a floating pane narrows or rotates.
         content.removeAllViews(); content.setColumnCount(columns);
-        for (NotebookIconButton button : buttons.values()) {
+        for (Action action:actions) {
+            NotebookIconButton button=buttons.get(action);
+            String label=LABELS[action.ordinal()];
+            if(image)label=label.replace("ink","snapshot");
+            button.setContentDescription(label);button.setTooltipText(label);
             content.addView(button, actionLayout());
         }
     }
@@ -97,7 +105,7 @@ final class NotebookSelectionTools {
         menu.setPadding(dp(4), dp(4), dp(4), dp(4));
         menu.setBackground(NotebookUi.rounded(context.getResources().getDisplayMetrics().density, 9));
         String[] formats = {"SVG", "PNG", "JPEG", "WebP", "PDF"};
-        for (int i = 0; i < formats.length; i++) {
+        for (int i = snapshot ? 1 : 0; i < formats.length; i++) {
             final int format = i;
             android.widget.TextView item = new android.widget.TextView(context);
             item.setText(formats[i]); item.setTextSize(14); item.setTextColor(android.graphics.Color.BLACK);
@@ -105,7 +113,7 @@ final class NotebookSelectionTools {
             item.setOnClickListener(v -> { exportMenu.dismiss(); selected.accept(format); });
             menu.addView(item, new android.widget.LinearLayout.LayoutParams(-1, dp(38)));
         }
-        int width = dp(116), height = dp(198);
+        int width = dp(116), height = dp(snapshot?160:198);
         int[] location = new int[2]; anchor.getLocationOnScreen(location);
         android.util.DisplayMetrics screen = context.getResources().getDisplayMetrics();
         int x = location[0] + anchor.getWidth() + dp(4);

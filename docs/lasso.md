@@ -52,6 +52,19 @@ races skip the panel without reporting a native handwriting failure. The main
 toolbox stays on a higher application sublayer above notes, status islands and
 selection actions.
 
+## Magic Select
+
+Choose the dashed frame with a sparkle beside Lasso. Draw a loop on one page
+to capture the paper or PDF, figures and handwriting inside it. This works
+even without handwriting. The snapshot uses the current zoom, up to 2048
+pixels on its longest side. The toolbar and the outline stay out of the image.
+
+**Copy** puts the image on the Android clipboard and the note figure clipboard.
+Tap outside the selection, then tap Magic Select again and choose **Paste figure**.
+**Duplicate** puts a movable figure on the current page. **Export** offers PNG,
+JPEG, WebP and PDF. PNG preserves transparency outside the loop. The chat icon
+attaches the image to an AI draft. None of these actions removes the source ink.
+
 ## Moving across pages
 
 While the region exists, AHW stays disabled and its Android pointer stream

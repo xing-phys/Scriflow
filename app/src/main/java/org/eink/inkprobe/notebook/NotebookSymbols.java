@@ -248,6 +248,13 @@ public final class NotebookSymbols {
                 out.lineTo(21, 20);
                 out.end(false);
                 break;
+            case "MAGIC_SELECT":
+                line(out, 3, 9, 3, 5, 7, 5);
+                line(out, 3, 15, 3, 20, 7, 20);
+                line(out, 15, 20, 20, 20, 20, 15);
+                line(out, 6, 16, 10, 11, 14, 16);
+                polygon(out, false, 17, 2, 18.4f, 6, 22, 7.5f, 18.4f, 9, 17, 13, 15.5f, 9, 12, 7.5f, 15.5f, 6);
+                break;
             case "LASSO":
                 line(out, 4, 10, 5, 7, 8, 5);
                 line(out, 11, 4, 14, 4, 17, 5);

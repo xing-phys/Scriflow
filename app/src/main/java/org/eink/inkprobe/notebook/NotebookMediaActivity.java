@@ -62,7 +62,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
         awaiting = saved != null && saved.getBoolean("awaiting");
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(job.importing ? Color.WHITE : Color.TRANSPARENT); root.setPadding(24, 20, 24, 20);
-        TextView title = new TextView(this); title.setText(job.importing ? "Insert figure" : "Export selected ink");
+        TextView title = new TextView(this); title.setText(job.importing ? "Insert figure" : "Export selection");
         title.setTextColor(Color.BLACK); title.setTextSize(20); if (job.importing) addScreenHeader(root, title);
         status = new TextView(this); status.setTextColor(Color.BLACK); status.setTextSize(16);
         if (job.importing) root.addView(status, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -90,7 +90,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
                 add("Choose another image…", () -> pick(true)); add("Back to note", this::onBackPressed);
             }
         } else if (job.failed && !job.busy && errorDialog == null) {
-            errorDialog = new android.app.AlertDialog.Builder(this).setTitle("Export selected ink")
+            errorDialog = new android.app.AlertDialog.Builder(this).setTitle("Export selection")
                 .setMessage(job.message).setNegativeButton("Close", (dialog, which) -> finishExport())
                 .setPositiveButton("Retry", (dialog, which) -> {
                     job.failed = false; job.pickerStarted = false;
@@ -104,7 +104,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
     private void advance() {
         if (!resumed || isFinishing() || isDestroyed() || !root.isAttachedToWindow()) return;
         if (job.complete) {
-            if (!job.importing) { job.cleanupSource(); android.widget.Toast.makeText(this, "Selected ink saved", android.widget.Toast.LENGTH_SHORT).show(); }
+            if (!job.importing) { job.cleanupSource(); android.widget.Toast.makeText(this, "Selection saved", android.widget.Toast.LENGTH_SHORT).show(); }
             finish(); overridePendingTransition(0, 0); return;
         }
         if (job.busy || awaiting || job.failed) return;
@@ -123,7 +123,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
     private void pick(boolean importing) {
         if (awaiting) return;
         Intent intent = importing ? NotebookFilePicker.open(this, "image")
-            : NotebookFilePicker.save(this, "selected-ink." + EXTENSIONS[job.format]);
+            : NotebookFilePicker.save(this, "selection." + EXTENSIONS[job.format]);
         try {
             awaiting = true; job.pickerStarted = true; job.failed = false;
             startActivityForResult(intent, PICK);
@@ -187,7 +187,7 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
             });
         }
         File sourceDirectory() throws IOException {
-            if (source == null) throw new IOException("Select the ink again to export");
+            if (source == null) throw new IOException("Select the region again to export");
             File directory = new File(source).getCanonicalFile();
             if (!context.getCacheDir().getCanonicalFile().equals(directory.getParentFile())
                     || !directory.getName().startsWith("selection-source-")) throw new IOException("Invalid selection source");
@@ -203,11 +203,15 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
                 File destination = null;
                 try {
                     NotebookPage page = new NotebookStore(sourceDirectory()).load();
-                    NotebookSelectionExport geometry = new NotebookSelectionExport(page.strokes, NotebookStrokeRenderer::outline);
                     destination = File.createTempFile("selection-export-", "." + EXTENSIONS[selectedFormat], context.getCacheDir());
                     try (FileOutputStream out = new FileOutputStream(destination)) {
-                        if (selectedFormat == 0) geometry.writeSvg(out);
-                        else renderExport(geometry, selectedFormat, out);
+                        if(page.figures.size()==1 && page.strokes.isEmpty()){
+                            renderSnapshot(page.figures.get(0),selectedFormat,out);
+                        }else{
+                            NotebookSelectionExport geometry = new NotebookSelectionExport(page.strokes, NotebookStrokeRenderer::outline);
+                            if (selectedFormat == 0) geometry.writeSvg(out);
+                            else renderExport(geometry, selectedFormat, out);
+                        }
                         out.getFD().sync();
                     }
                     final File result = destination;
@@ -232,9 +236,27 @@ public final class NotebookMediaActivity extends NotebookDisplayActivity {
                 } catch (Exception error) {
                     main.post(() -> fail(new IOException("Save failed. An incomplete file may remain. Choose a new destination to retry. " + error.getMessage()))); return;
                 }
-                main.post(() -> { busy = false; complete = true; file.delete(); prepared = null; message = "Selected ink saved."; changed(); });
+                main.post(() -> { busy = false; complete = true; file.delete(); prepared = null; message = "Selection saved."; changed(); });
             });
         }
+    }
+    private static void renderSnapshot(NotebookFigure figure,int format,OutputStream out)throws IOException {
+        if(format==1){out.write(figure.png());return;}
+        Bitmap image=NotebookImages.bitmap(figure);
+        if(format==4){
+            PdfDocument pdf=new PdfDocument();
+            try{
+                PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(image.getWidth(),image.getHeight(),1).create());
+                page.getCanvas().drawBitmap(image,0,0,null);
+                pdf.finishPage(page);pdf.writeTo(out);
+            }finally{pdf.close();}
+        }else if(format==2){
+            Bitmap paper=Bitmap.createBitmap(image.getWidth(),image.getHeight(),Bitmap.Config.ARGB_8888);
+            try{
+                Canvas c=new Canvas(paper);c.drawColor(Color.WHITE);c.drawBitmap(image,0,0,null);
+                if(!paper.compress(Bitmap.CompressFormat.JPEG,95,out))throw new IOException("Cannot encode JPEG");
+            }finally{paper.recycle();}
+        }else if(format!=3||!image.compress(Bitmap.CompressFormat.WEBP,100,out))throw new IOException("Cannot encode snapshot");
     }
     private static void renderExport(NotebookSelectionExport geometry, int format, OutputStream output) throws IOException {
         if (format == 4) {
