@@ -245,7 +245,9 @@ final class NotebookSession {
         submit(() -> document.setOutline(copy), callback);
     }
 
-    void load(Callback callback) { submit(() -> { prepareInitialPaper(); document.load(); }, callback); }
+    // Finishing a chat tap waits on this writer barrier while an attachment may be reading pages.
+    // Loading, selecting and displaying pages do not change the snapshot being exported.
+    void load(Callback callback) { submit(() -> { prepareInitialPaper(); document.load(); }, callback, false); }
     NotebookLasso.Clipboard clipboard() { return clipboard; }
     NotebookFigure figureClipboard() { return figureClipboard; }
     void copyFigure(NotebookFigure figure) { figureClipboard = figure; NotebookClipboard.figure(context, figure); }
@@ -255,7 +257,7 @@ final class NotebookSession {
         final List<NotebookPage.Point> outline = new ArrayList<>(path);
         final NotebookLasso.Selection[] selected = {null};
         submit(() -> selected[0] = NotebookLasso.select(document.page(id), outline),
-            (page, error) -> callback.complete(selected[0], error));
+            (page, error) -> callback.complete(selected[0], error), false);
     }
     void editSelection(int id, NotebookLasso.Selection selection, NotebookLasso.Action action,
             float dx, float dy, LassoCallback callback) {
@@ -338,7 +340,7 @@ final class NotebookSession {
     }
     void retry(Callback callback) { submit(() -> { prepareInitialPaper(); document.retry(); navigationBook = 0; }, callback); }
     void selectPage(int number, Callback callback) {
-        submit(() -> document.selectPage(number), callback);
+        submit(() -> document.selectPage(number), callback, false);
     }
     void addPage(Callback callback) {
         submit(() -> { document.addPage(); windowIds = Collections.emptyList(); navigationBook = 0; }, callback);
@@ -360,7 +362,7 @@ final class NotebookSession {
         submit(() -> {
             windowIds = requested;
             for (int id : requested) document.page(id);
-        }, callback);
+        }, callback, false);
     }
     void appendViewport(Map<Integer, List<NotebookPage.Stroke>> strokes, Callback callback) {
         submit(() -> {
@@ -478,7 +480,7 @@ final class NotebookSession {
         submit(() -> document.setPageTemplate(id, template), callback);
     }
     void saveScroll(int id, double fraction, Callback callback) {
-        submit(() -> document.saveScrollPosition(id, fraction), callback);
+        submit(() -> document.saveScrollPosition(id, fraction), callback, false);
     }
 
     /** Read-only whole-book export; failures never enter the notebook save-error state. */
