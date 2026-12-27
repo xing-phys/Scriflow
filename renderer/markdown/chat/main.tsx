@@ -16,7 +16,8 @@ function showKeyboard(field: EventTarget | null) {
   if (!(field instanceof HTMLTextAreaElement) || field.readOnly || field.disabled) return
   const { left, top, right, bottom } = field.getBoundingClientRect()
   selected = field.selectionStart !== field.selectionEnd
-  dispatch({ action: 'keyboard', keyboardBounds: [left, top, right, bottom], viewportWidth: window.innerWidth, selected })
+  dispatch({ action: 'keyboard', keyboardBounds: [left, top, right, bottom], viewportWidth: window.innerWidth,
+    selected, composer: Boolean(field.closest('.composer')) })
 }
 
 // A long press can select in an already focused editor without a click.

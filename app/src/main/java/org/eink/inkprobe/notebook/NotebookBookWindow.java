@@ -1,8 +1,6 @@
 package org.eink.inkprobe.notebook;
 
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -70,7 +68,7 @@ final class NotebookBookWindow implements NotebookDocumentWindows.Document {
                     .setPositiveButton("Open",(d,i) -> openWeb.accept(url)).create());
                 break;
             case "copy":
-                host.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Book text",msg.optString("text"))); break;
+                NotebookClipboard.text(host,"Book text",msg.optString("text")); break;
             case "error": Toast.makeText(host,msg.optString("message"),Toast.LENGTH_LONG).show(); break;
         }
     }

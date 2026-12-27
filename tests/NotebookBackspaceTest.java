@@ -32,13 +32,36 @@ public final class NotebookBackspaceTest {
             "static class android{static class R{static class id{static int copy=1,cut=2;}}}",
             "boolean password;String text=\"字😀\";int action; Runnable pending;",
             "void operate(java.util.function.Consumer<SelectionFixture> task){pending=()->task.accept(this);}",
-            "String getSelectedText(int flags){return text;}void performContextMenuAction(int id){action=id;}",
+            "boolean allowHistory=true;Object target=new Object();static class EditText{}static class NotebookClipboard{static String saved;static void rememberText(String s){saved=s;}}",
+            "SelectionFixture MAIN=this;void post(Runnable r){r.run();}",
+            "String getSelectedText(int flags){return text;}boolean performContextMenuAction(int id){action=id;return true;}",
             NotebookWorkspaceActivationTest.method(keyboard,"public void copySelection("),
-            "public static void run(){SelectionFixture f=new SelectionFixture();f.copySelection(false);f.pending.run();if(f.action!=1)throw new AssertionError();",
+            "public static void run(){SelectionFixture f=new SelectionFixture();f.copySelection(false);f.pending.run();if(f.action!=1||!f.text.equals(NotebookClipboard.saved))throw new AssertionError();",
             "f.copySelection(true);f.text=\"\";f.pending.run();if(f.action!=1)throw new AssertionError(\"stale cut\");",
             "f.text=\"字😀\";f.copySelection(true);f.pending.run();if(f.action!=2)throw new AssertionError();",
+            "f.allowHistory=false;f.text=\"private\";f.copySelection(false);f.pending.run();if(f.action!=1||f.text.equals(NotebookClipboard.saved))throw new AssertionError();",
             "f.pending=null;f.password=true;f.copySelection(false);if(f.pending!=null)throw new AssertionError();}}");
         NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.SelectionFixture",selection);
-        System.out.println("Backspace tap, hold, release, cancel and detach passed.");
+        String clipboard=new String(Files.readAllBytes(Paths.get(
+            "app/src/main/java/org/eink/inkprobe/notebook/NotebookClipboard.java")),StandardCharsets.UTF_8);
+        String recents=String.join("\n",
+            "package org.eink.inkprobe.notebook;import java.util.*;public class HistoryFixture {",
+            "static class NotebookAiAttachment {} static class Uri {} static class Bitmap {}",
+            "static class InputType {static int TYPE_MASK_CLASS=15,TYPE_MASK_VARIATION=4080,TYPE_CLASS_TEXT=1,TYPE_CLASS_NUMBER=2,TYPE_TEXT_VARIATION_PASSWORD=128,TYPE_TEXT_VARIATION_WEB_PASSWORD=224,TYPE_TEXT_VARIATION_VISIBLE_PASSWORD=144,TYPE_NUMBER_VARIATION_PASSWORD=16;}",
+            "static long cleared; static int LIMIT=12; static ArrayList<Entry> recent=new ArrayList<>();",
+            NotebookWorkspaceActivationTest.method(clipboard,"static final class Entry"),
+            NotebookWorkspaceActivationTest.method(clipboard,"static boolean password("),
+            NotebookWorkspaceActivationTest.method(clipboard,"static void remember("),
+            NotebookWorkspaceActivationTest.method(clipboard,"static void rememberText("),
+            NotebookWorkspaceActivationTest.method(clipboard,"static List<Entry> history("),
+            NotebookWorkspaceActivationTest.method(clipboard,"static void clearHistory("),
+            "public static void run(){for(int i=0;i<15;i++)rememberText(Integer.toString(i));rememberText(\"9\");",
+            "for(int type:new int[]{129,225,145,18})if(!password(type|65536))throw new AssertionError();if(password(1)||password(2))throw new AssertionError();",
+            "if(history().size()!=12||!history().get(0).text.equals(\"9\")||!history().get(11).text.equals(\"3\"))throw new AssertionError();",
+            "Entry image=new Entry(null,new NotebookAiAttachment(),new Uri(),new Bitmap());remember(image);remember(image);",
+            "rememberText(\"\");rememberText(new String(new char[150000]));if(history().get(0)!=image||!history().get(1).text.equals(\"9\"))throw new AssertionError();",
+            "history().clear();if(history().isEmpty())throw new AssertionError();clearHistory();if(!history().isEmpty()||cleared==0)throw new AssertionError();}}");
+        NotebookWorkspaceActivationTest.runFixture("org.eink.inkprobe.notebook.HistoryFixture",recents);
+        System.out.println("Backspace, selection editing, and bounded text/image clipboard history passed.");
     }
 }

@@ -107,7 +107,7 @@ public class NotebookEbookActivity extends NotebookActivity {
                 case "djvu-finish": publishDjvu(); break;
                 case "djvu-error": if (djvuExport != null) failDjvu(message.optString("message", "Could not convert DjVu.")); break;
                 case "copy":
-                    String selected=message.optString("text","");getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Book text",selected));break;
+                    String selected=message.optString("text","");NotebookClipboard.text(this,"Book text",selected);break;
                 case "lookup":lookup(message.optString("text",""));break;
                 case "export":if(!busy)export(message);break;
                 case "import-font":if(!busy)pickFont();break;

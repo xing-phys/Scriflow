@@ -8,9 +8,20 @@ import org.mozilla.geckoview.GeckoView;
 
 /** Use Gecko's focused editor connection for browser and ebook form fields. */
 @SuppressLint("ViewConstructor")
-final class NotebookGeckoView extends GeckoView {
+final class NotebookGeckoView extends GeckoView implements NotebookClipboard.ImageTarget {
+    private final NotebookClipboard.ImageTarget images;
+
+    @Override public boolean pasteImage(NotebookAiAttachment image, Runnable unsupported) {
+        return images != null && images.pasteImage(image, unsupported);
+    }
+
     NotebookGeckoView(Context context, GeckoSession session) {
+        this(context, session, null);
+    }
+
+    NotebookGeckoView(Context context, GeckoSession session, NotebookClipboard.ImageTarget images) {
         super(context);
+        this.images = images;
         session.getTextInput().setDelegate(new GeckoSession.TextInputDelegate() {
             @Override public void showSoftInput(GeckoSession owner) {
                 NotebookFloatingKeyboard.show(NotebookGeckoView.this);

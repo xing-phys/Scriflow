@@ -37,6 +37,27 @@ const puppeteer=require(path.join(root,'.tools/markdown-renderer/node_modules/pu
     &&messages.some(m=>m.type==='popup-authorized'&&m.id==='popup-fixture'&&m.ok)),
     'the native popup request is acknowledged only after the extension accepts its initial URL');
   const id='11111111-1111-4111-8111-111111111111';
+  const pasted=await page.evaluate(async()=>{
+   const editor=document.createElement('div'), password=document.createElement('input');
+   editor.contentEditable='true'; password.type='password';
+   document.body.append(editor,password);
+   let count=0,file;
+   const receive=e=>{e.preventDefault();count++;file=e.clipboardData.files[0];};
+   document.addEventListener('paste',receive);
+   const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+   const send=(id,offset,data,last)=>command({type:'paste-image',url:location.href,id,offset,data,last});
+   editor.focus();
+   await send('image',0,png.slice(0,32),false);await send('image',32,png.slice(32),true);
+   await send('changed',0,png.slice(0,32),false);
+   password.focus();await send('changed',32,png.slice(32),true);
+   await send('private',0,png,true);
+   editor.focus();await send('invalid',0,'ZmFrZQ==',true);
+   document.removeEventListener('paste',receive);editor.remove();password.remove();
+   return [count,file?.type,file && btoa(String.fromCharCode(...new Uint8Array(await file.arrayBuffer())))===png,
+     messages.find(m=>m.type==='paste-result'&&m.id==='image')?.handled];
+  });
+  check(pasted[0]===1&&pasted[1]==='image/png'&&pasted[2]&&pasted[3],
+    'an explicit image paste reaches the focused composer once, never a changed field or password');
   const fontId='font-'+id;
   const ttf=fs.readFileSync(path.join(root,'app/src/main/res/font/scriflow_chalk_dates.ttf'));
   const setFont=async id=>page.evaluate(id=>command({type:'font',id}),id);

@@ -2,8 +2,8 @@ package org.eink.inkprobe.notebook;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
+import android.content.ClipDescription;
+import android.view.inputmethod.InputContentInfo;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.PixelFormat;
@@ -48,7 +48,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private final WindowManager.LayoutParams position;
     private final SharedPreferences prefs;
     private final SharedPreferences shortcuts;
-    private final boolean personalize, completeEnglish, password;
+    private final boolean personalize, completeEnglish, password, allowHistory, acceptsPng;
     private final NotebookKeyboardPanel panel;
     private NotebookHandwritingPad handwriting;
     private final InputConnection input;
@@ -138,7 +138,9 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
 
     static boolean back(View target, int key, KeyEvent event) {
         if (key != KeyEvent.KEYCODE_BACK || !isShowing(target)) return false;
-        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) hide(target);
+        NotebookFloatingKeyboard current = active.get();
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled() && current != null && !current.panel.closeHistory())
+            hide(target);
         return true;
     }
 
@@ -161,9 +163,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
         boolean numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
             || kind == InputType.TYPE_CLASS_DATETIME;
-        password = kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
-            || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
-            || kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+        password = NotebookClipboard.password(info.inputType);
         chinese = !numeric && !password && prefs.getBoolean("chinese", false);
         personalize = !numeric && !password && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
         completeEnglish = kind == InputType.TYPE_CLASS_TEXT && !password
@@ -173,8 +173,12 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         multiline = (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         editorAction = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 ? EditorInfo.IME_ACTION_NONE
             : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        allowHistory = NotebookClipboard.allowHistory(target, info.inputType, info.imeOptions)
+            && (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0;
+        acceptsPng = info.contentMimeTypes != null && java.util.Arrays.stream(info.contentMimeTypes)
+            .anyMatch(type -> ClipDescription.compareMimeTypes("image/png", type));
         panel = new NotebookKeyboardPanel(activity, chinese, numeric, numeric || password,
-            completeEnglish || personalize, actionLabel(), this, this::drag);
+            completeEnglish || personalize, allowHistory, actionLabel(), this, this::drag);
         panel.selection(!password && info.initialSelStart >= 0 && info.initialSelEnd >= 0
             && info.initialSelStart != info.initialSelEnd);
 
@@ -328,29 +332,47 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         operate(connection -> {
             // Recheck on the editor thread. With no selection some editors cut the whole field.
             CharSequence selected = connection.getSelectedText(0);
-            if (selected != null && selected.length() > 0)
-                connection.performContextMenuAction(cut ? android.R.id.cut : android.R.id.copy);
+            if (selected == null || selected.length() == 0) return;
+            String snapshot = selected.toString();
+            if (connection.performContextMenuAction(cut ? android.R.id.cut : android.R.id.copy)
+                    && allowHistory && !(target instanceof EditText)) MAIN.post(() -> NotebookClipboard.rememberText(snapshot));
         });
     }
 
     @Override public void paste() {
         if (closed || !ready(target)) return;
-        // Read only on a tap. Never resolve clipboard files or forward styled spans.
-        ClipData clip;
-        try {
-            clip = activity.getSystemService(ClipboardManager.class).getPrimaryClip();
-        } catch (SecurityException denied) {
-            Toast.makeText(activity, "Clipboard unavailable", Toast.LENGTH_SHORT).show();
+        NotebookClipboard.read(activity, allowHistory, this::pasteItem, this::pasteProblem);
+    }
+
+    private void pasteProblem(String problem) {
+        if (!closed) Toast.makeText(activity, problem, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override public void pasteItem(NotebookClipboard.Entry entry) {
+        if (closed || !ready(target)) return;
+        if (entry.text != null) {
+            literal();
+            insert(entry.text);
             return;
         }
-        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
-        if (text == null || text.length() == 0) {
-            Toast.makeText(activity, "No text to paste", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        literal();
-        // Use the focused editor's connection even when it lives in a popup.
-        insert(text.toString());
+        Runnable unsupported = () -> pasteProblem("This field does not accept pasted images.");
+        if (password) { unsupported.run(); return; }
+        Runnable nativePaste = () -> {
+            if (closed || !ready(target)) return;
+            if (!acceptsPng || entry.uri == null) { unsupported.run(); return; }
+            InputContentInfo content = new InputContentInfo(entry.uri,
+                new ClipDescription("Note selection", new String[]{"image/png"}), null);
+            operate(connection -> {
+                try {
+                    // Scriflow owns both the PNG provider and this in-process connection.
+                    if (connection.commitContent(content, 0, null)) return;
+                } catch (RuntimeException unavailable) { /* Stale attachment or editor. */ }
+                MAIN.post(unsupported);
+            });
+        };
+        if (target instanceof NotebookClipboard.ImageTarget
+                && ((NotebookClipboard.ImageTarget) target).pasteImage(entry.image, nativePaste)) return;
+        nativePaste.run();
     }
 
     @Override public void handwrite() {

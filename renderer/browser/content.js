@@ -5,6 +5,40 @@ let retryDelay = 250;
 let startupModuleFailure = false;
 const visible = () => !hidden && document.visibilityState !== 'hidden';
 const acknowledgements = new Map();
+let paste = null;
+function pasteImage(owner, { id, url, offset, data, last }) {
+  // Never read the system clipboard here. Only accept bounded PNG data from
+  // the app for the still-focused editable element on this document.
+  const field = document.activeElement;
+  if (!offset) paste = { id, field, bytes: '' };
+  if (!paste || paste.id !== id) return;
+  const editable = field?.isContentEditable ||
+    field instanceof HTMLTextAreaElement && !field.disabled && !field.readOnly;
+  if (!visible() || !document.hasFocus() || location.href !== url || field !== paste.field || !editable ||
+      typeof data !== 'string' || !data.length || data.length > 262144 || offset !== paste.bytes.length ||
+      offset + data.length > 1398104) {
+    paste = null;
+    owner.postMessage({ type: 'paste-result', id, canceled: true });
+    return;
+  }
+  paste.bytes += data;
+  if (!last) return;
+  let handled = false;
+  try {
+    const bytes = Uint8Array.from(atob(paste.bytes), c => c.charCodeAt(0));
+    if (bytes.length > 1048576 || bytes.length < 8 || bytes.slice(0, 8).join() !== '137,80,78,71,13,10,26,10') return;
+    // Firefox creates its own empty DataTransfer even when given one in the initializer.
+    const event = new ClipboardEvent('paste', {
+      bubbles: true, cancelable: true, composed: true, clipboardData: new DataTransfer(),
+    });
+    event.clipboardData.items.add(new File([bytes], 'Scriflow.png', { type: 'image/png' }));
+    if (event.clipboardData.files.length === 1) handled = !field.dispatchEvent(event);
+  } catch { /* Let a native rich editor try instead. */ }
+  finally {
+    paste = null;
+    if (port === owner) owner.postMessage({ type: 'paste-result', id, handled });
+  }
+}
 const announce = () => {
   clearTimeout(heartbeat); heartbeat = null;
   if (!visible() || !port) return;
@@ -15,6 +49,7 @@ const announce = () => {
   if (document.readyState !== 'complete' && announcements++ < 20) heartbeat = setTimeout(announce, 500);
 };
 function retire() {
+  paste = null;
   const id = active; active = null;
   if (id) browser.runtime.sendMessage({ type: 'cancel', id }).catch(() => {});
   for (const resolve of acknowledgements.values()) resolve(); acknowledgements.clear();
@@ -61,6 +96,7 @@ connect();
 
 async function receive(owner, message) {
   if (owner !== port) return;
+  if (message.type === 'paste-image') return pasteImage(owner, message);
   if (message.type === 'font' || message.type === 'font-data') return fontMessage(owner, message);
   if (message.type === 'ack') { if (message.id === active) { acknowledgements.get(message.sequence)?.(); acknowledgements.delete(message.sequence); } return; }
   if (message.type === 'cancel') { if (message.id === active) retire(); return; }

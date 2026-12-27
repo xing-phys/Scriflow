@@ -173,7 +173,10 @@ final class NotebookAiChat {
         content.removeAllViews();
         setDraft(draftText,selectionEnd);
         final int request=++rendererGeneration;
-        surface=new NotebookAiSurface(activity,this::handleCommand,problem->{
+        surface=new NotebookAiSurface(activity,this::handleCommand,image->{
+            if (!closed && !hidden && drafting()) session.attach(image);
+            else Toast.makeText(activity,"Wait until the message field is ready.",Toast.LENGTH_SHORT).show();
+        },problem->{
             if(closed||request!=rendererGeneration)return;
             releaseRenderer();
             TextView message=new TextView(activity);
@@ -487,8 +490,7 @@ final class NotebookAiChat {
     }
     View optionsAnchor(){return title;}
     private void copy(String text,String title){
-        ((android.content.ClipboardManager)activity.getSystemService(Activity.CLIPBOARD_SERVICE))
-            .setPrimaryClip(ClipData.newPlainText(title,text));
+        NotebookClipboard.text(activity,title,text);
         Toast.makeText(activity,title+" copied",Toast.LENGTH_SHORT).show();
     }
     private void chooseEffort(int index){

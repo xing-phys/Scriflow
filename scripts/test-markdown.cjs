@@ -390,7 +390,7 @@ $$e^{i\pi}+1=0$$`);
       el.setSelectionRange(11,11);
       el.click();
     });
-    await sent('keyboard', {selected:true});
+    await sent('keyboard', {selected:true, composer:true});
     assert.deepEqual(await page.$eval('.composer textarea', el => [el.selectionStart, el.selectionEnd]), [9,13]);
     await page.$eval('.composer textarea', el => el.setSelectionRange(9, 14));
     await show('chat-stable-draft', {status:'An unrelated status update'});

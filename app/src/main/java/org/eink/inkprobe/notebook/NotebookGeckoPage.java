@@ -67,6 +67,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final Map<String, Consumer<JSONObject>> probes = new HashMap<>();
     private final Map<String, Consumer<Boolean>> popupRequests = new HashMap<>();
     private final Runnable flushState;
+    private String pasteRequest;
+    private Runnable pasteFallback;
 
     NotebookGeckoPage(android.app.Activity context, boolean offline, String archive, Listener listener,
                       NotebookMicrophone microphone, BooleanSupplier foreground) {
@@ -100,7 +102,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         media = new NotebookBrowserMedia(context, microphone,
             () -> !this.offline && !closed && Boolean.TRUE.equals(active) && foreground.getAsBoolean() && getVisibility() == VISIBLE, () -> url);
         if (!offline && !backgroundCapture) session.setPromptDelegate(prompts);
-        surface = new NotebookGeckoView(context, session); addView(surface, new LayoutParams(-1, -1));
+        surface = new NotebookGeckoView(context, session, this::pasteImage); addView(surface, new LayoutParams(-1, -1));
         session.setCompositorScrollDelegate(new GeckoSession.CompositorScrollDelegate() {
             @Override public void onScrollChanged(GeckoSession owner, GeckoSession.ScrollPositionUpdate update) {
                 scrollX = Math.max(0, Math.round(update.scrollX)); scrollY = Math.max(0, Math.round(update.scrollY));
@@ -148,6 +150,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             @Override public void onPageStart(GeckoSession owner, String value) {
                 if (closed || internal(value)) return;
                 skipExternalStop = false;
+                pasteRequest = null; pasteFallback = null;
                 if (pagePort != null && url != null) {
                     previousDocumentPort = pagePort; previousDocumentUrl = url;
                     previousDocumentPainted = painted; previousDocumentReadable = readable;
@@ -315,6 +318,32 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         // A port becomes the capture owner only after its document identifies itself.
     }
 
+    // Web chat applications read files from a paste event. Only a keyboard tap can
+    // initiate this transfer, and only the current top-level document receives it.
+    private boolean pasteImage(NotebookAiAttachment image, Runnable fallback) {
+        if (closed || offline || !Boolean.TRUE.equals(active) || !foreground.getAsBoolean()
+                || pagePort == null || !NotebookBrowserAddress.isWebUrl(url)) return false;
+        WebExtension.Port owner = pagePort;
+        String id = UUID.randomUUID().toString();
+        pasteRequest = id;
+        pasteFallback = fallback;
+        String data = image.base64();
+        try {
+            for (int offset = 0; offset < data.length(); offset += 262144) {
+                int end = Math.min(data.length(), offset + 262144);
+                owner.postMessage(json("type", "paste-image", "id", id, "url", url, "offset", offset,
+                    "data", data.substring(offset, end), "last", end == data.length()));
+            }
+        } catch (RuntimeException disconnected) {
+            pasteRequest = null; pasteFallback = null;
+            return false;
+        }
+        postDelayed(() -> {
+            if (id.equals(pasteRequest)) { pasteRequest = null; pasteFallback = null; }
+        }, 5000);
+        return true;
+    }
+
     private void documentReady() {
         if (!closed && !notified && pagePort != null && (painted || readable) && url != null && allowed(url, true)) { notified = true; listener.onDocumentReady(this, url); }
     }
@@ -331,6 +360,17 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         }
         if (port != pagePort) return;
         String type = message.optString("type"), id = message.optString("id");
+        if (type.equals("paste-result")) {
+            if (!id.equals(pasteRequest)) return;
+            Runnable fallback = pasteFallback;
+            pasteRequest = null; pasteFallback = null;
+            if (message.optBoolean("canceled")) {
+                android.widget.Toast.makeText(getContext(), "Tap an editable message field to paste the image.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            } else if (!message.optBoolean("handled") && Boolean.TRUE.equals(active) && foreground.getAsBoolean())
+                fallback.run();
+            return;
+        }
         if (type.equals("font-read")) {
             readFont(port, id, message.optInt("offset", -1));
             return;

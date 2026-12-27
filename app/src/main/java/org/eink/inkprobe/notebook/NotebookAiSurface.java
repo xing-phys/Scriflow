@@ -33,7 +33,7 @@ final class NotebookAiSurface {
     private WebMessagePort port;
     private boolean ready, closed, failed;
     private int keyboardRequest;
-    private boolean textSelected;
+    private boolean textSelected, composer;
 
     private final Map<NotebookAiConversation.Message, Integer> turnIds = new WeakHashMap<>();
     private final Map<NotebookAiAttachment, Integer> fileIds = new WeakHashMap<>();
@@ -47,16 +47,24 @@ final class NotebookAiSurface {
     private JSONObject pendingState;
     private String lastState;
 
-    NotebookAiSurface(Activity activity, Consumer<JSONObject> commands, Consumer<String> failure) {
+    NotebookAiSurface(Activity activity, Consumer<JSONObject> commands, Consumer<NotebookAiAttachment> attach,
+                      Consumer<String> failure) {
         this.activity = activity;
         this.commands = commands;
         this.failure = failure;
         writingGate = NotebookWritingGate.from(activity);
-        view = new WebView(activity) {
+        class ChatView extends WebView implements NotebookClipboard.ImageTarget {
+            ChatView() { super(activity); }
+            @Override public boolean pasteImage(NotebookAiAttachment image, Runnable unsupported) {
+                if (!composer || closed || failed) return false;
+                attach.accept(image);
+                return true;
+            }
             @Override public boolean onKeyPreIme(int key, KeyEvent event) {
                 return NotebookFloatingKeyboard.back(this, key, event) || super.onKeyPreIme(key, event);
             }
-        };
+        }
+        view = new ChatView();
         view.setBackgroundColor(Color.WHITE);
         view.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
         view.setSaveEnabled(false);
@@ -249,6 +257,7 @@ final class NotebookAiSurface {
     private void keyboard(JSONObject command) {
         int request = ++keyboardRequest;
         textSelected = command.optBoolean("selected");
+        composer = command.optBoolean("composer");
         JSONArray bounds = command.optJSONArray("keyboardBounds");
         if (bounds == null) { NotebookFloatingKeyboard.hide(view); return; }
         double viewportWidth = command.optDouble("viewportWidth", 0);

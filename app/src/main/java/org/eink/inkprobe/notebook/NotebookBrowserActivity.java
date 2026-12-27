@@ -958,7 +958,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
             if (at == 11) { exitToHome(); return; }
             if (at == 0) bookmarks(false, false); else if (at == 1) bookmarks(true, false); else if (at == 2) bookmarks(true, true); else if (at == 3) openHistory(); else if (at == 4) { dialog.dismiss(); content.post(this::showDownloads); } else if (at == 5) openBrowserData(); else {
                 String url = offline && savedPage != null ? savedPage.url : !home && web != null ? web.getUrl() : null; if (!NotebookBrowserAddress.isWebUrl(url)) return;
-                if (at == 6) { ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("Website address", url)); Toast.makeText(this, "Website address copied", Toast.LENGTH_SHORT).show(); }
+                if (at == 6) { NotebookClipboard.text(this, "Website address", url); Toast.makeText(this, "Website address copied", Toast.LENGTH_SHORT).show(); }
                 else if (at == 7) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), "Share website"));
                 else if (at == 9) startActivity(new Intent(this, NotebookShareActivity.class).putExtra(NotebookShareActivity.LINK_DRAFT, url)
                     .putExtra(NotebookShareActivity.LINK_TITLE, offline && savedPage != null ? savedPage.title : web == null ? "" : web.getTitle()));

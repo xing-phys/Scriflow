@@ -295,10 +295,12 @@ returning resumes the same note surface.
 
 **Copy ink** in a lasso selection and Copy/Cut figure also put an image/png item
 on Android's clipboard. The internal vector/figure clipboard remains available
-for pasting inside notes. Wait for **Copied as image**, then hold in a website's
-editable message field and choose **Paste**. Website editors that accept pasted
-images (such as a chat composer) can attach that image; submit it with the
-website's Send button. Markdown copies place source text on the system clipboard.
+for pasting inside notes. Wait for **Copied as image**, tap the website’s
+message field and tap the keyboard’s **Paste** icon. The clock icon opens
+recent text and images. The website receives the image when you paste it
+and may upload it immediately. Check the attachment before tapping **Send**.
+Some websites only accept images through their own file picker.
+Markdown copies place source text on the system clipboard.
 Scriflow does not submit it automatically. PNGs are bounded to 2048 pixels for
 ink and 1 MB, and stored privately with individual read-only clipboard grants;
 Android may evict these temporary files.

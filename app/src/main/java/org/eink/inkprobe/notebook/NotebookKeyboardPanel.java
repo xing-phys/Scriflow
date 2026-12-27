@@ -14,6 +14,8 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.ImageView;
 import android.widget.TextView;
 import java.util.List;
 
@@ -29,6 +31,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         void handwrite();
         void copySelection(boolean cut);
         void paste();
+        void pasteItem(NotebookClipboard.Entry entry);
         void undoInk();
         void clearInk();
         void hide();
@@ -49,7 +52,8 @@ final class NotebookKeyboardPanel extends LinearLayout {
 
     private final Actions actions;
     private final Button language, spelling;
-    private final NotebookIconButton pen, copy, cut, undo, clear;
+    private final NotebookIconButton pen, copy, cut, undo, clear, recent;
+    private final LinearLayout header, history;
     private final LinearLayout composition, candidates, keys;
     private final HorizontalScrollView candidateScroller;
     private final FrameLayout writingArea;
@@ -57,7 +61,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
     private final String enterLabel;
     private boolean chinese, shifted, symbols, handwriting;
 
-    NotebookKeyboardPanel(Context context, boolean chinese, boolean numeric, boolean restricted, boolean englishSuggestions, String enterLabel,
+    NotebookKeyboardPanel(Context context, boolean chinese, boolean numeric, boolean restricted, boolean englishSuggestions, boolean allowHistory, String enterLabel,
             Actions actions, OnTouchListener drag) {
         super(context);
         this.chinese = chinese;
@@ -72,11 +76,12 @@ final class NotebookKeyboardPanel extends LinearLayout {
         setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 12));
         setAccessibilityPaneTitle("Scriflow keyboard");
 
-        LinearLayout header = horizontal();
+        header = horizontal();
         language = tab("", "", actions::switchLanguage, true);
         header.addView(language, new LayoutParams(dp(56), -1));
         pen = headerButton(header, NotebookIconDrawable.Icon.PEN, "Handwrite Chinese", actions::handwrite);
-        headerButton(header, NotebookIconDrawable.Icon.PASTE, "Paste text", actions::paste);
+        headerButton(header, NotebookIconDrawable.Icon.PASTE, "Paste text or image", actions::paste);
+        recent = allowHistory ? headerButton(header, NotebookIconDrawable.Icon.HISTORY, "Recent clipboard", this::showHistory) : null;
         copy = headerButton(header, NotebookIconDrawable.Icon.COPY, "Copy selected text", () -> actions.copySelection(false));
         cut = headerButton(header, NotebookIconDrawable.Icon.CUT, "Cut selected text", () -> actions.copySelection(true));
         selection(false);
@@ -113,7 +118,77 @@ final class NotebookKeyboardPanel extends LinearLayout {
         int inkInset = dp(4);
         writingArea.setPadding(inkInset, inkInset, inkInset, inkInset);
         addView(writingArea, new LayoutParams(-1, 0, 4));
+        history = new LinearLayout(context);
+        history.setOrientation(VERTICAL);
+        history.setVisibility(GONE);
+        addView(history, new LayoutParams(-1, -1));
         renderKeys();
+    }
+
+    private void showHistory() {
+        if (handwriting) return;
+        header.setVisibility(GONE);
+        composition.setVisibility(GONE);
+        keys.setVisibility(GONE);
+        history.removeAllViews();
+        history.setVisibility(VISIBLE);
+        LinearLayout bar = horizontal();
+        headerButton(bar, NotebookIconDrawable.Icon.PREVIOUS, "Return to keyboard", this::closeHistory);
+        TextView title = new TextView(getContext());
+        title.setText("Recent clipboard");
+        title.setTextColor(Color.BLACK);
+        title.setGravity(Gravity.CENTER);
+        bar.addView(title, new LayoutParams(0, -1, 1));
+        headerButton(bar, NotebookIconDrawable.Icon.DELETE, "Clear recent clipboard", () -> {
+            NotebookClipboard.clearHistory();
+            showHistory();
+        });
+        history.addView(bar, new LayoutParams(-1, dp(38)));
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.setOverScrollMode(OVER_SCROLL_NEVER);
+        LinearLayout items = new LinearLayout(getContext());
+        items.setOrientation(VERTICAL);
+        scroll.addView(items, new ScrollView.LayoutParams(-1, -2));
+        history.addView(scroll, new LayoutParams(-1, 0, 1));
+        List<NotebookClipboard.Entry> entries = NotebookClipboard.history();
+        if (entries.isEmpty()) {
+            TextView empty = new TextView(getContext());
+            empty.setGravity(Gravity.CENTER);
+            empty.setTextColor(Color.BLACK);
+            empty.setText("No recent text or images");
+            items.addView(empty, new LayoutParams(-1, dp(54)));
+        }
+        for (NotebookClipboard.Entry entry : entries) {
+            LinearLayout item = horizontal();
+            item.setPadding(dp(8), 0, dp(8), 0);
+            item.setBackground(NotebookUi.rounded(getResources().getDisplayMetrics().density, 6));
+            if (entry.preview != null) {
+                ImageView image = new ImageView(getContext());
+                image.setImageBitmap(entry.preview);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                item.addView(image, new LayoutParams(dp(84), -1));
+            }
+            TextView label = new TextView(getContext());
+            label.setTextColor(Color.BLACK);
+            label.setMaxLines(2);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setText(entry.text == null ? "Image · " + entry.image.name : entry.text.substring(0, Math.min(160, entry.text.length())));
+            item.addView(label, new LayoutParams(0, -2, 1));
+            item.setOnClickListener(v -> { closeHistory(); actions.pasteItem(entry); });
+            LayoutParams size = new LayoutParams(-1, dp(entry.preview == null ? 48 : 64));
+            size.bottomMargin = dp(4);
+            items.addView(item, size);
+        }
+    }
+
+    boolean closeHistory() {
+        if (history.getVisibility() != VISIBLE) return false;
+        history.setVisibility(GONE);
+        history.removeAllViews();
+        header.setVisibility(VISIBLE);
+        composition.setVisibility(offersSuggestions() ? VISIBLE : GONE);
+        keys.setVisibility(VISIBLE);
+        return true;
     }
 
     int height() { return dp(handwriting ? 228 : numeric ? 124 : symbols ? 232 : offersSuggestions() ? 228 : 194); }
@@ -174,6 +249,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         language.setContentDescription(handwriting ? "Return to keyboard" : chinese ? "Switch to English" : "Switch to Chinese Pinyin");
         language.setVisibility(restricted ? INVISIBLE : VISIBLE);
         pen.setVisibility(!handwriting && !restricted ? VISIBLE : GONE);
+        if (recent != null) recent.setVisibility(handwriting ? GONE : VISIBLE);
         undo.setVisibility(handwriting ? VISIBLE : GONE);
         clear.setVisibility(handwriting ? VISIBLE : GONE);
         composition.setVisibility(handwriting || offersSuggestions() ? VISIBLE : GONE);

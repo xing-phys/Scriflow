@@ -34,7 +34,7 @@ final class NotebookPdfTextTools {
         GradientDrawable background=new GradientDrawable();background.setColor(Color.WHITE);background.setStroke(dp(1),Color.BLACK);background.setCornerRadius(dp(36)/2f);bar.setBackground(background);
         NotebookIconButton copy=new NotebookIconButton(context,NotebookIconDrawable.Icon.COPY,"Copy PDF text");
         copy.setCircleVisible(false);
-        copy.setOnClickListener(v->{if(source==null)return;((ClipboardManager)context.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PDF text",text()));Toast.makeText(context,"Text copied",Toast.LENGTH_SHORT).show();});
+        copy.setOnClickListener(v->{if(source==null)return;NotebookClipboard.text(context,"PDF text",text());Toast.makeText(context,"Text copied",Toast.LENGTH_SHORT).show();});
         NotebookIconButton dictionary=new NotebookIconButton(context,NotebookIconDrawable.Icon.DICTIONARY,"Look up in Eudic");
         dictionary.setCircleVisible(false);
         dictionary.setOnClickListener(v->{if(source!=null)lookup.open(text());});

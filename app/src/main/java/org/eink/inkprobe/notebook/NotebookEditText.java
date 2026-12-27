@@ -88,6 +88,19 @@ class NotebookEditText extends EditText {
         NotebookFloatingKeyboard.editorChanged(this, start >= 0 && end >= 0 && start != end);
     }
 
+    @Override public boolean onTextContextMenuItem(int id) {
+        String selected = null;
+        if ((id == android.R.id.cut || id == android.R.id.copy) && hasSelection()
+                && !(getTransformationMethod() instanceof android.text.method.PasswordTransformationMethod)
+                && NotebookClipboard.allowHistory(this, getInputType(), getImeOptions())) {
+            int start = getSelectionStart(), end = getSelectionEnd();
+            selected = getText().subSequence(Math.min(start, end), Math.max(start, end)).toString();
+        }
+        boolean handled = super.onTextContextMenuItem(id);
+        if (handled && selected != null) NotebookClipboard.rememberText(selected);
+        return handled;
+    }
+
     @Override public boolean onKeyPreIme(int key, KeyEvent event) {
         return NotebookFloatingKeyboard.back(this, key, event) || super.onKeyPreIme(key, event);
     }

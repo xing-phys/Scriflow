@@ -76,6 +76,7 @@ export type Action = {
   focused?: boolean
   keyboardBounds?: number[]
   selected?: boolean
+  composer?: boolean
   viewportWidth?: number
 }
 

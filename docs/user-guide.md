@@ -126,9 +126,18 @@ Press and hold a word, then drag the handles to adjust the selection. Tap
 keyboard’s top row. These actions stay hidden for passwords. With just a
 cursor, hold **Backspace** to delete faster as you go.
 
-Tap the **clipboard** icon in the top row to paste plain text at the cursor
-or replace selected text. This also works in floating and split windows.
-The keyboard reads the clipboard only when you tap Paste.
+Tap the **clipboard** icon to paste text at the cursor or replace a selection.
+It can also paste a copied image into the AI chat draft or a website message
+field that accepts images. For handwriting, lasso the strokes, tap **Copy**,
+and wait for **Copied as image** before pasting.
+
+Tap the **clock** beside Paste to see up to 12 recent text snippets and image
+previews. Tap one to paste it, use the back arrow to return to typing, or tap
+the trash icon to clear the list. Clearing this list leaves the Android
+clipboard and editable note copy alone. The list lives in memory while
+Scriflow runs. It includes copies made in Scriflow and items you paste from
+other apps. Scriflow skips Android-marked sensitive clips and hides the list
+in password fields and secure windows.
 
 Tap **EN** to switch to Simplified Chinese. Type Pinyin such as `nihao`, then tap
 **你好** in the candidate row or press **Space** to accept the first candidate.
@@ -266,8 +275,9 @@ these open notes, their positions and minimized state, including across app
 restarts. Both split and floating editors keep their corner controls; width
 settings appear above notes. Eudic's floating lookup keeps browser notes visible. Closing or minimizing a
 browser chat keeps the browser and notes open. Copy ink or a figure,
-wait for **Copied as image**, then hold a website message field and choose Paste.
-The website must support pasted image attachments; send using its own controls.
+wait for **Copied as image**, tap a website message field, then tap **Paste**
+on the keyboard. The website must support pasted image attachments. Check the
+preview before using the website’s Send button.
 
 
 Tap **Browser** on the bookshelf. A new tab shows pinned websites and a search
