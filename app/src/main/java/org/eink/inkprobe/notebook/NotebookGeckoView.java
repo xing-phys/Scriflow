@@ -29,7 +29,7 @@ final class NotebookGeckoView extends GeckoView {
             }
 
             @Override public void updateSelection(GeckoSession owner, int start, int end, int compositionStart, int compositionEnd) {
-                NotebookFloatingKeyboard.editorChanged(NotebookGeckoView.this);
+                NotebookFloatingKeyboard.editorChanged(NotebookGeckoView.this, start >= 0 && end >= 0 && start != end);
             }
         });
     }

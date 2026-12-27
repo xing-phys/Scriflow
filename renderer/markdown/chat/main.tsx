@@ -11,14 +11,61 @@ let port: MessagePort | undefined
 
 const dispatch: Dispatch = action => port?.postMessage(JSON.stringify(action))
 
+let selected = false
 function showKeyboard(field: EventTarget | null) {
   if (!(field instanceof HTMLTextAreaElement) || field.readOnly || field.disabled) return
   const { left, top, right, bottom } = field.getBoundingClientRect()
-  dispatch({ action: 'keyboard', keyboardBounds: [left, top, right, bottom], viewportWidth: window.innerWidth })
+  selected = field.selectionStart !== field.selectionEnd
+  dispatch({ action: 'keyboard', keyboardBounds: [left, top, right, bottom], viewportWidth: window.innerWidth, selected })
 }
 
+// A long press can select in an already focused editor without a click.
+function selectionChanged() {
+  const field = document.activeElement
+  if (!(field instanceof HTMLTextAreaElement) || field.readOnly || field.disabled) return
+  if (selected === (field.selectionStart !== field.selectionEnd)) return
+  if (!selected) showKeyboard(field)
+  else {
+    selected = false
+    dispatch({ action: 'selectionCleared' })
+  }
+}
+document.addEventListener('selectionchange', selectionChanged)
+document.addEventListener('select', selectionChanged)
+document.addEventListener('input', selectionChanged)
 document.addEventListener('focusin', event => showKeyboard(event.target))
-document.addEventListener('click', event => showKeyboard(event.target))
+// Some WebViews turn a stationary finger or pen hold into a plain caret click.
+// Keep the platform range when it supplied one. Otherwise expand that caret.
+let press: PointerEvent | undefined
+document.addEventListener('pointerdown', event => {
+  press = event.isPrimary && event.target instanceof HTMLTextAreaElement ? event : undefined
+})
+document.addEventListener('pointercancel', () => { press = undefined })
+document.addEventListener('pointermove', event => {
+  if (press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 10) press = undefined
+})
+document.addEventListener('click', event => {
+  const field = event.target
+  const down = press
+  press = undefined
+  if (down && down.target === field && event.timeStamp - down.timeStamp >= 500
+      && field instanceof HTMLTextAreaElement && !field.readOnly && !field.disabled
+      && field.selectionStart === field.selectionEnd && field.value) {
+    const text = field.value
+    const at = Math.min(field.selectionStart, text.length - 1)
+    const index = at && /\s/.test(text[at]) ? at - 1 : at
+    if (typeof Intl.Segmenter === 'function') {
+      const word = new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text).containing(index)
+      if (word) field.setSelectionRange(word.index, word.index + word.segment.length)
+    } else {
+      const words = /[\p{L}\p{M}\p{N}_]+|./gu
+      let word
+      while ((word = words.exec(text)) && words.lastIndex <= index) { /* advance to caret */ }
+      if (word) field.setSelectionRange(word.index, words.lastIndex)
+    }
+  }
+  showKeyboard(field)
+})
 document.addEventListener('focusout', event => {
   if (event.target instanceof HTMLTextAreaElement) dispatch({ action: 'keyboard' })
 })

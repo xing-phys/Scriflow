@@ -75,6 +75,7 @@ export type Action = {
   pathRevision?: number
   focused?: boolean
   keyboardBounds?: number[]
+  selected?: boolean
   viewportWidth?: number
 }
 

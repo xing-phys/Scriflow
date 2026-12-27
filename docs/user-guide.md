@@ -121,6 +121,11 @@ Tap a text field to open the Scriflow keyboard. Drag the move icon at the top
 to place it anywhere in the app window. Scriflow remembers where you leave it.
 Tap **×** or press **Back** to hide it. Tap the field again to bring it back.
 
+Press and hold a word, then drag the handles to adjust the selection. Tap
+**Backspace** to delete the selection, or use **Copy** or **Cut** in the
+keyboard’s top row. These actions stay hidden for passwords. With just a
+cursor, hold **Backspace** to delete faster as you go.
+
 Tap the **clipboard** icon in the top row to paste plain text at the cursor
 or replace selected text. This also works in floating and split windows.
 The keyboard reads the clipboard only when you tap Paste.

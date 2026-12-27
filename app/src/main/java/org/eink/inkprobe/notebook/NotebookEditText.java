@@ -6,17 +6,24 @@ import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.widget.EditText;
+import java.text.BreakIterator;
 
 /** App-owned text field with the Android editor, selection and hardware key behavior. */
 class NotebookEditText extends EditText {
     private boolean pendingKeyboard;
+    private boolean holding;
+    private float downX, downY;
 
     NotebookEditText(Context context) { this(context, null, android.R.attr.editTextStyle); }
 
     NotebookEditText(Context context, AttributeSet attributes, int style) {
         super(context, attributes, style);
         setShowSoftInputOnFocus(false);
+        // Keep Android's word selection, handles and editing menu, including on unstyled fields.
+        setLongClickable(true);
+        setHighlightColor(0x40000000);
     }
 
     void openKeyboard() {
@@ -31,8 +38,31 @@ class NotebookEditText extends EditText {
 
     @SuppressLint("ClickableViewAccessibility") // TextView owns touch handling, click dispatch and selection.
     @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            downX = event.getX();
+            downY = event.getY();
+            holding = true;
+        } else if (holding && (event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL
+                || Math.hypot(event.getX() - downX, event.getY() - downY) > ViewConfiguration.get(getContext()).getScaledTouchSlop())) {
+            holding = false;
+        }
         boolean handled = super.onTouchEvent(event);
-        if (handled && event.getActionMasked() == MotionEvent.ACTION_UP) openKeyboard();
+        if (handled && action == MotionEvent.ACTION_UP) {
+            if (holding && event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout()
+                    && !hasSelection() && isEnabled() && getKeyListener() != null && length() > 0) {
+                // Some popup/pen combinations place only a caret on a long press.
+                int at = Math.min(length() - 1, getOffsetForPosition(downX, downY));
+                if (at >= 0) {
+                    if (at > 0 && Character.isWhitespace(getText().charAt(at))) at--;
+                    BreakIterator words = BreakIterator.getWordInstance(getTextLocale());
+                    words.setText(getText().toString());
+                    int end = words.following(at);
+                    setSelection(words.previous(), end);
+                }
+            }
+            openKeyboard();
+        }
         return handled;
     }
 
@@ -55,7 +85,7 @@ class NotebookEditText extends EditText {
 
     @Override protected void onSelectionChanged(int start, int end) {
         super.onSelectionChanged(start, end);
-        NotebookFloatingKeyboard.editorChanged(this);
+        NotebookFloatingKeyboard.editorChanged(this, start >= 0 && end >= 0 && start != end);
     }
 
     @Override public boolean onKeyPreIme(int key, KeyEvent event) {

@@ -383,8 +383,23 @@ $$e^{i\pi}+1=0$$`);
     await page.keyboard.press('End');
     await page.keyboard.type(' plus a note');
     await sent('draft', {text:'Dictated text plus a note'});
+    // Reproduce a WebView reporting a long press as only a caret click.
+    await page.$eval('.composer textarea', async el => {
+      el.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, isPrimary:true, pointerType:'touch'}));
+      await new Promise(resolve => setTimeout(resolve, 520));
+      el.setSelectionRange(11,11);
+      el.click();
+    });
+    await sent('keyboard', {selected:true});
+    assert.deepEqual(await page.$eval('.composer textarea', el => [el.selectionStart, el.selectionEnd]), [9,13]);
+    await page.$eval('.composer textarea', el => el.setSelectionRange(9, 14));
     await show('chat-stable-draft', {status:'An unrelated status update'});
     await page.waitForSelector('.session-status');
+    assert.deepEqual(await page.$eval('.composer textarea', el => [el.selectionStart, el.selectionEnd]), [9,14]);
+    await page.keyboard.press('Backspace');
+    await sent('selectionCleared');
+    await sent('draft', {text:'Dictated plus a note'});
+    await page.keyboard.type('text ');
     assert.equal(await page.$eval('.composer textarea', el => el.value), 'Dictated text plus a note');
     await page.keyboard.down('Control');
     await page.keyboard.press('Enter');

@@ -14,6 +14,8 @@
 .session-view button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 .session-view button:disabled { color: #555; cursor: default; }
 .session-view :focus { outline: none; }
+.session-view textarea { -webkit-user-select: text; user-select: text; }
+.session-view textarea::selection { color: #000; background: #bfbfbf; }
 /* Mark keyboard navigation with an underline, leaving touch focus quiet. */
 .session-view button:focus-visible, .session-view a:focus-visible, .session-view summary:focus-visible {
   box-shadow: inset 0 -2px currentColor;

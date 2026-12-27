@@ -48,7 +48,7 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
     private final WindowManager.LayoutParams position;
     private final SharedPreferences prefs;
     private final SharedPreferences shortcuts;
-    private final boolean personalize, completeEnglish;
+    private final boolean personalize, completeEnglish, password;
     private final NotebookKeyboardPanel panel;
     private NotebookHandwritingPad handwriting;
     private final InputConnection input;
@@ -129,9 +129,11 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
             && current.handwriting.hasPendingInput();
     }
 
-    static void editorChanged(View target) {
+    static void editorChanged(View target, boolean selected) {
         NotebookFloatingKeyboard current = active.get();
-        if (current != null && current.target == target) current.scheduleEditorSuggestions();
+        if (current == null || current.target != target) return;
+        current.panel.selection(selected && !current.password);
+        current.scheduleEditorSuggestions();
     }
 
     static boolean back(View target, int key, KeyEvent event) {
@@ -159,8 +161,9 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
         boolean numeric = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE
             || kind == InputType.TYPE_CLASS_DATETIME;
-        boolean password = kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
-            || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        password = kind == InputType.TYPE_CLASS_TEXT && (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+            || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+            || kind == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
         chinese = !numeric && !password && prefs.getBoolean("chinese", false);
         personalize = !numeric && !password && (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0;
         completeEnglish = kind == InputType.TYPE_CLASS_TEXT && !password
@@ -172,6 +175,8 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
             : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         panel = new NotebookKeyboardPanel(activity, chinese, numeric, numeric || password,
             completeEnglish || personalize, actionLabel(), this, this::drag);
+        panel.selection(!password && info.initialSelStart >= 0 && info.initialSelEnd >= 0
+            && info.initialSelStart != info.initialSelEnd);
 
         position = new WindowManager.LayoutParams(1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -316,6 +321,16 @@ final class NotebookFloatingKeyboard implements NotebookKeyboardPanel.Actions, V
         chinese = !chinese;
         prefs.edit().putBoolean("chinese", chinese).apply();
         panel.language(chinese);
+    }
+
+    @Override public void copySelection(boolean cut) {
+        if (password) return;
+        operate(connection -> {
+            // Recheck on the editor thread. With no selection some editors cut the whole field.
+            CharSequence selected = connection.getSelectedText(0);
+            if (selected != null && selected.length() > 0)
+                connection.performContextMenuAction(cut ? android.R.id.cut : android.R.id.copy);
+        });
     }
 
     @Override public void paste() {

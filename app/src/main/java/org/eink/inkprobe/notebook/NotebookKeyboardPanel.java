@@ -27,6 +27,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
         void enter();
         void switchLanguage();
         void handwrite();
+        void copySelection(boolean cut);
         void paste();
         void undoInk();
         void clearInk();
@@ -48,7 +49,7 @@ final class NotebookKeyboardPanel extends LinearLayout {
 
     private final Actions actions;
     private final Button language, spelling;
-    private final NotebookIconButton pen, undo, clear;
+    private final NotebookIconButton pen, copy, cut, undo, clear;
     private final LinearLayout composition, candidates, keys;
     private final HorizontalScrollView candidateScroller;
     private final FrameLayout writingArea;
@@ -76,6 +77,9 @@ final class NotebookKeyboardPanel extends LinearLayout {
         header.addView(language, new LayoutParams(dp(56), -1));
         pen = headerButton(header, NotebookIconDrawable.Icon.PEN, "Handwrite Chinese", actions::handwrite);
         headerButton(header, NotebookIconDrawable.Icon.PASTE, "Paste text", actions::paste);
+        copy = headerButton(header, NotebookIconDrawable.Icon.COPY, "Copy selected text", () -> actions.copySelection(false));
+        cut = headerButton(header, NotebookIconDrawable.Icon.CUT, "Cut selected text", () -> actions.copySelection(true));
+        selection(false);
         NotebookIconButton grip = new NotebookIconButton(context, NotebookIconDrawable.Icon.MOVE, "Move keyboard");
         grip.setCircleVisible(false);
         grip.setFocusable(false);
@@ -116,6 +120,11 @@ final class NotebookKeyboardPanel extends LinearLayout {
     boolean composes() { return !handwriting && chinese && !symbols; }
     boolean offersSuggestions() { return !handwriting && !symbols && !restricted && (chinese || englishSuggestions); }
     FrameLayout writingArea() { return writingArea; }
+
+    void selection(boolean selected) {
+        copy.setVisibility(selected ? VISIBLE : GONE);
+        cut.setVisibility(selected ? VISIBLE : GONE);
+    }
 
     void handwriting(boolean value) {
         handwriting = value;
@@ -244,16 +253,18 @@ final class NotebookKeyboardPanel extends LinearLayout {
 
     private void backspace(LinearLayout row) {
         Button delete = key(row, "⌫", "Backspace", 1.4f, actions::backspace, true);
-        Runnable repeat = new Runnable() {
+        class Repeat implements Runnable {
+            int ticks;
             @Override public void run() {
                 if (!delete.isPressed() || !delete.isAttachedToWindow() || !delete.isShown()) return;
                 actions.backspace();
-                delete.postDelayed(this, 60);
+                delete.postDelayed(this, ++ticks < 10 ? 34 : 20);
             }
-        };
+        }
+        Repeat repeat = new Repeat();
         // Let Android recognize taps and long presses. Consuming the long click
         // prevents another deletion on release, even between repeat ticks.
-        delete.setOnLongClickListener(view -> { repeat.run(); return true; });
+        delete.setOnLongClickListener(view -> { repeat.ticks = 0; repeat.run(); return true; });
         delete.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() != MotionEvent.ACTION_MOVE || event.getPointerCount() != 1)
                 delete.removeCallbacks(repeat);

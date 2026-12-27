@@ -33,6 +33,7 @@ final class NotebookAiSurface {
     private WebMessagePort port;
     private boolean ready, closed, failed;
     private int keyboardRequest;
+    private boolean textSelected;
 
     private final Map<NotebookAiConversation.Message, Integer> turnIds = new WeakHashMap<>();
     private final Map<NotebookAiAttachment, Integer> fileIds = new WeakHashMap<>();
@@ -132,6 +133,10 @@ final class NotebookAiSurface {
                         main.removeCallbacks(connectionTimeout);
                         publish();
                     } else if ("keyboard".equals(command.optString("action"))) keyboard(command);
+                    else if ("selectionCleared".equals(command.optString("action"))) {
+                        textSelected = false;
+                        NotebookFloatingKeyboard.editorChanged(view, false);
+                    }
                     else commands.accept(command);
                 } catch (JSONException ignored) { }
             }
@@ -243,6 +248,7 @@ final class NotebookAiSurface {
 
     private void keyboard(JSONObject command) {
         int request = ++keyboardRequest;
+        textSelected = command.optBoolean("selected");
         JSONArray bounds = command.optJSONArray("keyboardBounds");
         if (bounds == null) { NotebookFloatingKeyboard.hide(view); return; }
         double viewportWidth = command.optDouble("viewportWidth", 0);
@@ -259,7 +265,8 @@ final class NotebookAiSurface {
     private void openKeyboard(int request, Rect field, int retries) {
         if (closed || failed || request != keyboardRequest || !view.isAttachedToWindow()) return;
         // Chromium updates the Android editor connection asynchronously after DOM focus.
-        if (!NotebookFloatingKeyboard.show(view, field) && retries > 0)
+        if (NotebookFloatingKeyboard.show(view, field)) NotebookFloatingKeyboard.editorChanged(view, textSelected);
+        else if (retries > 0)
             main.postDelayed(() -> openKeyboard(request, field, retries - 1), 32);
     }
 
