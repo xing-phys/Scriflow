@@ -58,7 +58,8 @@ language (up to 32 MiB each). **Remove imported font** leaves the original in pl
 Custom fonts use separate character ranges, including in mixed paragraphs.
 
 Tap outside **Browser display** to finish. Size and font settings also apply
-to saved HTML without changing the archive or enabling page scripts. Floating
+to saved HTML without changing the archive or enabling page scripts. A font
+change reloads a private display copy and restores the scroll position. Floating
 windows keep their own sizes. Code, math, icons and embedded frames may retain
 their original fonts. The compatibility reader uses a temporary display copy
 for older Chromium MHTML saves. If the archive uses an unsupported encoding,

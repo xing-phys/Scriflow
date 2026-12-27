@@ -45,9 +45,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private final String archive;
     private WebExtension extension;
     private WebExtension.Port pagePort;
-    private WebExtension.Port fontPort,offlinePort;
-    private final String reader=UUID.randomUUID().toString();
-    private boolean archiveLoaded;
+    private WebExtension.Port fontPort;
+    private final NotebookOfflineDisplay display;
+    private int displayRevision, restoreX, restoreY;
+    private boolean prepared, restoreScroll;
     private String pageFont,chineseFont;
     private WebExtension.Port previousDocumentPort;
     private String previousDocumentUrl;
@@ -88,6 +89,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                       NotebookMicrophone microphone, BooleanSupplier foreground, NotebookGeckoPage parent,
                      boolean authorizeLater, boolean backgroundCapture) {
         super(context, listener); this.offline = offline; this.archive = archive == null ? "" : NotebookBrowserAddress.withoutFragment(archive);
+        display = offline ? new NotebookOfflineDisplay(context, this.archive) : null;
         this.foreground = foreground;
         popupParent=parent;popup=parent!=null;popupNeedsAuthorization=authorizeLater;
         WebExtension inherited=popup?parent.extension:null;
@@ -128,7 +130,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                     List<GeckoSession.PermissionDelegate.ContentPermission> permissions, Boolean gesture) {
                 if (closed || internal(value)) return;
                 if (!NotebookBrowserAddress.origin(value).equals(NotebookBrowserAddress.origin(url))) media.reset();
-                url = value; listener.onHistoryChanged(NotebookGeckoPage.this, value);
+                url = original(value); listener.onHistoryChanged(NotebookGeckoPage.this, url);
                 // Session-store history normally arrives on a delayed timer. Request
                 // its current index after each location change, including hash jumps.
                 removeCallbacks(flushState); post(flushState);
@@ -150,9 +152,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                     previousDocumentPort = pagePort; previousDocumentUrl = url;
                     previousDocumentPainted = painted; previousDocumentReadable = readable;
                 }
-                archiveLoaded=false;
                 prompts.close(); media.reset(); cancelCapture(); pagePort = fontPort = null; painted = readable = notified = false;
-                url = value; listener.onPageStarted(NotebookGeckoPage.this, value);
+                url = original(value); listener.onPageStarted(NotebookGeckoPage.this, url);
             }
             @Override public void onProgressChange(GeckoSession owner, int progress) {
                 if (!closed && url != null && !internal(url)) listener.onPageProgress(NotebookGeckoPage.this, progress);
@@ -161,7 +162,10 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                 if (closed || url == null || internal(url)) return;
                 if (skipExternalStop) { skipExternalStop = false; return; }
                 if (fresh) { fresh = false; session.purgeHistory(); back = forward = false; }
-                if(offline&&success&&allowed(url,true)){archiveLoaded=true;updateFont();}
+                if (offline && restoreScroll) {
+                    restoreScroll = false;
+                    if (success) scrollPageTo(restoreX, restoreY);
+                }
                 if (success || painted && pagePort != null) listener.onPageFinished(NotebookGeckoPage.this, url);
                 else listener.onError(NotebookGeckoPage.this, "Couldn’t finish loading this page. Tap Reload to retry.");
             }
@@ -170,7 +174,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         session.setHistoryDelegate(new GeckoSession.HistoryDelegate() {
             @Override public void onHistoryStateChange(GeckoSession owner, HistoryList values) {
                 ArrayList<String> urls = new ArrayList<>();
-                for (HistoryItem value : values) urls.add(value.getUri());
+                for (HistoryItem value : values) urls.add(original(value.getUri()));
                 history = new History(urls, values.getCurrentIndex()); changed();
             }
         });
@@ -233,6 +237,12 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     }
 
     private boolean internal(String value) { return value == null || value.equals("about:blank") || value.equals(bootstrap); }
+    private String original(String value) {
+        if (offline && display.url.equals(NotebookBrowserAddress.withoutFragment(value)))
+            return archive + value.substring(display.url.length());
+        return value;
+    }
+
     private boolean allowed(String value, boolean main) {
         Uri uri = Uri.parse(value); String scheme = uri.getScheme();
         if (offline) return archive.equals(NotebookBrowserAddress.withoutFragment(value))
@@ -249,11 +259,11 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             && !request.isRedirect && request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
             && NotebookBrowserAddress.isSameOriginBlob(request.uri, url)
             && NotebookBrowserAddress.isSameOriginBlob(request.uri, request.triggerUri);
-        if (!ready || !(allowed(request.uri, main) || pageBlob)) {
+        if (!ready || !(allowed(original(request.uri), main) || pageBlob)) {
             if (ready && main) listener.overrideNavigation(this, request.uri, true, request.hasUserGesture);
             return GeckoResult.deny();
         }
-        if (listener.overrideNavigation(this, request.uri, main, request.hasUserGesture)) return GeckoResult.deny();
+        if (listener.overrideNavigation(this, original(request.uri), main, request.hasUserGesture)) return GeckoResult.deny();
         if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
             return !offline&&request.hasUserGesture?GeckoResult.allow():GeckoResult.deny();
         }
@@ -274,7 +284,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         if (closed || sender.session != session || !sender.isTopLevel()
                 || !NotebookBrowserRuntime.EXTENSION_ID.equals(sender.webExtension.id)) { port.disconnect(); return; }
         boolean boot = sender.environmentType == WebExtension.MessageSender.ENV_TYPE_EXTENSION && sender.url.equals(bootstrap);
-        if (!boot && (!ready || sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT || !allowed(sender.url, true))) {
+        if (!boot && (offline || !ready || sender.environmentType != WebExtension.MessageSender.ENV_TYPE_CONTENT_SCRIPT || !allowed(sender.url, true))) {
             port.disconnect(); return;
         }
         port.setDelegate(new WebExtension.PortDelegate() {
@@ -284,8 +294,8 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
                 if (boot) {
                     if (message.optString("type").equals("configured")) {
                         ready = true; session.getSettings().setAllowJavascript(!offline);
-                        if (pendingState != null) { fresh = false; session.restoreState(pendingState); pendingState = null; }
-                        else if (pendingUrl != null) { String target = pendingUrl; pendingUrl = null; session.loadUri(target); }
+                        if (offline) updateFont();
+                        else openPending();
                     } else if (message.optString("type").equals("error")) listener.onError(NotebookGeckoPage.this, "Could not configure offline protection.");
                 } else message(owner, message);
             }
@@ -300,8 +310,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
             }
         });
         if (boot) {
-            if(offline)NotebookBrowserRuntime.reader(reader,this::offlineFonts);
-            port.postMessage(json("type", "configure", "offline", offline, "archive", archive, "reader", reader));
+            port.postMessage(json("type", "configure", "offline", offline, "archive", offline ? display.url : archive));
         }
         // A port becomes the capture owner only after its document identifies itself.
     }
@@ -433,15 +442,30 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
         return super.onInterceptTouchEvent(event);
     }
 
+    private void openPending() {
+        if (!ready || offline && !prepared) return;
+        if (pendingState != null) {
+            fresh = false;
+            session.restoreState(pendingState);
+            pendingState = null;
+        } else if (pendingUrl != null) {
+            String target = pendingUrl;
+            pendingUrl = null;
+            session.loadUri(offline ? display.url + target.substring(archive.length()) : target);
+        }
+    }
+
     @Override void loadUrl(String value) {
-        if (closed) return;
+        if (closed || offline && !allowed(value, true)) return;
         startupRetryAvailable = true;
-        if (ready) session.loadUri(value); else pendingUrl = value;
+        pendingUrl = value;
+        openPending();
     }
     @Override void reload() {
         if (closed || !ready) return;
         startupRetryAvailable = false;
-        if (offline) session.reload(); else session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE);
+        if (offline) { pageFont = null; updateFont(); }
+        else session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE);
     }
     @Override boolean canGoBack() { return ready && !fresh && back; }
     @Override boolean canGoForward() { return ready && !fresh && forward; }
@@ -451,47 +475,56 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     @Override History copyBackForwardList() { return history; }
     @Override History restoreState(Bundle saved) {
         if (!"gecko".equals(saved.getString("engine"))) return null;
+        if (offline && !display.url.equals(saved.getString("display"))) return null;
         GeckoSession.SessionState restored = GeckoSession.SessionState.fromString(saved.getString("state"));
         History values = History.restore(saved);
         if (restored == null || values == null || values.getSize() == 0 || values.getCurrentIndex() < 0
                 || values.getCurrentIndex() >= values.getSize()) return null;
         for (int i = 0; i < values.getSize(); i++) if (!allowed(values.getItemAtIndex(i).getUrl(), true)) return null;
         history = values; fresh = false; url = values.getItemAtIndex(values.getCurrentIndex()).getUrl();
-        if (ready) session.restoreState(restored); else pendingState = restored;
+        pendingState = restored; openPending();
         return values;
     }
     @Override void saveState(Bundle saved) {
         if (sessionState == null) return;
         String state = sessionState.toString(); if (state == null || state.length() > 256 * 1024) return;
+        if (offline) saved.putString("display", display.url);
         saved.putString("engine", "gecko"); saved.putString("state", state); history.save(saved);
     }
     @Override void stopLoading() { if (!closed) session.stop(); }
-    private void offlineFonts(WebExtension.Port port){
-        if(closed||!offline){port.disconnect();return;}
-        offlinePort=port;
-        port.setDelegate(new WebExtension.PortDelegate(){
-            @Override public void onPortMessage(Object value,WebExtension.Port owner){
-                if(closed||owner!=offlinePort||!(value instanceof JSONObject))return;
-                JSONObject msg=(JSONObject)value;
-                if("font-read".equals(msg.optString("type")))readFont(owner,msg.optString("id"),msg.optInt("offset",-1));
-                else if("font-error".equals(msg.optString("type"))){
-                    offlinePort=null;owner.disconnect();
-                    if(pagePort!=null)updateFont();else fontError();
-                }
+    private void prepareOffline(String english, String chinese) {
+        if (english.equals(pageFont) && chinese.equals(chineseFont)) return;
+        pageFont = english;
+        chineseFont = chinese;
+        prepared = false;
+        int request = ++displayRevision;
+        Context app = getContext().getApplicationContext();
+        NotebookWebsiteTasks.run(() -> display.prepare(app, english, chinese), (applied, error) -> {
+            if (closed || request != displayRevision) return;
+            if (error != null) {
+                pageFont = null;
+                listener.onError(this, "Could not prepare the saved page. Check available storage and reload.");
+                return;
             }
-            @Override public void onDisconnect(WebExtension.Port owner){
-                if(owner==offlinePort){offlinePort=null;updateFont();}
+            if (!applied) fontError();
+            prepared = true;
+            if (pendingUrl != null || pendingState != null) openPending();
+            else if (url != null) {
+                restoreX = scrollX;
+                restoreY = scrollY;
+                restoreScroll = true;
+                session.reload(GeckoSession.LOAD_FLAGS_BYPASS_CACHE);
             }
         });
-        updateFont();
     }
+
     private boolean selectedFont(String id){return id.equals(pageFont)||id.equals(chineseFont);}
     @Override void updateFont() {
-        if (closed || !Boolean.TRUE.equals(active) || offline&&!archiveLoaded) return;
-        WebExtension.Port target=offlinePort!=null?offlinePort:pagePort;
-        if(target==null)return;
+        if (closed || !ready || !offline && (!Boolean.TRUE.equals(active) || pagePort == null)) return;
         String selected = NotebookBrowserFont.selection(getContext(),false);
         String chinese = NotebookBrowserFont.selection(getContext(),true);
+        if (offline) { prepareOffline(selected, chinese); return; }
+        WebExtension.Port target = pagePort;
         if (fontPort == target && selected.equals(pageFont) && chinese.equals(chineseFont)) return;
         try {
             target.postMessage(json("type", "font", "id", selected, "chinese", chinese));
@@ -502,7 +535,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     private void readFont(WebExtension.Port owner, String id, int offset) {
         if (owner != fontPort || !selectedFont(id) || !NotebookBrowserFont.custom(id)) return;
         NotebookWebsiteTasks.run(() -> NotebookBrowserFont.read(getContext(), id, offset), (chunk, error) -> {
-            if (closed || owner != fontPort || (owner != pagePort && owner != offlinePort) || !selectedFont(id)) return;
+            if (closed || owner != fontPort || owner != pagePort || !selectedFont(id)) return;
             try {
                 if (error != null) {
                     owner.postMessage(json("type", "font-data", "id", id, "offset", offset, "size", 0));
@@ -524,8 +557,7 @@ final class NotebookGeckoPage extends NotebookBrowserEngine {
     @Override void onPause() { if (!closed && !Boolean.FALSE.equals(active)) { active = false; prompts.close(); media.cancelPrompt(); removeCallbacks(flushState); session.flushSessionState(); session.setActive(false); runtime.getWebExtensionController().setTabActive(session, false); } }
     @Override void destroy() {
         if (closed) return; prompts.close(); media.reset(); removeCallbacks(flushState); cancelCapture(); closed = true;
-        if(offline)NotebookBrowserRuntime.reader(reader,null);
-        if(offlinePort!=null){offlinePort.disconnect();offlinePort=null;}
+        if (offline) display.close();
         fontPort = pagePort = null;
         for (Consumer<JSONObject> callback : probes.values()) callback.accept(null); probes.clear();
         for(Consumer<Boolean> callback:new ArrayList<>(popupRequests.values()))callback.accept(false);popupRequests.clear();

@@ -1,5 +1,4 @@
 import './data.js';
-import { offlineFonts } from './font.js';
 import { allowedRequest } from './policy.js';
 const modes = new Map(), captures = new Map(), popupGrants = [], secureFetches = new Set();
 const ownOrigin = browser.runtime.getURL('');
@@ -75,10 +74,6 @@ browser.runtime.onMessage.addListener(async (message, sender) => {
     if (message.offline && !archive.startsWith('file:///')) throw Error('Invalid offline archive');
     const mode = { offline: !!message.offline, archive };
     modes.set(tab, mode);
-    if (mode.offline && message.reader && browser.tabs.insertCSS && browser.tabs.removeCSS) {
-      try { offlineFonts(tab, message.reader, () => modes.get(tab) === mode); }
-      catch { /* The document bridge can still apply typography. */ }
-    }
     return { ready: true };
   }
   if (!modes.has(tab) || modes.get(tab).offline) throw Error('Capture is only available online');
