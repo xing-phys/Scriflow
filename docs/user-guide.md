@@ -421,8 +421,11 @@ Tap an inserted figure with one finger to select it, including in an inactive no
 Drag the body to move, the lower-right handle to resize, or the upper-right
 rotation handle to turn it to any angle. Drag across page boundaries; holding
 near the top or bottom scrolls to further pages. Nearby icons offer Copy, Cut,
-Delete, and Paste when a copied figure is available. Paste is also in the note’s
-**⋮** menu. Tap outside to finish; each completed gesture saves an undoable edit
+Delete, and Paste when a copied figure is available. Tap **Paste** beside
+**Magic Select** in the toolbox, then tap the destination with a finger or pen.
+This places the most recently copied or cut ink, snapshot, figure, or Markdown
+block. Press **Back** or tap **Paste** again to cancel. The note’s **⋮** menu
+also offers **Paste figure**. Tap outside to finish. Each gesture saves an undoable edit
 without a separate editor or Apply button. **⋮ → Figures…** remains available.
 SVG is rasterized into the stored PNG figure.
 Lasso actions now include **Export…** for SVG, PNG, JPEG, WebP, or PDF.
@@ -739,10 +742,10 @@ The nearby icons are:
 Tap outside the curve to finish; there is no Done button. Then tap the
 already-selected Lasso icon for these additional actions:
 
-- **Paste** places a fresh copy near the visible centre of the current page.
-  You can then drag it into position. Copy/paste works across pages and
-  notebooks, while the app process stays alive. It is not the Android system
-  clipboard. Paste is offered when copied ink fits the destination page.
+- **Paste ink…** lets you tap a destination on any visible page. Drag the new
+  selection to adjust its position. The editable copy works across pages and
+  notebooks while Scriflow stays running. The Android clipboard gets a PNG
+  of the same strokes for use in other apps.
 - **Select all on this page** selects its ink and shows the action bar.
 
 If the region touches no strokes, its outline stays visible without an action

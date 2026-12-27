@@ -116,6 +116,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private NotebookFigure snapshotSelection;
     private List<NotebookPage.Point> selectionOutline;
     private int selectionPage;
+    private NotebookLasso.Clipboard pasteInk;
+    private NotebookFigure pasteImage;
+    private final NotebookLinkTapGesture pasteTap = new NotebookLinkTapGesture();
     private AlertDialog lassoMenu;
     private NotebookSelectionTools selectionTools;
     private final NotebookSelectionDrag selectionDrag = new NotebookSelectionDrag();
@@ -886,7 +889,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 }
                 @Override public void onSelectionEvent(MotionEvent event) {
                     if (active && surfaceOwner == inkGeneration) {
-                        if (figureEditor != null) figureEditor.onTouchEvent(event); else selectionTouch(event);
+                        if (placingPaste()) pasteTouch(event);
+                        else if (figureEditor != null) figureEditor.onTouchEvent(event); else selectionTouch(event);
                     }
                 }
                 @Override public void onFingerEvent(MotionEvent event) {
@@ -1095,7 +1099,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             refreshRestingPaper();
             ink.setPenWidth(fittedPenWidth());
             ink.setEraserWidth(fittedEraserWidth());
-            ink.setSelectionMode(selectionOutline != null || figureEditor != null);
+            ink.setSelectionMode(placingPaste() || selectionOutline != null || figureEditor != null);
             updateOverlayBounds();
             NotebookPage composed = viewport.compose(pages, scrollY);
             if (firstViewport) {
@@ -1689,6 +1693,10 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void performToolAction(NotebookFloatingTools.Action action) {
+        if (placingPaste() && canEdit()) {
+            cancelPaste(action == NotebookFloatingTools.Action.PASTE ? null : () -> performToolAction(action));
+            return;
+        }
         switch (action) {
             case NOTES: case AI_CHAT: case OPEN_BROWSER: case OPEN_EBOOK:
                 workspaceWindowTool(action, floatingTools.button(action), floatingTools.bounds(), floatingTools.isVertical());
@@ -1715,6 +1723,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             case ERASER: selectTool(NotebookInk.Tool.ERASER); break;
             case MAGIC_SELECT: selectTool(NotebookInk.Tool.MAGIC_SELECT); break;
             case LASSO: selectTool(NotebookInk.Tool.LASSO); break;
+            case PASTE: beginPaste(session.latestIsFigure()); break;
             case MORE: pageInformation(); break;
             case OUTLINE: showOutline(); break;
             case ZEN: toggleZenMode(); break;
@@ -2007,11 +2016,12 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         floatingTools.button(NotebookFloatingTools.Action.OUTLINE).setAvailable(ready);
         floatingTools.button(NotebookFloatingTools.Action.AI_CHAT).setAvailable(ready || independentWithoutEditor() && active);
         updateViewNavigation(ready);
-        penButton.setToolSelected(tool == NotebookInk.Tool.PEN);
-        eraserButton.setToolSelected(tool == NotebookInk.Tool.ERASER);
+        floatingTools.button(NotebookFloatingTools.Action.PASTE).setToolSelected(placingPaste());
+        penButton.setToolSelected(!placingPaste() && tool == NotebookInk.Tool.PEN);
+        eraserButton.setToolSelected(!placingPaste() && tool == NotebookInk.Tool.ERASER);
         eraserButton.setIcon(regionEraser?NotebookIconDrawable.Icon.REGION_ERASER:NotebookIconDrawable.Icon.ERASER);
-        magicButton.setToolSelected(tool == NotebookInk.Tool.MAGIC_SELECT);
-        lassoButton.setToolSelected(tool == NotebookInk.Tool.LASSO);
+        magicButton.setToolSelected(!placingPaste() && tool == NotebookInk.Tool.MAGIC_SELECT);
+        lassoButton.setToolSelected(!placingPaste() && tool == NotebookInk.Tool.LASSO);
         lassoButton.setContentDescription(tool == NotebookInk.Tool.LASSO
             ? "Lasso selected; tap for selection actions and paste" : "Lasso: select and move ink");
         penButton.setPenWidthPreview(fittedPenWidth());
@@ -2286,6 +2296,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void clearSelection() {
+        pasteInk = null; pasteImage = null; pasteTap.cancel();
         selection = null; snapshotSelection = null; selectionOutline = null;
         if (selectionTools != null) selectionTools.hide();
     }
@@ -2679,15 +2690,9 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             labels.add("Paste figure");
             actions.add(()->resumeThen(this::pasteFigure));
         }
-        if (!magic && session.clipboard() != null && target != null && session.clipboard().fits(target)) {
-            labels.add("Paste"); actions.add(() -> {
-                float x = Math.max(0, Math.min(target.width,
-                    (viewport.width / 2f - viewport.pageLeft(id)) / viewport.scale(id)));
-                float y = Math.max(0, Math.min(target.height,
-                    (viewport.height / 2f - viewport.pageTop(id, scrollY)) / viewport.scale(id)));
-                selectionOutline = null;
-                session.paste(id, x, y, (selected, error) -> finishLasso(request, id, selected, error, false));
-            });
+        if (!magic && session.clipboard() != null) {
+            labels.add("Paste ink…");
+            actions.add(() -> resumeThen(() -> beginPaste(false)));
         }
         if (!magic && target != null && !target.strokes.isEmpty()) {
             labels.add("Select all on this page"); actions.add(() -> {
@@ -4417,10 +4422,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                         session.copyFigure(figure); figureEditor.clipboard(true);
                         Toast.makeText(NotebookActivity.this, figure.markdown==null?"Figure copied":"Markdown block copied", Toast.LENGTH_SHORT).show();
                     } else if (action == NotebookFigureEditor.Action.PASTE) {
-                        NotebookFigure clip = session.figureClipboard(); if (clip == null) return;
-                        NotebookFigure pasted = viewport.fitFigure(source,clip.duplicate().placed(figure.centerX() + 16 - clip.width / 2,
-                            figure.centerY() + 16 - clip.height / 2, clip.width, clip.height));
-                        commitFigure(source, source, pageId, figure, pasted, true);
+                        pasteFigure();
                     } else {
                         if (action == NotebookFigureEditor.Action.CUT) { session.copyFigure(figure); figureEditor.clipboard(true); }
                         commitFigure(source, source, pageId, figure, null, false);
@@ -4547,15 +4549,78 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (owner != null) owner.dismiss();
     }
 
-    private void pasteFigure() {
-        if (!canEdit() || session.figureClipboard() == null) return;
-        int number = viewport.centeredPage(scrollY); NotebookPage target = pages.get(number);
-        if (target == null) return;
-        NotebookFigure clip = session.figureClipboard();
-        float cx = (viewport.width / 2f - viewport.pageLeft(number)) / viewport.scale(number);
-        float cy = (viewport.height / 2f - viewport.pageTop(number, scrollY)) / viewport.scale(number);
-        NotebookFigure pasted = viewport.fitFigure(number,clip.duplicate().placed(cx - clip.width / 2, cy - clip.height / 2, clip.width, clip.height));
-        commitFigure(number, number, target.id, null, pasted, true);
+    private boolean placingPaste() { return pasteInk != null || pasteImage != null; }
+
+    private void pasteFigure() { beginPaste(true); }
+
+    private void beginPaste(boolean figure) {
+        if (!canEdit()) return;
+        if (figure ? session.figureClipboard() == null : session.clipboard() == null) {
+            Toast.makeText(this, "Copy ink, a snapshot, a figure or a Markdown block first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pauseForEdit();
+        if (shownError != null) return;
+        clearPdfText();
+        clearSelection();
+        if (figure) pasteImage = session.figureClipboard();
+        else pasteInk = session.clipboard();
+        Toast.makeText(this, "Tap where you want to paste. Back cancels.", Toast.LENGTH_LONG).show();
+        editing = false;
+        installViewport();
+    }
+
+    private void cancelPaste(Runnable next) {
+        pauseForEdit();
+        clearSelection();
+        if (shownError == null) resumeThen(next);
+    }
+
+    private void pasteTouch(MotionEvent event) {
+        // Native handwriting is paused in selection mode. Reject drags, palms and extra contacts.
+        int action = event.getActionMasked();
+        float x = event.getX(), y = event.getY();
+        if (!canEdit() || event.getPointerCount() != 1 || action == MotionEvent.ACTION_CANCEL) {
+            pasteTap.cancel();
+        } else if (action == MotionEvent.ACTION_DOWN) {
+            pasteTap.begin(x, y, event.getEventTime(), dp(10), generation);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            pasteTap.move(x, y);
+        } else if (action == MotionEvent.ACTION_UP && pasteTap.finish(x, y, event.getEventTime(), generation, false)) {
+            pasteAt(x, y);
+        }
+    }
+
+    private void pasteAt(float screenX, float screenY) {
+        int number = viewport.pageAt(screenX, screenY, scrollY);
+        NotebookPage target = pages.get(number);
+        if (number == 0 || target == null) {
+            Toast.makeText(this, "Tap inside a page.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        NotebookLasso.Clipboard strokes = pasteInk;
+        NotebookFigure image = pasteImage;
+        NotebookSelectionMove.Destination point = strokes == null ? null :
+            NotebookSelectionMove.place(viewport, number, strokes.bounds, 0, 0, screenX, screenY, scrollY);
+        if (point != null && (!point.fits || !strokes.fits(target))) {
+            Toast.makeText(this, "The ink is too large for this page. Choose a larger page.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pauseForEdit(true);
+        clearSelection();
+        if (shownError != null) return;
+        writingHistory = true;
+        if (point != null) {
+            int request = generation;
+            session.paste(number, strokes, point.centerX, point.centerY,
+                (selected, error) -> finishLasso(request, number, selected, error, false));
+        } else {
+            float x = (screenX - viewport.pageLeft(number)) / viewport.scale(number);
+            float y = (screenY - viewport.pageTop(number, scrollY)) / viewport.scale(number);
+            NotebookFigure pasted = viewport.fitFigure(number, image.duplicate().placed(
+                x - image.width / 2, y - image.height / 2, image.width, image.height));
+            commitFigure(number, number, target.id, null, pasted, true);
+        }
     }
 
     private void pageInformation() {
@@ -4574,7 +4639,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
                 : session.isSaving() ? "Saving your latest writing…" : "Your completed strokes are saved on this tablet.")
             + "\n\nDrag with one finger to scroll and pan. Pinch with two fingers to zoom around their midpoint. Tap the zoom percentage for Fit width, Fit height, Fit page, zoom presets, and App settings. Tap the notebook name to return to the bookshelf. New notes start at Fit width; 100% means Fit width. Write with the stylus. Tap the page counter in the top-left bar for page management and thumbnails. Use the arrows beside the counter for adjacent pages. The page-plus icon inserts an empty page after the current page. Open the top-left three-dot menu and tap Page background to change this page’s paper."
             + "\n\nTap the selected Eraser icon for Stroke or Region mode. Stroke eraser draws a temporary grey trail and removes whole strokes touched by it on lift. Region eraser draws a dashed loop and erases whole strokes selected by the enclosed region on lift. Region mode also supports loops spanning visible pages. The width slider (4–240) applies to Stroke mode. Current stroke eraser width: " + NotebookWidthRange.ERASER.label(eraserWidth) + ". Each page remembers up to 100 Undo/Redo edits while the app process stays open."
-            + "\n\nLasso draws a temporary dashed line. Lift the stylus to close the curve automatically. Drag inside with a finger or stylus to move the selected ink. Copy, Duplicate, Move to page, Cut, Delete, and Export icons appear beside the region. Tap outside to clear the selection; tap the selected Lasso icon afterward for Paste or Select all. Copied ink stays inside Scriflow until the app restarts. Drag a selection to another page; hold near the top or bottom edge to scroll. Move… places it on any page. Cross-page moves preserve the ink and undo both pages together."
+            + "\n\nLasso draws a temporary dashed line. Lift the stylus to close the curve automatically. Drag inside with a finger or stylus to move the selected ink. Copy, Duplicate, Move to page, Cut, Delete, and Export icons appear beside the region. Tap the Paste icon beside Magic Select, then tap the destination. Tap outside a selection to clear it. Copied ink stays inside Scriflow until the app restarts. Drag a selection to another page; hold near the top or bottom edge to scroll. Move… places it on any page. Cross-page moves preserve the ink and undo both pages together."
             + "\n\nNew writing or a successful edit clears Redo. Changing paper keeps your stroke history.";
         message += "\n\nTap the dotted grip to collapse or expand the floating tools, and drag it to move them. The direction icon switches between a row and a column. A circle marks the selected tool. The page counter in the top-left bar opens page management."
             + "\n\nReading view in the top-left action icons controls page layout and scrolling direction. Tap the left two fifths to move back or the right three fifths to move forward by a screenful with adjustable overlap. Page turns start at Fit page. The page arrows jump between pages or spreads, and at whole-page size you can swipe horizontally to turn. PDF pages also offer Auto, Manual and Semi-auto cropping, separate odd/even areas and contrast. Crop and contrast affect display only. Hold a finger on a PDF word to select and open Eudic floating lookup. A PDF text layer and installed Eudic are required."
@@ -4804,6 +4869,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
     @Override public void onBackPressed() {
         if (NotebookFloatingKeyboard.dismiss(this)) return;
+        if (placingPaste()) { if (canEdit()) cancelPaste(null); return; }
         if (isIndependentAiWorkspace() && !hasWindowEditor()) {
             if (isTaskRoot()) NotebookDesktopTasks.returnHome(this);
             finish();

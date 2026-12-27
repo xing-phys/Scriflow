@@ -169,7 +169,7 @@ public class NotebookBrowserActivity extends NotebookActivity {
         NotebookBrowserActions writingActions = new NotebookBrowserActions(this);
         for (NotebookFloatingTools.Action action : new NotebookFloatingTools.Action[] {
                 NotebookFloatingTools.Action.PEN, NotebookFloatingTools.Action.ERASER, NotebookFloatingTools.Action.LASSO, NotebookFloatingTools.Action.MAGIC_SELECT,
-                NotebookFloatingTools.Action.ADD_PAGE, NotebookFloatingTools.Action.OUTLINE }) {
+                NotebookFloatingTools.Action.PASTE, NotebookFloatingTools.Action.ADD_PAGE, NotebookFloatingTools.Action.OUTLINE }) {
             NotebookIconButton button = workspaceToolButton(action);
             button.setTooltipText(button.getContentDescription()); writingActions.addView(button);
         }

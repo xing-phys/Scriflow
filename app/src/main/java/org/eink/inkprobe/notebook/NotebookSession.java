@@ -45,8 +45,10 @@ final class NotebookSession {
     private final ExecutorService worker = tasks.writer;
     // Writer-owned generation invalidates an export if its source changes between page reads.
     private long revision;
-    private NotebookLasso.Clipboard clipboard;
-    private NotebookFigure figureClipboard;
+    // Shared by the notebook and paper readers. Only accessed on the main thread.
+    private static NotebookLasso.Clipboard clipboard;
+    private static NotebookFigure figureClipboard;
+    private static boolean latestIsFigure;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final NotebookLibrary document;
     private final File directory;
@@ -250,8 +252,9 @@ final class NotebookSession {
     void load(Callback callback) { submit(() -> { prepareInitialPaper(); document.load(); }, callback, false); }
     NotebookLasso.Clipboard clipboard() { return clipboard; }
     NotebookFigure figureClipboard() { return figureClipboard; }
-    void copyFigure(NotebookFigure figure) { figureClipboard = figure; NotebookClipboard.figure(context, figure); }
-    void copy(NotebookLasso.Selection selection) { clipboard = new NotebookLasso.Clipboard(selection); NotebookClipboard.ink(context, selection.strokes); }
+    boolean latestIsFigure() { return latestIsFigure; }
+    void copyFigure(NotebookFigure figure) { latestIsFigure = true; figureClipboard = figure; NotebookClipboard.figure(context, figure); }
+    void copy(NotebookLasso.Selection selection) { latestIsFigure = false; clipboard = new NotebookLasso.Clipboard(selection); NotebookClipboard.ink(context, selection.strokes); }
 
     void selectLasso(int id, List<NotebookPage.Point> path, LassoCallback callback) {
         final List<NotebookPage.Point> outline = new ArrayList<>(path);
@@ -271,8 +274,7 @@ final class NotebookSession {
         submit(() -> selected[0] = document.moveSelection(source, destination, selection, centerX, centerY),
             (page, error) -> callback.complete(selected[0], error));
     }
-    void paste(int id, float x, float y, LassoCallback callback) {
-        final NotebookLasso.Clipboard source = clipboard;
+    void paste(int id, NotebookLasso.Clipboard source, float x, float y, LassoCallback callback) {
         final NotebookLasso.Selection[] selected = {null};
         submit(() -> selected[0] = document.pasteOnPage(id, source, x, y),
             (page, error) -> callback.complete(selected[0], error));
