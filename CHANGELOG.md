@@ -6,6 +6,16 @@ identify development milestones. Detailed historical verification is in
 [development history](docs/development-history.md); pending checks in those
 records describe their original milestone, not the current acceptance status.
 
+## 0.59.0-alpha.1 — Editing, clipboard, typography and AI notes (2026-12-27)
+
+- Tap Paste beside Magic Select, then tap where you want the copied strokes, snapshot, figure or Markdown block. Handwriting remains editable.
+- Hold Backspace for faster deletion. Long-press text to select it and use Copy or Cut on the keyboard. The clock opens up to 12 recent text and image items kept in memory.
+- Paste images into AI chat drafts and supported website message fields. Websites can process attachments as soon as you paste.
+- Choose individual font styles in ebooks and Browser. Saved websites load custom fonts from a private display copy with scripts disabled.
+- Set English and Chinese fonts independently for Markdown and AI chat. Markdown previews keep their zoom while reflowing.
+- Preview AI derivations and insert them as arranged, editable Markdown boxes. Settings now groups preferences into seven adaptive panes.
+- ARM64 · Android versionCode 209. Physical MatePad Paper testing remains pending.
+
 ## 0.58.3-beta.1 — Magic Select, PDF reading, fonts and floating windows (2026-12-26)
 
 - PDF selection uses a lighter 15% black highlight and follows columns, captions and display equations more closely. Complex layouts can still be ambiguous. Copied math is plain text.
