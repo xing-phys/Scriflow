@@ -51,7 +51,8 @@ The browser matches PDF contrast at mid-gray and white. At higher settings,
 dark shades can merge into solid black.
 
 **English font** and **Chinese font** each offer Website, Serif, Sans serif,
-and the font families from the same Fonts folder as ebooks. **Choose font file…**
+and the font families from the same Fonts folder as ebooks. Tap a family with
+multiple styles to choose the exact face for that language. **Choose font file…**
 imports an individual TTF or OTF. The browser keeps a private copy for each
 language (up to 32 MiB each). **Remove imported font** leaves the original in place.
 Custom fonts use separate character ranges, including in mixed paragraphs.

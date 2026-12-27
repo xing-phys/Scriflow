@@ -416,34 +416,41 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
             NotebookSettings.EbookFont[] builtIns = ebook ? NotebookSettings.EbookFont.values()
                 : new NotebookSettings.EbookFont[]{NotebookSettings.EbookFont.PUBLISHER};
             if (error != null) fontNotice(error.getMessage());
-            java.util.List<NotebookEbookFonts.Choice> choices = found == null ? java.util.Collections.emptyList() : found;
+            java.util.List<NotebookEbookFonts.Family> choices = found == null ? java.util.Collections.emptyList() : found;
             String[] labels = new String[builtIns.length + choices.size() + 1];
             NotebookEbookFonts.Installed installed = NotebookEbookFonts.installed(this, target, chinese);
             int checked = installed != null ? -1 : ebook ? NotebookSettings.ebookFont(this, chinese).ordinal() : 0;
             for (int i = 0; i < builtIns.length; i++) labels[i] = ebook ? builtIns[i].label : "Default";
             labels[labels.length - 1] = "Choose Fonts folder…";
             for (int i = 0; i < choices.size(); i++) {
-                String name = choices.get(i).name;
-                labels[builtIns.length + i] = name;
-                if (installed != null && installed.name.equals(name)) checked = builtIns.length + i;
+                NotebookEbookFonts.Family family = choices.get(i);
+                labels[builtIns.length + i] = family.label();
+                if (installed != null && family.selected(installed.name) >= 0) checked = builtIns.length + i;
             }
             AlertDialog fonts = new AlertDialog.Builder(this).setTitle((chinese ? "Chinese " : "English ") + target.label + " font")
                 .setSingleChoiceItems(labels, checked, (dialog, index) -> {
                     dialog.dismiss();
                     if (index == labels.length - 1) { chooseFontsFolder(); return; }
-                    choosingFont = true;
-                    NotebookEbookTasks.run(() -> {
-                        if (index < builtIns.length) NotebookEbookFonts.useBuiltIn(getApplicationContext(), target, chinese, builtIns[index]);
-                        else NotebookEbookFonts.use(getApplicationContext(), target, chinese, choices.get(index - builtIns.length));
-                        return null;
-                    }, (unused, failure) -> {
-                        choosingFont = false;
-                        if (isDestroyed() || isFinishing()) return;
-                        if (failure != null) fontNotice(failure.getMessage());
-                        updateFont(target, chinese, button);
-                    });
+                    if (index < builtIns.length) applyFont(target, chinese, button, builtIns[index], null);
+                    else choices.get(index - builtIns.length).choose(this, installed == null ? "" : installed.name,
+                        face -> applyFont(target, chinese, button, null, face));
                 }).setNegativeButton("Cancel", null).create();
             NotebookUi.show(fonts);
+        });
+    }
+
+    private void applyFont(Target target, boolean chinese, TextView button, NotebookSettings.EbookFont builtIn,
+                           NotebookEbookFonts.Choice face) {
+        choosingFont = true;
+        NotebookEbookTasks.run(() -> {
+            if (face == null) NotebookEbookFonts.useBuiltIn(getApplicationContext(), target, chinese, builtIn);
+            else NotebookEbookFonts.use(getApplicationContext(), target, chinese, face);
+            return null;
+        }, (unused, failure) -> {
+            choosingFont = false;
+            if (isDestroyed() || isFinishing()) return;
+            if (failure != null) fontNotice(failure.getMessage());
+            updateFont(target, chinese, button);
         });
     }
 

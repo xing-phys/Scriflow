@@ -83,7 +83,7 @@ final class NotebookBrowserFont {
     }
 
     private static void choose(NotebookActivity host,AlertDialog parent,String title,boolean zh,
-                               List<NotebookEbookFonts.Choice> families,Runnable refresh){
+                               List<NotebookEbookFonts.Family> families,Runnable refresh){
         SharedPreferences prefs=NotebookBrowserDisplay.preferences(host);
         String id=prefs.getString(fileKey(zh),""),selected=selection(host,zh);
         String[] builtIns={SITE,SERIF,SANS};
@@ -96,11 +96,11 @@ final class NotebookBrowserFont {
             names.add("Remove imported font");
         }
         int chooseFile=builtIns.length,remove=custom(id)?names.size()-1:-1;
-        List<NotebookEbookFonts.Choice> choices=new ArrayList<>();
+        List<NotebookEbookFonts.Family> choices=new ArrayList<>();
         int first=names.size();
-        for(NotebookEbookFonts.Choice family:families){
-            if(custom(id)&&saved.equals(family.name))continue;
-            names.add(family.name);choices.add(family);
+        for(NotebookEbookFonts.Family family:families){
+            if(custom(id)&&saved.equals(family.name)&&family.faces.size()==1)continue;
+            names.add(family.label());choices.add(family);
         }
         AlertDialog picker=new AlertDialog.Builder(host).setTitle(title)
             .setSingleChoiceItems(names.toArray(new String[0]),checked,(dialog,index)->{
@@ -109,7 +109,7 @@ final class NotebookBrowserFont {
                     parent.dismiss();
                     host.startActivityForResult(NotebookFilePicker.open(host,"font"),zh?PICK_CHINESE:PICK);
                 }else if(index>=first){
-                    install(host.getApplicationContext(),zh,choices.get(index-first),refresh);
+                    choices.get(index-first).choose(host,saved,face->install(host.getApplicationContext(),zh,face,refresh));
                 }else if(index==remove){
                     NotebookWebsiteTasks.run(()->{
                         if(id.equals(prefs.getString(fileKey(zh),""))){

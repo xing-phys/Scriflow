@@ -51,8 +51,9 @@ toolbox used by notebooks sit above the page, without reserving header/footer ro
 - Add `.ttf` or `.otf` files to **Internal storage → Fonts**, or use **Choose
   Fonts folder…** to give Scriflow access to another folder. Open **English
   font** or **Chinese font** to pick a family. The picker groups styles across
-  subfolders by the family name inside each font. It prefers upright regular,
-  then the closest available upright weight. Scriflow keeps a local copy of that face for
+  subfolders by the family name inside each font. Tap a family with several
+  styles to choose a face such as **Semi Bold** or **Italic**. Regular appears
+  first when available. Scriflow keeps a local copy of the selected face for
   offline reading. Each font can be up to 48 MiB.
 - Use the **contents**, **search**, **bookmark** and **notes** icons for navigation,
   highlights and text notes. Scans need an existing text

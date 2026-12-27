@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 
 /** Lists folder fonts and keeps independent offline copies for each reader and language. */
 final class NotebookEbookFonts {
@@ -38,17 +39,67 @@ final class NotebookEbookFonts {
         final String name;
         final File file;
         final Uri uri;
+        final NotebookFontFamily face;
 
         Choice(String name, File file, Uri uri) {
+            this(name, file, uri, null);
+        }
+
+        Choice(String name, File file, Uri uri, NotebookFontFamily face) {
             this.name = name;
             this.file = file;
             this.uri = uri;
+            this.face = face;
         }
 
         InputStream open(Context context)throws IOException{
             InputStream input=file==null?context.getContentResolver().openInputStream(uri):new FileInputStream(file);
             if(input==null)throw new IOException("Could not read this font.");
             return input;
+        }
+    }
+
+    static final class Family {
+        final String name;
+        final List<Choice> faces = new ArrayList<>();
+        private final TreeMap<String,Integer> counts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+        Family(String name) { this.name = name; }
+
+        void add(Choice source, NotebookFontFamily font) {
+            counts.merge(font.style, 1, Integer::sum);
+            faces.add(new Choice(source.name, source.file, source.uri, font));
+        }
+
+        String label() { return faces.size() > 1 ? name + "  ·  " + faces.size() + " styles…" : name; }
+
+        String style(Choice choice) {
+            String style = choice.face.style;
+            return counts.get(style) > 1 ? style + " · " + choice.name : style;
+        }
+
+        Choice choice(Choice source) {
+            String title = faces.size() == 1 ? name : name + " · " + style(source);
+            return new Choice(title, source.file, source.uri);
+        }
+
+        int selected(String saved) {
+            if (name.equals(saved)) return 0; // Older releases picked the closest upright face.
+            if (!saved.startsWith(name + " · ")) return -1;
+            for (int i = 0; i < faces.size(); i++)
+                if (choice(faces.get(i)).name.equals(saved)) return i;
+            return -1;
+        }
+
+        void choose(Context context, String saved, Consumer<Choice> use) {
+            if (faces.size() == 1) { use.accept(choice(faces.get(0))); return; }
+            String[] styles = new String[faces.size()];
+            for (int i = 0; i < styles.length; i++) styles[i] = style(faces.get(i));
+            NotebookUi.show(new android.app.AlertDialog.Builder(context).setTitle(name + " · Style")
+                .setSingleChoiceItems(styles, selected(saved), (dialog, index) -> {
+                    dialog.dismiss();
+                    use.accept(choice(faces.get(index)));
+                }).setNegativeButton("Cancel", null).create());
         }
     }
 
@@ -88,19 +139,18 @@ final class NotebookEbookFonts {
         return lower.endsWith(".ttf") || lower.endsWith(".otf");
     }
 
-    static List<Choice> choices(Context context) throws IOException {
+    static List<Family> choices(Context context) throws IOException {
         Uri selected = folder(context);
         List<Choice> found = new ArrayList<>();
         if (selected == null) {
-            if (!NotebookFileStorage.hasAccess(context)) return found;
+            if (!NotebookFileStorage.hasAccess(context)) return java.util.Collections.emptyList();
             scanFiles(new File(Environment.getExternalStorageDirectory(), "Fonts").getCanonicalFile(), found);
         } else {
             if (!DocumentsContract.isTreeUri(selected)) throw new IOException("Choose the Fonts folder again.");
             scanTree(context.getContentResolver(), selected, found);
         }
         found.sort(Comparator.comparing(choice -> choice.name, String.CASE_INSENSITIVE_ORDER));
-        TreeMap<String,Choice> families=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        TreeMap<String,Integer> ranks=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        TreeMap<String,Family> families=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for(Choice source:found){
             NotebookFontFamily font;
             try(InputStream stream=source.open(context)){
@@ -110,11 +160,9 @@ final class NotebookEbookFonts {
             }catch(IOException|RuntimeException unreadable){
                 font=NotebookFontFamily.fallback(source.name);
             }
-            if(font.rank<ranks.getOrDefault(font.name,Integer.MAX_VALUE)){
-                ranks.put(font.name,font.rank);
-                families.put(font.name,new Choice(font.name,source.file,source.uri));
-            }
+            families.computeIfAbsent(font.name, Family::new).add(source, font);
         }
+        for (Family family : families.values()) family.faces.sort(Comparator.comparingInt(c -> c.face.rank));
         return new ArrayList<>(families.values());
     }
 
