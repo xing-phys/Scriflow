@@ -87,6 +87,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     private int pendingReadingPage;
     private Runnable whenReady;
     private NotebookMarkdownSourceEditor markdownEditor;
+    private NotebookAiNoteDialog aiNoteDialog;
+    private String pendingAiNote;
     private NotebookMarkdownRenderer markdownResizeRenderer;
     private AlertDialog markdownFontDialog, paperMenu;
     private NotebookMarkdownDraft pendingMarkdownDraft;
@@ -1863,8 +1865,56 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         if (ink instanceof NotebookInk) ((NotebookInk) ink).holdForHandwritingPad(false);
     }
 
+    // Chat taps already hold the pen barrier. Wait for the last accepted ink to be
+    // published before measuring available space on the selected notebook page.
+    void proposeAiNote(String reply) {
+        if (aiContact && hasCurrentAiNote() && aiNoteDialog == null) pendingAiNote = reply;
+    }
+
+    private void reviewAiNote(String reply) {
+        final int request = generation, book = session.notebookId();
+        int number = viewport.centeredPage(scrollY);
+        NotebookPage target = pages.get(number);
+        if (target == null || !target.isInitialized() || !hasCurrentAiNote()) {
+            Toast.makeText(this, "Open a notebook page and try again.", Toast.LENGTH_SHORT).show();
+            editing = false;
+            installViewport();
+            return;
+        }
+        aiNoteDialog = new NotebookAiNoteDialog(this, workspaceRoot, session, target, number, layout -> {
+            aiNoteDialog = null;
+            if (!active || request != generation) return;
+            if (layout == null) {
+                editing = false;
+                installViewport();
+                return;
+            }
+            clearSelection();
+            session.addAiNote(book, number, layout, (updated, error) -> {
+                if (!active || request != generation) return;
+                if (error != null) {
+                    if (session.error() != null) { showError(error); return; }
+                    Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                    editing = false;
+                    installViewport();
+                    return;
+                }
+                if (layout.insert) showInsertedPage();
+                else {
+                    activePage = number;
+                    savePosition = settleRead = true;
+                    ++viewportRevision;
+                    finishEdit(request, updated, null);
+                }
+            });
+        });
+        aiNoteDialog.show(reply);
+    }
+
     private void finishAiContact() {
         if (!aiContact) return;
+        String reply = pendingAiNote;
+        pendingAiNote = null;
         aiContact = false; lastInputAt = SystemClock.uptimeMillis();
         if (chatOverlaysPending) writingGate.defer(restoreChatOverlays);
         if (!active || shownError != null || ink == null) return;
@@ -1873,6 +1923,7 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
             if (!active || request != generation) return;
             mergeWindow();
             if (error != null) { showError(error); return; }
+            if (reply != null && viewport != null) { reviewAiNote(reply); return; }
             editing = false;
             if(applyChatDock(true))return;
             if (restore) installViewport(); else ink.start();
@@ -3234,12 +3285,18 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
         session.addPage(activePage, (updated, error) -> {
             if (!active || request != generation) return;
             if (error != null) { showError(error); return; }
-            viewport = createViewport(viewport.width, viewport.height, viewport.pan);
-            editing = false; scrolling = true; savePosition = true;
-            activePage = session.pageNumber(); viewport=viewport.withView(zoom,viewport.panForPage(activePage)); scrollY = viewport.pageScroll(activePage);
-            settleRead = true; ++viewportRevision;
-            requestWindow();
+            showInsertedPage();
         });
+    }
+
+    private void showInsertedPage() {
+        viewport = createViewport(viewport.width, viewport.height, viewport.pan);
+        editing = false; scrolling = true; savePosition = true;
+        activePage = session.pageNumber();
+        viewport = viewport.withView(zoom, viewport.panForPage(activePage));
+        scrollY = viewport.pageScroll(activePage);
+        settleRead = true; ++viewportRevision;
+        requestWindow();
     }
 
     private void scheduleSaveState() {
@@ -4239,6 +4296,8 @@ public class NotebookActivity extends NotebookDisplayActivity implements Noteboo
     }
 
     private void pauseMarkdown() {
+        pendingAiNote = null;
+        if (aiNoteDialog != null) { aiNoteDialog.close(); aiNoteDialog = null; }
         if(markdownFontDialog!=null){AlertDialog dialog=markdownFontDialog;markdownFontDialog=null;dialog.dismiss();}
         if(markdownResizeRenderer!=null){markdownResizeRenderer.close();markdownResizeRenderer=null;}
         if(markdownEditor!=null){pendingMarkdownDraft=markdownEditor.draft();markdownEditor.pause();markdownEditor=null;}

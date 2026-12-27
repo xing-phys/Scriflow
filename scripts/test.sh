@@ -35,6 +35,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookTransform.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPage.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookFigure.java \
+  app/src/main/java/org/eink/inkprobe/notebook/NotebookAiNoteLayout.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookMarkdown.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookMarkdownDraft.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookMarkdownTiles.java \
@@ -108,7 +109,7 @@ javac -encoding UTF-8 -source 8 -target 8 -d build/host-tests \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPenSliderState.java \
   app/src/main/java/org/eink/inkprobe/notebook/NotebookPenSliderClose.java \
   tests/CallbackTimingTest.java tests/NotebookStoreTest.java tests/NotebookWritingGateTest.java tests/NotebookWritingPresentationTest.java \
-  tests/NotebookReadingTest.java tests/NotebookPdfReadingInteractionTest.java tests/NotebookFiguresTest.java tests/NotebookMarkdownTest.java tests/NotebookMarkdownInteractionTest.java tests/NotebookMarkdownPreviewTest.java tests/NotebookMarkdownRasterizerTest.java tests/NotebookRestingPaperTest.java tests/NotebookViewPaperTest.java tests/NotebookFigurePaperTest.java tests/NotebookFigureFixture.java tests/NotebookFigureHitTest.java tests/NotebookFigureTapTest.java tests/NotebookFigureTransformTest.java tests/NotebookInlineFigureTest.java \
+  tests/NotebookReadingTest.java tests/NotebookPdfReadingInteractionTest.java tests/NotebookFiguresTest.java tests/NotebookMarkdownTest.java tests/NotebookAiNoteTest.java tests/NotebookMarkdownInteractionTest.java tests/NotebookMarkdownPreviewTest.java tests/NotebookMarkdownRasterizerTest.java tests/NotebookRestingPaperTest.java tests/NotebookViewPaperTest.java tests/NotebookFigurePaperTest.java tests/NotebookFigureFixture.java tests/NotebookFigureHitTest.java tests/NotebookFigureTapTest.java tests/NotebookFigureTransformTest.java tests/NotebookInlineFigureTest.java \
   tests/NotebookWorkspaceActivationTest.java tests/NotebookWorkspaceTest.java tests/NotebookAiWorkspaceTest.java tests/NotebookCacheBudgetTest.java tests/NotebookWorkspaceDisplayTest.java tests/NotebookChatOnlyTest.java tests/NotebookAiShelfLaunchTest.java tests/NotebookIndependentAiTest.java \
   tests/NotebookReaderInteractionTest.java tests/NotebookWindowGripTest.java tests/NotebookResizeOutlineTest.java tests/NotebookEditorCornersTest.java \
   tests/NotebookPopupHostTest.java tests/NotebookAiWindowTest.java tests/NotebookAiChatUiTest.java tests/NotebookAiNotebookTest.java tests/NotebookStatusControlsTest.java tests/NotebookNoteActionsTest.java tests/NotebookWritingHistoryTest.java tests/NotebookZenModeTest.java tests/NotebookPdfImportFlowTest.java tests/NotebookFigureImportFlowTest.java tests/NotebookStylusShortcutTest.java \
@@ -153,6 +154,7 @@ java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookWritingPresenta
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookPdfReadingInteractionTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookReadingTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookMarkdownTest
+java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookAiNoteTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookMarkdownInteractionTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookMarkdownPreviewTest
 java -ea -cp build/host-tests org.eink.inkprobe.notebook.NotebookMarkdownRasterizerTest

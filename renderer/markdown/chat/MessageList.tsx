@@ -158,6 +158,8 @@ function AssistantMessage({ turn, index, session, dispatch, switcher }: MessageP
       </IconAction>}
       <IconAction label="Regenerate reply" disabled={!session.ready}
         run={() => dispatch({ action: 'regenerate', index })}><IconRefreshOutline16 /></IconAction>
+      {session.hasCurrentNote && <button className="add-to-note" type="button" disabled={!session.ready}
+        aria-label="Add to note" onClick={() => dispatch({ action: 'add-to-note', index })}>Add to note</button>}
       {turn.usage && <TokenUsage usage={turn.usage} />}
     </div>
   </>

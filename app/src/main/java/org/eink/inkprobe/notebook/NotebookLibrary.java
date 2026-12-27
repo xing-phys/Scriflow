@@ -431,6 +431,18 @@ public final class NotebookLibrary {
     public void managePages(NotebookBook.PageAction action, int source, int destination) throws IOException {
         edit(() -> book.managePages(action, source, destination));
     }
+    void addAiNote(int expectedBook, int number, NotebookAiNoteLayout layout) throws IOException {
+        if (notebookId() != expectedBook || number < 1 || number > pageCount()
+                || !NotebookDocument.samePage(previewPage(number), layout.original))
+            throw new NotebookUnavailableException("The note changed. Add the reply again.");
+        if (!layout.insert) {
+            setFigures(number, layout.pages.get(0).figures);
+            return;
+        }
+        if (layout.pages.size() > NotebookIndex.MAX_PAGES - pageCount())
+            throw new NotebookUnavailableException("The notebook has reached its page limit.");
+        edit(() -> book.insertPagesAfter(number, layout.pages));
+    }
     public void undoPageChange() throws IOException { edit(() -> book.undoPageChange()); }
     public void redoPageChange() throws IOException { edit(() -> book.redoPageChange()); }
     public NotebookPage page(int number) throws IOException {

@@ -29,6 +29,16 @@ final class NotebookAiSession {
     private static final Map<File,NotebookAiSession> detached=new HashMap<>();
     private final Transport transport;
     NotebookAiConversation chat=new NotebookAiConversation();
+    // A proposal lives only until the UI consumes this completed reply. History never triggers writes.
+    private NotebookAiConversation.Message noteProposal;
+
+    NotebookAiConversation.Message takeNoteProposal() {
+        NotebookAiConversation.Message proposal = noteProposal;
+        noteProposal = null;
+        return proposal != null && !chat.messages.isEmpty() && chat.messages.get(chat.messages.size() - 1) == proposal
+            ? proposal : null;
+    }
+
     boolean loaded,busy,loadFailed,saveFailed,closed,switching;
     String id;
     private long created;
@@ -279,7 +289,12 @@ final class NotebookAiSession {
                     busy=false; cancellation=null;
                     if (answer!=null) {
                         try {
-                            chat=chat.answer(answer.text,modelLabel(),answer.evidence,answer.usage);
+                            String text = answer.text;
+                            boolean note = text.startsWith(NotebookAiClient.NOTE_MARKER + "\n")
+                                || text.startsWith(NotebookAiClient.NOTE_MARKER + "\r\n");
+                            if (note) text = text.substring(NotebookAiClient.NOTE_MARKER.length()).trim();
+                            chat=chat.answer(text,modelLabel(),answer.evidence,answer.usage);
+                            if (note && !answer.truncated) noteProposal = chat.messages.get(chat.messages.size() - 1);
                             streamText="";streamEvidence="";
                             status=answer.truncated?"Reply reached the provider's output limit. Ask it to continue.":"";
                             save(chat,null);

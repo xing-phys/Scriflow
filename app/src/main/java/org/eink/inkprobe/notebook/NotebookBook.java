@@ -58,16 +58,21 @@ public final class NotebookBook {
 
     private static final class PageChange {
         final NotebookIndex.State before, after;
-        final NotebookPage created;
-        final int newSlot;
+        final List<StagedPage> additions = new ArrayList<>();
         final int historyStep;
         NotebookScrollStore.State retainedPosition;
-        boolean ownsDirectory;
         PageChange(NotebookIndex.State before, NotebookIndex.State after,
                    NotebookPage created, int newSlot, int historyStep) {
-            this.before = before; this.after = after; this.created = created;
-            this.newSlot = newSlot; this.historyStep = historyStep;
+            this.before = before; this.after = after; this.historyStep = historyStep;
+            if (created != null) additions.add(new StagedPage(created, newSlot));
         }
+    }
+
+    private static final class StagedPage {
+        final NotebookPage created;
+        final int newSlot;
+        boolean ownsDirectory;
+        StagedPage(NotebookPage created, int slot) { this.created = created; this.newSlot = slot; }
     }
 
     public NotebookBook(File directory) {
@@ -482,6 +487,27 @@ public final class NotebookBook {
         });
     }
 
+    /** Stage every new page before one index publication, including on retry. */
+    void insertPagesAfter(int source, List<NotebookPage> additions) throws IOException {
+        execute(() -> {
+            requireLoaded(); requireWritable(); requirePageNumber(source);
+            if (additions.isEmpty() || additions.size() > NotebookIndex.MAX_PAGES - count)
+                throw new IOException("Invalid number of pages to insert");
+            List<Integer> order = new ArrayList<>(durableIndex.slots);
+            List<StagedPage> staged = new ArrayList<>();
+            int next = durableIndex.nextSlot;
+            for (NotebookPage page : additions) {
+                int slot = availableSlot(next);
+                next = slot + 1;
+                order.add(source + staged.size(), slot);
+                staged.add(new StagedPage(page, slot));
+            }
+            pageChange = new PageChange(durableIndex, durableIndex.reordered(order, source + 1, next), null, 0, 0);
+            pageChange.additions.addAll(staged);
+            finishPageChange();
+        });
+    }
+
     /** Page-order undo is separate from per-page ink undo, and lasts for this process. */
     public void undoPageChange() throws IOException {
         changePageHistory(false);
@@ -584,7 +610,7 @@ public final class NotebookBook {
         // every cached journal on the pen-up path, even in a long notebook.
         retryDocuments(change.retainedPosition != null);
         if (change.retainedPosition == null || disk.equals(change.before)) retryScroll();
-        if (change.created != null) prepareManagedPage(change);
+        for (StagedPage staged : change.additions) prepareManagedPage(staged);
         // Every referenced slot must exist before committing the new order, including undo.
         for (int slot : change.after.slots) requireSlotFiles(slot);
         int targetSlot = change.after.slot(change.after.selectedPage);
@@ -609,7 +635,7 @@ public final class NotebookBook {
         pageChange = null;
     }
 
-    private void prepareManagedPage(PageChange change) throws IOException {
+    private void prepareManagedPage(StagedPage change) throws IOException {
         File target = slotDirectory(change.newSlot);
         if (!change.ownsDirectory) {
             File parent = target.getParentFile();

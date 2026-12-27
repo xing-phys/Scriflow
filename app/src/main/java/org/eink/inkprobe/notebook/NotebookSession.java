@@ -453,6 +453,16 @@ final class NotebookSession {
     }
     interface TransferFileCallback { void complete(File file, IOException error); }
 
+    void addAiNote(int expectedBook, int number, NotebookAiNoteLayout layout, Callback callback) {
+        submit(() -> {
+            document.addAiNote(expectedBook, number, layout);
+            if (layout.insert) {
+                windowIds = Collections.emptyList();
+                navigationBook = 0;
+            }
+        }, callback);
+    }
+
     void setFigures(int id, List<NotebookFigure> figures, Callback callback) {
         final List<NotebookFigure> copy = new ArrayList<>(figures);
         submit(() -> document.setFigures(id, copy), callback);
@@ -635,19 +645,36 @@ final class NotebookSession {
             try {
                 if (document.notebookId() != expectedNotebook) throw new IOException("The notebook has changed");
                 NotebookPage preview = document.previewPage(number);
-                final File sourcePdf = document.sourcePdf();
-                tasks.render.execute(() -> {
-                    if (request.cancelled) return;
-                    Bitmap bitmap = null; IOException failure = null;
-                    try { bitmap = NotebookPageThumbnail.render(preview, sourcePdf, 320, 384, () -> request.cancelled); }
-                    catch (IOException | RuntimeException error) { failure = new IOException("Could not preview this page", error); }
-                    deliverPreview(request, callback, bitmap, failure);
-                });
+                renderPreview(request, preview, document.sourcePdf(), 320, 384, callback);
             } catch (IOException | RejectedExecutionException error) {
                 deliverPreview(request, callback, null, new IOException("Could not load preview. Try again.", error));
             }
         });
         return request;
+    }
+
+    PreviewRequest previewAiNote(NotebookPage page, PreviewCallback callback) {
+        PreviewRequest request = new PreviewRequest();
+        float scale = 1024f / Math.max(page.width, page.height);
+        try {
+            renderPreview(request, page, null, Math.max(1, Math.round(page.width * scale)),
+                Math.max(1, Math.round(page.height * scale)), callback);
+        } catch (RejectedExecutionException busy) {
+            deliverPreview(request, callback, null, new IOException("Preview queue is busy", busy));
+        }
+        return request;
+    }
+
+    private void renderPreview(PreviewRequest request, NotebookPage page, File pdf, int width, int height,
+                               PreviewCallback callback) {
+        tasks.render.execute(() -> {
+            if (request.cancelled) return;
+            Bitmap bitmap = null;
+            IOException failure = null;
+            try { bitmap = NotebookPageThumbnail.render(page, pdf, width, height, () -> request.cancelled); }
+            catch (IOException | RuntimeException error) { failure = new IOException("Could not preview this page", error); }
+            deliverPreview(request, callback, bitmap, failure);
+        });
     }
 
     private void deliverPreview(PreviewRequest request, PreviewCallback callback, Bitmap result, IOException error) {

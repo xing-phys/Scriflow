@@ -153,6 +153,17 @@ public final class NotebookAiStreamingTest {
             session.send("next");storage.drain();ui.drain();network.drain();ui.drain();storage.drain();ui.drain();
             check(session.chat.lastAnswer().equals("Partial answer")&&session.streamText.isEmpty(),"a later streamed turn completes and clears transient text");
             session.close();
+            NotebookAiSession notes = new NotebookAiSession(directory,config(NotebookAiConfig.Provider.OPENAI),
+                ui::execute,()->{},storage,network,(c,h,cancel)->new NotebookAiClient.Reply(
+                    NotebookAiClient.NOTE_MARKER + "\n## Setup\n\n$x=1$",false));
+            notes.load();storage.drain();ui.drain();notes.send("Put the derivation in my notes");
+            storage.drain();ui.drain();network.drain();ui.drain();storage.drain();ui.drain();
+            NotebookAiConversation.Message proposal = notes.takeNoteProposal();
+            check(proposal != null && proposal.content.equals("## Setup\n\n$x=1$") && notes.takeNoteProposal() == null,
+                "Only a completed note proposal offers one preview");
+            check(NotebookAiHistory.read(directory,notes.id).chat.lastAnswer().equals(proposal.content),
+                "Store editable Markdown without an action marker");
+            notes.close();
             int[] updates={0,0};
             NotebookAiSession rotating=new NotebookAiSession(directory,config(NotebookAiConfig.Provider.OPENAI),
                 ui::execute,()->updates[0]++,storage,network,transport);

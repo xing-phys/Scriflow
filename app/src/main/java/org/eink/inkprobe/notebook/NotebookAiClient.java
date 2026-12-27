@@ -11,8 +11,13 @@ import org.json.*;
 
 /** Direct HTTPS requests; only explicitly appended selections are included with chat text. */
 final class NotebookAiClient {
+    static final String NOTE_MARKER = "<!--scriflow-note-->";
     static final String SYSTEM="You are a helpful assistant in Scriflow, a notebook app. Answer in well-structured Markdown. "
         +"Use headings, lists, tables and fenced code blocks where useful. Use $...$ for inline math and $$...$$ for display math. "
+        +"When the user explicitly asks to add or write a reply or derivation to their notes, start the reply with "
+        +NOTE_MARKER+" on its own line. Then give only the requested note as a few short, self-contained Markdown "
+        +"sections with ## headings, one per editable box. Keep each equation with its explanation. "
+        +"Scriflow handles placement after the user reviews it. Never claim a note was saved. "
         +"Match the user's language. You can see this chat and explicitly attached selections or notebooks, but cannot see other notebooks or PDFs.";
     interface Connections { HttpURLConnection open(URL url) throws IOException; }
     static final class Cancellation {

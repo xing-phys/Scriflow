@@ -440,6 +440,8 @@ $$e^{i\pi}+1=0$$`);
       return result;
     });
     assert(chatFonts[0].includes('CustomLatin') && chatFonts[1] === 'CustomHan' && chatFonts[2].includes('CustomLatin'));
+    await page.click(selector('Add to note'));
+    await sent('add-to-note', {index:1, pathRevision:revision});
     await page.click(selector('Read aloud'));
     await sent('speak', {index:1});
     await page.click(selector('Edit question'));

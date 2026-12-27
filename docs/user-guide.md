@@ -360,6 +360,11 @@ new floating chat, **History** opens saved sessions, and bubble icons restore
 minimized chats. The tray works even with no windows open. Every new window
 has a separate session and draft.
 
+With a notebook open, ask the AI to add a derivation to your notes, or tap
+**Add to note** under a reply. Review the layout and tap **Add to note** to
+insert editable Markdown boxes with equations. See
+[Add a derivation to a note](ai-chat.md#add-a-derivation-to-a-note).
+
 Tap the chat title to open the window controls or drag it to move a floating
 chat. The icon bar offers position, three size presets, minimize and close.
 Drag the bottom-right corner to resize. A thin outline follows your finger

@@ -4,6 +4,29 @@ Open **Settings → AI providers** from the time/battery/Wi-Fi pill. Tap a
 provider to edit its connection and models. **Add provider** offers DeepSeek,
 ChatGPT, OpenAI (API key), Anthropic, Google Gemini, and custom HTTPS endpoints.
 
+## Add a derivation to a note
+
+Open a notebook beside the chat and navigate to the destination page. Try
+asking “Derive the continuity equation and add each step to my notes.”
+A model that returns a note proposal opens a preview in the active chat.
+You can also tap **Add to note** under any completed reply while a notebook
+is open. This uses the saved reply and makes no extra AI request.
+
+Scriflow groups the answer into editable [Markdown boxes](markdown-blocks.md)
+using the section headings and paragraphs. It renders the equations locally
+and measures the boxes. The preview shows the notebook name, placement and
+number of boxes. Use the arrows to review additional pages, then tap **Add
+to note** to save. Closing the preview leaves the notebook unchanged.
+
+Boxes line up below existing writing and figures. If the current page has a
+PDF background or lacks space, the whole derivation goes on new paper after
+that page. Use **Undo** for an insertion on the current page. For new pages,
+open page management and choose **Undo page change**. Each box can be
+moved, resized or edited independently after insertion.
+
+Placement uses the page content on your tablet. The chat receives notebook
+content only when you explicitly attach it.
+
 ## Connect a ChatGPT plan
 
 1. Select **Add provider → ChatGPT** and tap **Continue with ChatGPT**. A system

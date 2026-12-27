@@ -257,7 +257,19 @@ final class NotebookAiChat {
         updateHeader();
         if(surface!=null)presentSession();
         listener.changed();
+        offerNote();
     }
+
+    private void offerNote() {
+        if (session == null) return;
+        NotebookAiConversation.Message proposed = session.takeNoteProposal();
+        if (proposed == null || !hasCurrentNote || workspace.active() != window || contact || !ready()
+                || !(frame.hasWindowFocus() || activity.hasWindowFocus()) || !listener.contactStart()) return;
+        contact = true;
+        try { addToNote(proposed); }
+        finally { finishContact(); }
+    }
+
     private void presentSession() {
         NotebookAiConfig config=configuration();
         NotebookAiConversation chat=session==null?new NotebookAiConversation():session.chat;
@@ -376,7 +388,7 @@ final class NotebookAiChat {
                     if(drafting()&&acceptDraft(command))
                         session.updateChat(session.chat.toolDraft(draftText,session.chat.draftOrigin,""));
                     break;
-                case "copy": case "edit": case "regenerate": case "speak": case "switch-branch":
+                case "add-to-note": case "copy": case "edit": case "regenerate": case "speak": case "switch-branch":
                     if(surface.currentPath(command.optInt("pathRevision",-1),session.chat))turnAction(action,index,command.optString("text"));
                     break;
                 default: break;
@@ -417,9 +429,16 @@ final class NotebookAiChat {
             return;
         }
         if(!ready())return;
+        if (action.equals("add-to-note")) addToNote(turn);
         if(action.equals("edit")&&turn.role.equals("user"))fork(index,text);
         if(action.equals("regenerate")&&turn.role.equals("assistant"))fork(index-1,null);
     }
+    private void addToNote(NotebookAiConversation.Message turn) {
+        if (!turn.role.equals("assistant") || !hasCurrentNote) return;
+        hideKeyboard();
+        ((NotebookActivity) activity).proposeAiNote(turn.content);
+    }
+
     void append(String source,NotebookAiAttachment image) {
         if (closed) return;
         if (session==null||!session.loaded||session.switching) {
