@@ -83,11 +83,19 @@ time and lunar calendar. Tap anywhere on that screen or press Back to return
 to Home. The clock follows the tablet’s 12- or 24-hour format and the lunar
 lettering selected in **Settings → Desktop**.
 
-Desk Clock keeps the tablet awake and unlocked. It leaves the frontlight
-under system control, pauses Home’s seconds display and updates once a minute.
-At local midnight the date, lunar information and highlighted day change
-together. Exiting restores the usual screen timeout. Use system sleep
-when you want to lock the tablet or save the most battery.
+By default, Desk Clock stays awake when plugged in and allows the normal
+screen timeout on battery, even if you unplug it with the clock open.
+When the tablet sleeps, the system lock screen takes over and clock updates
+stop. The clock catches up when you return.
+
+For continuous display, enable **Settings → Desktop → Keep Desk Clock on
+while on battery**. This keeps the tablet awake and unlocked and can drain
+the battery overnight. Desk Clock has its own setting independent of
+**Screen & pen → Keep screen on**.
+
+Desk Clock leaves the frontlight under system control, pauses Home’s seconds
+display and updates once a minute. At local midnight the date, lunar
+information and highlighted day change together.
 
 Press Power or close the cover to use Huawei’s lock screen. Scriflow no
 longer draws over it or schedules clock alarms during sleep.
@@ -515,7 +523,7 @@ is locked. Hold the tablet tilted rather than flat; it turns after a short,
 stable hold. While writing, rotation waits until you lift the pen. Settings
 shows whether a sensor was detected. No additional permission is required.
 **Settings → Screen & pen → Keep screen on** prevents the normal timeout while Scriflow
-is visible. It releases when the app pauses; the cover, Power button, and system
+is visible, except in Desk Clock. It releases when the app pauses; the cover, Power button, and system
 sleep remain in control. Cover behavior still needs verification on the MatePad.
 All screens share the accepted direction. The bookshelf, note, Settings, and
 transfer screens keep the same orientation when you move between them;

@@ -208,6 +208,11 @@ public final class NotebookSettingsActivity extends NotebookDisplayActivity {
         if (stickers.contains("today") || stickers.contains("ideas"))
             ui.link(body, getString(R.string.desktop_sticky_notes), () -> openSavedStickers(stickers));
 
+        ui.section(body, "Desk Clock");
+        ui.check(body, "Keep Desk Clock on while on battery", NotebookSettings.keepDeskClockOnBattery(this),
+            enabled -> NotebookSettings.setKeepDeskClockOnBattery(this, enabled));
+        ui.hint(body, "Desk Clock stays on when plugged in. Leave this off to allow normal sleep on battery.");
+
         ui.section(body, "Lunar calendar");
         lunarCalligraphyChoice = ui.picker(body, getString(R.string.desktop_lunar_calligraphy), () -> showLunarCalligraphy(false));
         lunarCalligraphyChoice.setText(lunarStyle(false).label);

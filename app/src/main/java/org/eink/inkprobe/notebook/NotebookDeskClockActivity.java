@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,6 +18,12 @@ public final class NotebookDeskClockActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable minute = this::refresh;
     private NotebookDeskClockView clock;
+    private boolean monitoringPower;
+    private final BroadcastReceiver powerChanged = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (monitoringPower) applyPower(intent);
+        }
+    };
     private final BroadcastReceiver timeChanged = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { refresh(); }
     };
@@ -33,7 +40,15 @@ public final class NotebookDeskClockActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        monitoringPower = !NotebookSettings.keepDeskClockOnBattery(this);
+        if (monitoringPower) {
+            // The sticky broadcast covers both initial power and unplugging during a session.
+            Intent battery = ContextCompat.registerReceiver(this, powerChanged,
+                new IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
+            applyPower(battery);
+        } else {
+            setKeepAwake(true);
+        }
         IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_DATE_CHANGED);
@@ -44,8 +59,23 @@ public final class NotebookDeskClockActivity extends Activity {
     @Override protected void onPause() {
         main.removeCallbacks(minute);
         unregisterReceiver(timeChanged);
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (monitoringPower) {
+            monitoringPower = false;
+            unregisterReceiver(powerChanged);
+        }
+        setKeepAwake(false);
         super.onPause();
+    }
+
+    private void applyPower(Intent battery) {
+        setKeepAwake(battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) > 0);
+    }
+
+    private void setKeepAwake(boolean keep) {
+        int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+        if (((getWindow().getAttributes().flags & flag) != 0) == keep) return;
+        if (keep) getWindow().addFlags(flag);
+        else getWindow().clearFlags(flag);
     }
 
     private void refresh() {

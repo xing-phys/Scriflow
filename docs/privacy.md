@@ -307,8 +307,8 @@ extraction stays on the tablet; Scriflow does not upload PDFs or run cloud OCR.
 The clipboard changes only when you explicitly tap Copy.
 
 **Desk Clock** uses the system time, local calendar and your lettering
-preferences. It runs in the foreground and keeps the display on while
-visible. It stores no clock history and requires no Accessibility service
+preferences. By default it checks whether the tablet is plugged in
+to decide whether to keep the display awake while visible. It stores no clock history and requires no Accessibility service
 or battery exception. Android controls locking and authentication.
 
 On MatePad Paper, floating apps can use the optional **Scriflow floating app

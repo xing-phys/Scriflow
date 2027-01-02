@@ -164,6 +164,14 @@ final class NotebookSettings {
         preferences(context).edit().putInt(kind + landscape, value).apply();
     }
 
+    static boolean keepDeskClockOnBattery(Context context) {
+        return preferences(context).getBoolean("keepDeskClockOnBattery", false);
+    }
+
+    static void setKeepDeskClockOnBattery(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("keepDeskClockOnBattery", enabled).apply();
+    }
+
     static boolean keepScreenOn(Context context) {
         return preferences(context).getBoolean("keepScreenOn", false);
     }
